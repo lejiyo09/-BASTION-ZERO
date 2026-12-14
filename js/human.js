@@ -158,7 +158,9 @@ function drawCommander(g, p, t, aim) {
   const hw = S.inv && (handGun() || S.inv.eq.w[S.inv.hand] || S.inv.eq.w[0]), wid = p._wid || (hw ? hw.b : S.player.weapons[0] && S.player.weapons[0].id);
   if (HUMAN.wep[wid]) drawSpr(g, HUMAN.wep[wid], p.x, p.y, aim, SC);
   const bob = moving ? Math.sin(p._ph * 2) * 0.6 : Math.sin(t * 2) * 0.25;
-  drawSpr(g, HUMAN.body, p.x - Math.cos(aim) * bob, p.y - Math.sin(aim) * bob, aim, SC);
+  const body = S.inv && typeof commanderBody === 'function' ? commanderBody(S.inv.eq.armor && S.inv.eq.armor.b, S.inv.eq.pack && S.inv.eq.pack.b) : HUMAN.body;
+  drawSpr(g, body, p.x - Math.cos(aim) * bob, p.y - Math.sin(aim) * bob, aim, SC * (S.inv && S.inv.eq.armor && S.inv.eq.armor.b === 'bastion' ? 1.06 : 1));
+  if (typeof drawGearAura === 'function') drawGearAura(g, p);
 }
 function drawResident(g, r, x, y, face, moving, style, alpha) {
   const ph = G.t * 11 + r.id * 1.7;

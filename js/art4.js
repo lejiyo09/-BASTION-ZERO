@@ -219,3 +219,105 @@ function drawCrosshair(c) {
   if (P._rl) { const k = 1 - P._rl.t / P._rl.t0; c.strokeStyle = '#ffd36a'; c.lineWidth = 2.5 / G.cam.z; c.beginPath(); c.arc(mw.x, mw.y, R + 10 / G.cam.z, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke(); }
   if (d.heat && r.heat > 1) { c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(mw.x - 16 / G.cam.z, mw.y + R + 6 / G.cam.z, 32 / G.cam.z, 4 / G.cam.z); c.fillStyle = r.oh > 0 ? '#ff5a3a' : '#ffb347'; c.fillRect(mw.x - 16 / G.cam.z, mw.y + R + 6 / G.cam.z, 32 / G.cam.z * Math.min(1, r.heat / 100), 4 / G.cam.z); }
 }
+
+// ============================================================
+// 지휘관 외형: 장착한 방어구 · 배낭에 따라 몸통 스프라이트가 바뀐다 (무기는 HUMAN.wep 로 이미 반영)
+// ============================================================
+const ARMOR_LOOK = {
+  none:     { coat: ['#5a4636', '#2a1e16'], plate: null, pad: 0, sleeve: '#4a3a2a', helm: ['#8a949c', '#3e464c', '#1a1e22'], visor: '#7ff0ff', trim: '#c8913a', scarf: '#b8341c' },
+  jacket:   { coat: ['#7a5a3a', '#3a2614'], plate: ['#a07a50', '#5a3a1e', '#2a1a0c'], pad: 0.8, sleeve: '#6a4a2a', helm: ['#8a7a5a', '#4a3a24', '#1e160c'], visor: '#ffd27a', trim: '#c8913a', scarf: '#c8913a', hood: true, pouches: true },
+  plate:    { coat: ['#4a4a4e', '#1e1e22'], plate: ['#d8dee4', '#7a848c', '#2a3036'], pad: 1.25, sleeve: '#3a3a3e', helm: ['#c8d0d6', '#5a646c', '#1e2226'], visor: '#7ff0ff', trim: '#8a949c', scarf: '#5a6a7a', rivets: true },
+  bastion:  { coat: ['#3a3a3a', '#141414'], plate: ['#8a9096', '#3e4448', '#141618'], pad: 1.65, sleeve: '#2a2a2a', helm: ['#7a8086', '#33393e', '#0e1012'], visor: '#ff4a3a', trim: '#ffb347', scarf: '#7a1a10', bulk: 1.18, spikes: true, slit: true },
+  insul:    { coat: ['#e0b830', '#6a5208'], plate: ['#2a2a2a', '#141414', '#000'], pad: 1.0, sleeve: '#1e1e1e', helm: ['#ffd84a', '#a07a10', '#3a2a04'], visor: '#8fe0ff', trim: '#1a1a1a', scarf: '#1a1a1a', coils: true, stripes: true },
+  heat:     { coat: ['#e07a3a', '#5a2208'], plate: ['#f0d0a0', '#b0703a', '#4a2008'], pad: 1.0, sleeve: '#c05a2a', helm: ['#f0e0c0', '#a07a50', '#3a2410'], visor: '#ffc84a', trim: '#ffe2a0', scarf: '#ffe2a0', dome: true },
+  biohaz:   { coat: ['#7aa040', '#2a3a10'], plate: ['#b8d070', '#5a7020', '#1a2408'], pad: 0.9, sleeve: '#5a7a2a', helm: ['#c8d8a0', '#6a7a3a', '#20280e'], visor: '#d8ff8a', trim: '#2a2a2a', scarf: '#ffd400', mask: true, tank: '#5a7a2a' },
+  reso:     { coat: ['#5a2a8a', '#1a0a2a'], plate: ['#c8a0ff', '#6a3aa8', '#1a0a30'], pad: 1.1, sleeve: '#4a2470', helm: ['#8a6ab0', '#3a2260', '#140a24'], visor: '#e0b0ff', trim: '#e8d0ff', scarf: '#c27aff', crystals: true, longcoat: true },
+  scout:    { coat: ['#6a7a4a', '#283018'], plate: ['#9aa070', '#4a5030', '#1a1e0c'], pad: 0.55, sleeve: '#4a5432', helm: ['#5a5a4a', '#2a2a20', '#0e0e0a'], visor: '#9be15d', trim: '#8a7a4a', scarf: '#a8a080', goggles: true },
+  medic:    { coat: ['#e8e4dc', '#8a867e'], plate: ['#ffffff', '#c0bcb4', '#5a5650'], pad: 0.9, sleeve: '#d0ccc4', helm: ['#ffffff', '#b8b4ac', '#4a4640'], visor: '#7ff0ff', trim: '#e0403a', scarf: '#e0403a', cross: true },
+  adaptive: { coat: ['#3a2a1a', '#120a04'], plate: ['#ffcf6a', '#a0641a', '#2a1404'], pad: 1.2, sleeve: '#2a1e12', helm: ['#4a3a2a', '#1e140c', '#080402'], visor: '#ffb347', trim: '#ffb347', scarf: '#ffb347', seams: true },
+};
+const PACK_LOOK = { none: 'tank', pack1: 'tac', pack2: 'exp', pack3: 'reso' };
+HUMAN.bodyCache = {};
+function commanderBody(armId, packId) {
+  const key = (armId || 'none') + '|' + (packId || 'none'); if (HUMAN.bodyCache[key]) return HUMAN.bodyCache[key];
+  const L = ARMOR_LOOK[armId] || ARMOR_LOOK.none, pk = PACK_LOOK[packId] || 'tank';
+  const spr = mk(80, 80, (g) => {
+    g.translate(40, 40); const B = L.bulk || 1; g.scale(B, B);
+    // ---- 등 (배낭)
+    if (pk === 'tank') {
+      g.fillStyle = lg(g, -18, -7, -8, 7, [[0, '#8a949c'], [0.5, '#4a5258'], [1, '#22282c']]); g.beginPath(); g.roundRect(-19, -7.5, 10, 15, 3.5); g.fill(); g.strokeStyle = '#111518'; g.lineWidth = 1; g.stroke();
+      g.fillStyle = '#c8913a'; g.fillRect(-16.5, -7.5, 2, 15);
+      g.fillStyle = rg(g, -12.5, 0, 0, 4, [[0, '#fff2c0'], [0.45, '#ffa040'], [1, '#7a2a08']]); g.beginPath(); g.arc(-12.5, 0, 2.6, 0, TAU); g.fill();
+    } else if (pk === 'tac') {
+      g.fillStyle = lg(g, -20, -9, -8, 9, [[0, '#7a6a48'], [1, '#2e2616']]); g.beginPath(); g.roundRect(-21, -9.5, 13, 19, 4); g.fill(); g.strokeStyle = '#140e06'; g.lineWidth = 1.1; g.stroke();
+      g.fillStyle = '#5a4a30'; g.beginPath(); g.roundRect(-23, -6, 5, 12, 2); g.fill(); g.stroke();
+      g.strokeStyle = '#2a2010'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(-20, -3); g.lineTo(-9, -3); g.moveTo(-20, 3); g.lineTo(-9, 3); g.stroke();
+      g.fillStyle = '#c8913a'; g.fillRect(-15, -10, 2, 2); g.fillRect(-15, 8, 2, 2);
+    } else if (pk === 'exp') {
+      g.fillStyle = lg(g, -24, -11, -8, 11, [[0, '#6a7a4a'], [1, '#222a14']]); g.beginPath(); g.roundRect(-25, -11, 17, 22, 5); g.fill(); g.strokeStyle = '#0e1206'; g.lineWidth = 1.2; g.stroke();
+      g.fillStyle = lg(g, -28, -13, -28, 13, [[0, '#a8402a'], [0.5, '#e06a4a'], [1, '#6a1a0e']]); g.beginPath(); g.roundRect(-29, -13, 6, 26, 3); g.fill(); g.stroke(); // 침낭
+      g.strokeStyle = '#3a2a14'; g.lineWidth = 1; for (const y of [-7, 0, 7]) { g.beginPath(); g.moveTo(-29, y); g.lineTo(-23, y); g.stroke(); }
+      g.fillStyle = '#4a5a32'; g.beginPath(); g.roundRect(-21, -15, 8, 5, 2); g.fill(); g.beginPath(); g.roundRect(-21, 10, 8, 5, 2); g.fill();
+      g.fillStyle = '#8a949c'; g.fillRect(-18, -3, 6, 6); g.strokeRect(-18, -3, 6, 6);
+    } else if (pk === 'reso') {
+      g.fillStyle = lg(g, -22, -10, -8, 10, [[0, '#4a3066'], [1, '#140a20']]); g.beginPath(); g.roundRect(-23, -10, 15, 20, 5); g.fill(); g.strokeStyle = '#0a0410'; g.lineWidth = 1.2; g.stroke();
+      for (const [y, h] of [[-5, 9], [0, 12], [5, 8]]) { g.fillStyle = 'rgba(210,150,255,0.95)'; poly(g, [[-15, y - 1.6], [-15 - h, y], [-15, y + 1.6]]); g.fill(); }
+      g.fillStyle = rg(g, -15, 0, 0, 6, [[0, '#ffffff'], [0.4, '#c27aff'], [1, 'rgba(120,40,200,0)']]); g.beginPath(); g.arc(-15, 0, 6, 0, TAU); g.fill();
+    }
+    if (L.tank) { g.fillStyle = L.tank; g.beginPath(); g.roundRect(-13, -12, 7, 5, 2); g.fill(); g.beginPath(); g.roundRect(-13, 7, 7, 5, 2); g.fill(); }
+    // ---- 팔
+    for (const s of [-1, 1]) {
+      const hy = s > 0 ? 5 : 6.5;
+      g.strokeStyle = '#1e1a16'; g.lineWidth = 5; g.beginPath(); g.moveTo(1, s * 9.5); g.quadraticCurveTo(8, s * 9, 12, s * hy); g.stroke();
+      g.strokeStyle = L.sleeve; g.lineWidth = 3.2; g.stroke();
+      g.fillStyle = '#2a2420'; g.beginPath(); g.arc(12.6, s * hy, 2.6, 0, TAU); g.fill(); g.fillStyle = L.trim; g.fillRect(10.2, s * hy - 0.6, 1.6, 1.2);
+    }
+    // ---- 몸통 (외투)
+    const cw = L.longcoat ? 11 : 9;
+    g.fillStyle = lg(g, -9, -11, 9, 11, [[0, L.coat[0]], [1, L.coat[1]]]); ell(g, -1 - (L.longcoat ? 2 : 0), 0, cw, 11.5); g.fill(); g.strokeStyle = '#120c08'; g.lineWidth = 1.3; g.stroke();
+    if (L.stripes) { g.save(); ell(g, -1, 0, 9, 11.5); g.clip(); g.fillStyle = '#1a1a1a'; for (let k = -12; k < 12; k += 5) { g.beginPath(); g.moveTo(-10, k); g.lineTo(-10, k + 2.2); g.lineTo(10, k + 6); g.lineTo(10, k + 3.8); g.fill(); } g.restore(); }
+    if (L.hood) { g.fillStyle = L.coat[0]; g.beginPath(); g.arc(-3, 0, 8, Math.PI * 0.55, Math.PI * 1.45); g.fill(); g.strokeStyle = '#120c08'; g.lineWidth = 1; g.stroke(); }
+    if (L.cross) { g.fillStyle = '#e0403a'; g.fillRect(-7.5, -1.6, 6, 3.2); g.fillRect(-6.1, -3, 3.2, 6); }
+    // ---- 흉갑
+    if (L.plate) {
+      g.fillStyle = rg(g, 3, -3, 1, 10, [[0, L.plate[0]], [0.6, L.plate[1]], [1, L.plate[2]]]); ell(g, 2, 0, 6.5 + (L.pad > 1.4 ? 1.5 : 0), 8.5 + (L.pad > 1.4 ? 1 : 0)); g.fill(); g.strokeStyle = '#121518'; g.lineWidth = 1.1; g.stroke();
+      g.strokeStyle = L.trim; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-3, 0); g.lineTo(8, 0); g.stroke();
+      if (L.rivets) for (const [x, y] of [[0, -5], [0, 5], [5, -4], [5, 4]]) rivet(g, x, y, 0.8);
+      if (L.seams) { g.strokeStyle = '#ffb347'; g.shadowColor = '#ffb347'; g.shadowBlur = 5; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-1, -6); g.lineTo(3, -2); g.lineTo(3, 2); g.lineTo(-1, 6); g.stroke(); g.shadowBlur = 0; }
+      if (L.pouches) { g.fillStyle = '#4a3420'; for (const y of [-6, 4]) { g.beginPath(); g.roundRect(4, y, 3.2, 2.6, 0.8); g.fill(); } }
+    }
+    // ---- 견갑
+    if (L.pad > 0) for (const s of [-1, 1]) {
+      const P = L.pad;
+      g.fillStyle = rg(g, 1, s * 9.5, 0.5, 7 * P, [[0, L.plate ? L.plate[0] : '#cfd6dc'], [0.6, L.plate ? L.plate[1] : '#6e7880'], [1, L.plate ? L.plate[2] : '#2a3036']]); ell(g, -0.5, s * (10 + P * 0.6), 6.5 * P, 4.8 * Math.min(P, 1.3), s * 0.15); g.fill();
+      g.strokeStyle = L.trim; g.lineWidth = 1.3; g.stroke();
+      if (L.spikes) { g.fillStyle = '#c8ccd0'; for (const dx of [-3, 2]) { poly(g, [[dx - 1.5, s * (13 + P)], [dx, s * (19 + P)], [dx + 1.5, s * (13 + P)]]); g.fill(); } }
+      if (L.coils) { g.strokeStyle = '#8fe0ff'; g.lineWidth = 1; for (let k = 0; k < 3; k++) { g.beginPath(); g.ellipse(-3 + k * 2.5, s * 11, 1, 2.6, 0, 0, TAU); g.stroke(); } }
+      if (L.crystals) { g.fillStyle = 'rgba(230,190,255,0.95)'; g.shadowColor = '#c27aff'; g.shadowBlur = 6; poly(g, [[-3, s * 11], [-1, s * 18], [1, s * 11]]); g.fill(); poly(g, [[1.5, s * 11], [3, s * 16], [4.5, s * 11]]); g.fill(); g.shadowBlur = 0; }
+      if (L.cross) { g.fillStyle = '#e0403a'; g.fillRect(-2, s * 10.5 - 0.8, 4, 1.6); g.fillRect(-0.8, s * 10.5 - 2, 1.6, 4); }
+    }
+    // ---- 목도리
+    g.fillStyle = L.scarf; g.beginPath(); g.arc(-0.5, 0, 7.4, Math.PI * 0.6, Math.PI * 1.4); g.arc(-0.5, 0, 4.5, Math.PI * 1.4, Math.PI * 0.6, true); g.closePath(); g.fill();
+    // ---- 투구
+    const hr = L.dome ? 7 : 6.2;
+    g.fillStyle = rg(g, 0, -2.5, 0.5, 7, [[0, L.helm[0]], [0.6, L.helm[1]], [1, L.helm[2]]]); g.beginPath(); g.arc(1.2, 0, hr, 0, TAU); g.fill(); g.strokeStyle = '#0c0e10'; g.lineWidth = 1.1; g.stroke();
+    if (!L.dome && !L.goggles) { g.fillStyle = lg(g, -5, 0, 4, 0, [[0, '#7a5420'], [1, L.trim]]); g.beginPath(); g.roundRect(-4.8, -1.1, 8.5, 2.2, 1.1); g.fill(); }
+    if (L.slit) { g.fillStyle = '#060606'; g.fillRect(3, -3.6, 3.4, 7.2); g.fillStyle = L.visor; g.shadowColor = L.visor; g.shadowBlur = 8; g.fillRect(4.6, -3, 1.4, 6); g.shadowBlur = 0; }
+    else if (L.goggles) { for (const y of [-2.4, 2.4]) { g.fillStyle = '#1a1a14'; g.beginPath(); g.arc(4.6, y, 2.4, 0, TAU); g.fill(); g.fillStyle = L.visor; g.shadowColor = L.visor; g.shadowBlur = 5; g.beginPath(); g.arc(4.9, y, 1.5, 0, TAU); g.fill(); g.shadowBlur = 0; } g.strokeStyle = '#2a2a20'; g.lineWidth = 1.2; g.beginPath(); g.arc(1.2, 0, 6, 1.2, 5.1); g.stroke(); }
+    else {
+      const va = L.dome ? 0.95 : 0.6;
+      g.fillStyle = '#081418'; g.beginPath(); g.arc(1.2, 0, hr, -va - 0.2, va + 0.2); g.lineTo(3.8, 0); g.closePath(); g.fill();
+      g.fillStyle = L.visor; g.shadowColor = L.visor; g.shadowBlur = 7; g.beginPath(); g.arc(1.2, 0, hr - 0.6, -va, va); g.lineTo(5.2, 0); g.closePath(); g.fill(); g.shadowBlur = 0;
+    }
+    if (L.mask) { for (const y of [-3.4, 3.4]) { g.fillStyle = '#2a2a2a'; g.beginPath(); g.arc(6.4, y, 2.2, 0, TAU); g.fill(); g.fillStyle = '#ffd400'; g.beginPath(); g.arc(6.8, y, 1, 0, TAU); g.fill(); } }
+    g.fillStyle = 'rgba(255,255,255,0.28)'; g.beginPath(); g.ellipse(-1, -2.6, 2.6, 1.4, -0.4, 0, TAU); g.fill();
+  });
+  return HUMAN.bodyCache[key] = spr;
+}
+// 판타지 장비 장착 시 몸 주위에 떠 있는 문양 (작은 크기)
+function drawGearAura(g, p) {
+  if (!S.inv) return;
+  const it = S.inv.eq.w.find(w => w && AUTO[w.b] && w.b !== 'censer' && w.b !== 'sprite'); if (!it) return;
+  const a = G.t * 1.6, x = p.x - Math.cos(a) * 4 - 16, y = p.y - 24 + Math.sin(G.t * 3) * 2;
+  const ic = itemIcon(it, 22); g.globalAlpha = 0.9; g.drawImage(ic, x - 11, y - 11, 22, 22); g.globalAlpha = 1;
+}
