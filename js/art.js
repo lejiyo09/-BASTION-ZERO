@@ -197,35 +197,7 @@ function buildEnemySprites() {
 }
 
 // ---------------- 플레이어 (매 프레임 직접 그림) ----------------
-function drawPlayer(g, p, t, aim) {
-  g.save(); g.translate(p.x, p.y);
-  g.fillStyle = 'rgba(0,0,0,0.38)'; ell(g, 0, 6, 15, 9); g.fill();
-  g.rotate(aim);
-  const walk = p._moving ? Math.sin(t * 14) : 0;
-  // 다리
-  g.fillStyle = '#2b2622';
-  ell(g, -2 + walk * 6, -7, 6, 3.5); g.fill(); ell(g, -2 - walk * 6, 7, 6, 3.5); g.fill();
-  // 망토
-  g.fillStyle = lg(g, -18, 0, 4, 0, [[0, '#3a2018'], [1, '#6b2f1e']]);
-  g.beginPath(); g.moveTo(2, -11); g.quadraticCurveTo(-20, -15 - walk, -22, 0); g.quadraticCurveTo(-20, 15 + walk, 2, 11); g.closePath(); g.fill();
-  g.strokeStyle = '#1a0d09'; g.lineWidth = 1.3; g.stroke();
-  // 증기 배낭
-  g.fillStyle = lg(g, -14, -6, -6, 6, [[0, '#d9a85a'], [1, '#7a5420']]); g.fillRect(-15, -7, 8, 14);
-  g.strokeStyle = '#2a1a0a'; g.lineWidth = 1; g.strokeRect(-15, -7, 8, 14);
-  g.fillStyle = '#ff9a3a'; g.fillRect(-13.5, -2, 5, 4);
-  // 몸통 갑옷
-  g.fillStyle = rg(g, 0, -2, 1, 12, [[0, '#8b939a'], [1, '#353b41']]); ell(g, 0, 0, 9, 11); g.fill();
-  g.strokeStyle = '#15181b'; g.lineWidth = 1.4; g.stroke();
-  // 견갑(황동)
-  for (const s of [-1, 1]) { g.fillStyle = rg(g, 1, s * 9, 0.5, 6, [[0, '#f1cf86'], [1, '#8a5f22']]); ell(g, 1, s * 9.5, 5.5, 4.5); g.fill(); g.strokeStyle = '#3a2508'; g.lineWidth = 1; g.stroke(); }
-  // 무기 팔
-  g.fillStyle = '#4a4f55'; g.fillRect(4, 5, 14, 4); g.fillStyle = '#c8913a'; g.fillRect(14, 4.5, 6, 5);
-  // 헬멧 + 바이저
-  g.fillStyle = rg(g, 2, -1, 0.5, 7, [[0, '#c4a46a'], [1, '#5a3d18']]); g.beginPath(); g.arc(2, 0, 6.5, 0, TAU); g.fill();
-  g.strokeStyle = '#2a1a08'; g.lineWidth = 1.2; g.stroke();
-  g.fillStyle = '#7ff0ff'; g.shadowColor = '#5fe0ff'; g.shadowBlur = 8; g.fillRect(5, -3.2, 3, 6.4); g.shadowBlur = 0;
-  g.restore();
-}
+function drawPlayer(g, p, t, aim) { drawCommander(g, p, t, aim); }
 
 // ---------------- 시설 ----------------
 function basePlate(g, r, col1, col2, stripe) {

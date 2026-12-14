@@ -344,7 +344,7 @@ function render(rdt) {
     if ((!o || o.state === 'ruined') && S.story.ch > 0 && i !== CORE_SECTOR && !s.nests.some(n => n.alive) && s.site.x > v.x0 - 100 && s.site.x < v.x1 + 100 && s.site.y > v.y0 - 100 && s.site.y < v.y1 + 100) spr(c, SPR.site, s.site.x, s.site.y, 0, 1 + Math.sin(G.t * 3) * 0.03);
     for (const ca of s.caches) if (!ca.done && ca.x > v.x0 - 60 && ca.x < v.x1 + 60 && ca.y > v.y0 - 60 && ca.y < v.y1 + 60) { spr(c, SPR.cache, ca.x, ca.y); c.globalCompositeOperation = 'lighter'; glow(c, ca.x, ca.y, 40, `rgba(255,200,90,${0.15 + Math.sin(G.t * 3) * 0.08})`); c.globalCompositeOperation = 'source-over'; }
     const sv = s.survivor;
-    if (sv && sv.state === 'waiting') { spr(c, SPR.pod, sv.x, sv.y); if ((G.t * 2 | 0) % 2) { c.globalCompositeOperation = 'lighter'; glow(c, sv.x, sv.y - 6, 30, 'rgba(120,255,150,0.6)'); c.globalCompositeOperation = 'source-over'; } }
+    if (sv && sv.state === 'waiting') { spr(c, SPR.pod, sv.x, sv.y); drawResident(c, { id: i * 7 + 3 }, sv.x + 30, sv.y + 18, Math.atan2(P.y - sv.y, P.x - sv.x), false, sv.story === 'harin' ? 'engineer' : 'civ'); if ((G.t * 3 | 0) % 2) { c.strokeStyle = '#e8c4a0'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(sv.x + 30, sv.y + 12); c.lineTo(sv.x + 36 + Math.sin(G.t * 9) * 4, sv.y); c.stroke(); } if ((G.t * 2 | 0) % 2) { c.globalCompositeOperation = 'lighter'; glow(c, sv.x, sv.y - 6, 30, 'rgba(120,255,150,0.6)'); c.globalCompositeOperation = 'source-over'; } }
   });
   // 스토리 지점
   for (const p of G.poi) {
@@ -623,7 +623,7 @@ function frame(ts) {
 // ---------- 부트 ----------
 function boot() {
   resize();
-  buildAllArt(); buildAllArt2(); buildPickSprites(); buildFortressSprite({});
+  buildAllArt(); buildAllArt2(); buildHumanSprites(); buildPickSprites(); buildFortressSprite({});
   applyCursorSettings(); SFX.on = SETTINGS.sound;
   $('newbtn').onclick = () => { SFX.init(); showWeaponPick(); };
   $('contbtn').onclick = () => { SFX.init(); if (loadGame()) startGame(true); else notify('저장 데이터를 읽을 수 없다.', 'bad'); };

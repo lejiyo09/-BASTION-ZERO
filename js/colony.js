@@ -200,15 +200,13 @@ function drawResidents(c, v) {
   for (const r of S.colony.residents) {
     if (r.state === 'expedition' || r._x === undefined) continue;
     if (r._x < v.x0 - 30 || r._x > v.x1 + 30 || r._y < v.y0 - 30 || r._y > v.y1 + 30) continue;
-    const x = r._x, y = r._y, col = JOBS[r.job].col, walk = r._mv ? Math.sin(G.t * 12 + r.id) * 2 : 0;
-    c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(x, y + 7, 7, 3.5, 0, 0, TAU); c.fill();
-    c.fillStyle = '#2b2622'; c.fillRect(x - 4, y + 1 + walk * 0.5, 3, 6); c.fillRect(x + 1, y + 1 - walk * 0.5, 3, 6);
-    c.fillStyle = r.state === 'injured' || r.state === 'healing' ? '#6a5a50' : '#4a5058'; c.beginPath(); c.ellipse(x, y - 3, 5.5, 6.5, 0, 0, TAU); c.fill();
-    c.fillStyle = col; c.beginPath(); c.arc(x, y - 11, 4, 0, TAU); c.fill();
-    c.strokeStyle = '#111'; c.lineWidth = 1; c.stroke();
-    if (r.job === 'guard') { const a = r._face || 0; c.strokeStyle = '#222'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y - 3); c.lineTo(x + Math.cos(a) * 10, y - 3 + Math.sin(a) * 10); c.stroke(); }
-    if (r.special) { c.fillStyle = col; c.font = 'bold 10px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(r.name, x, y - 19); }
-    if (r.state === 'injured' || r.state === 'healing') { c.fillStyle = '#fff'; c.fillRect(x - 4, y - 21, 8, 3); c.fillStyle = '#e0303a'; c.fillRect(x - 1, y - 23, 2, 7); c.fillRect(x - 3, y - 21, 6, 2); }
-    else if (r.state === 'rest') { c.fillStyle = '#9fd8ff'; c.font = 'bold 9px sans-serif'; c.textAlign = 'center'; c.fillText('z', x + 7, y - 16 - Math.sin(G.t * 3) * 2); }
+    const x = r._x, y = r._y, col = JOBS[r.job].col, hurt = r.state === 'injured' || r.state === 'healing';
+    if (r._face === undefined) r._face = Math.PI / 2;
+    drawResident(c, r, x, y, r._face, !!r._mv, HUMAN.res[r.job] ? r.job : 'civ', hurt ? 0.75 : 0);
+    // 직업 표식 (작은 색 점) · 특수 인물 이름
+    c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1; c.beginPath(); c.arc(x, y - 14, 2.2, 0, TAU); c.fill(); c.stroke();
+    if (r.special) { c.font = 'bold 10px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(r.name, x, y - 19); c.fillStyle = col; c.fillText(r.name, x, y - 19); }
+    if (hurt) { c.fillStyle = '#fff'; c.fillRect(x + 6, y - 20, 8, 8); c.fillStyle = '#e0303a'; c.fillRect(x + 9, y - 19, 2, 6); c.fillRect(x + 7, y - 17, 6, 2); }
+    else if (r.state === 'rest') { c.fillStyle = '#9fd8ff'; c.font = 'bold 9px sans-serif'; c.textAlign = 'center'; c.fillText('z', x + 8, y - 16 - Math.sin(G.t * 3) * 2); }
   }
 }
