@@ -369,6 +369,7 @@ function ibSpawnRoom(F, r, ambush) {
   if (!n && !bossLeft) return;
   const fam = ibFam(), th = ibThreat();
   const types = fam === 'bio' ? ['swarm', 'spitter', 'bloater', 'swarm'] : fam === 'lab' ? ['swarm', 'spitter', 'flyer', 'brute'] : fam === 'fac' ? ['swarm', 'brute', 'burrower', 'swarm'] : ['swarm', 'brute', 'spitter', 'swarm'];
+  if (th >= 30) types[3] = fam === 'bio' ? 'splitter' : fam === 'lab' ? 'disruptor' : fam === 'fac' ? 'sapper' : 'shieldbug'; // 깊은 곳일수록 신종
   const P = S.player;
   const spot = () => { for (let t = 0; t < 30; t++) { const x = F.ox + (r.x + 0.5 + Math.random() * (r.w - 1)) * IB_CELL, y = F.oy + (r.y + 0.5 + Math.random() * (r.h - 1)) * IB_CELL; if (navAt(x, y) === 0 && d2(x, y, P.x, P.y) > 140 * 140) return { x, y }; } return null; };
   const put = (type, boss) => {
@@ -391,6 +392,7 @@ function ibFam() { const T = BTYPES[G.ib.b.type]; return T.fam || BIOME_LOOT[SEC
 // killEnemy 에서 호출: 처치 기록 (다시 들어와도 되살아나지 않는다)
 function ibOnKill(e) {
   if (!e.ib || !G.ib) return;
+  if (!e.ibKey) return; // 분열 등으로 생긴 부산물
   const st = bldState(G.ib.b.id);
   if (e.ibBoss) { st.k['B' + e.ibKey] = 1; G.ibBoss = null; logEvent(`${e.wname} 처치 — ${BTYPES[G.ib.b.type].name}의 가장 깊은 곳이 열렸다.`, 'good'); spill([rollLoot(ibFam(), { kind: Math.random() < 0.5 ? 'bp' : 'arm', minR: 2, luck: 0.6 }), rollLoot(ibFam(), { kind: 'wpn', minR: 2 })], e.x, e.y); }
   else st.k[e.ibKey] = (st.k[e.ibKey] || 0) + 1;

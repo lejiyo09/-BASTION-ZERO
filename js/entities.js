@@ -72,6 +72,7 @@ function streamNests(dt, now) {
     const e = G.enemies[i];
     if (e.type !== 'nest' || e.dead || !e.ref || nearFocus(e.x, e.y, NEST_OFF, foc)) continue;
     e.ref.hp = e.hp; e.ref._e = null; G.enemies.splice(i, 1);
+    if (e.guards) for (const g of e.guards) if (!g.dead) g.dead = true; // 수호체도 함께 데이터로 내려간다 (다시 다가가면 새로 붙는다)
   }
   // 가까워진 군락은 실체화
   S.sectors.forEach((s, i) => { for (const n of s.nests) if (n.alive && !(n._e && G.enemies.includes(n._e)) && nearFocus(n.x, n.y, NEST_ON, foc)) spawnNestEntity(n, i, true); });
@@ -115,6 +116,8 @@ function hurtEnemy(e, dmg, elem, src, o) {
       else if (Math.abs(angDiff(e.face + Math.PI, a)) < 0.9) m *= 1.5;
     }
   }
+  if (e.type === 'shieldbug') m *= foeShieldMul(e, elem, o);
+  if (e.type === 'nest' && e.guards) m *= nestGuardMul(e);
   const dd = dmg * m;
   e.hp -= dd; e.flash = 0.08;
   if (src === 's' || src === 'f') S.adapt.sd += dd; else S.adapt.pd += dd;
@@ -162,6 +165,7 @@ function killEnemy(e, elem, src, o) {
     } else G.clouds.push({ x: e.x, y: e.y, r: 85, t: 5 });
   }
   if (o && o.chainKill && S.player.traits.chainreact) chainLightning(e.x, e.y, 2, 20, 'p', null);
+  foeOnKill(e, elem, src);
   if (e.type === 'nest') nestKilled(e);
   if (e.ib) ibOnKill(e);
   if (e.type === 'boss') bossKilled(e);
@@ -247,7 +251,7 @@ function explode(x, y, r, dmg, elem, src, opt) {
   SFX.play('boom');
   queryEnemies(x, y, r, G.tmp2).slice().forEach(e => {
     if (e.dead || (e.air && opt && opt.ground)) return;
-    if (d2(e.x, e.y, x, y) < (r + e.r) ** 2) hurtEnemy(e, dmg, elem, src, Object.assign({ sx: x, sy: y }, opt));
+    if (d2(e.x, e.y, x, y) < (r + e.r) ** 2) hurtEnemy(e, dmg, elem, src, Object.assign({ sx: x, sy: y, aoe: true }, opt));
   });
 }
 
@@ -753,6 +757,7 @@ function updateStructs(dt) {
     const dm = (1 + 0.3 * (s.lv - 1)) * (bl ? 1 + G.ps.beaconB : 1) * (s._bw ? 1.2 : 1);
     const rate2 = rate * (G.ps.srate || 1) * (s.tm === 't_cap' && s._pw ? 1.25 : 1) * ((s._cmdB || 0) > G.t ? 1.15 : 1);
     if (s.tm === 't_rep') s.hp = Math.min(structMaxHp(s), s.hp + structMaxHp(s) * 0.015 * dt);
+    if ((s._jam || 0) > G.t && d.cat === 'atk') { if (Math.random() < 0.05) addFx('spark', s.x + rand(-12, 12), s.y - 20, 6, '#7adcff'); continue; }
     G.curStruct = s;
     STRUCT_FN[s.type](s, dt, sDef(s), rate2, dm, bl);
     G.curStruct = null;
@@ -925,7 +930,9 @@ function updateEnemies(dt0) {
     if (e.dead) continue;
     e.retarget -= dt;
     if (e.retarget <= 0 || !e.target || e.target.wreck || (e.target === P && P._down) || e.target.state === 'ruined') { e.retarget = 0.6; const nt = pickTarget(e); if (nt !== e.target) e.path = null; e.target = nt; }
-    const t = e.target;
+    let t = e.target;
+    let leash = e.guardOf ? guardLeash(e, t) : false;
+    if (leash) t = null;
     const slow = 1 - Math.min(e.chill, 100) / 100 * 0.55;
     let sp = e.spd * slow * (e.slowT > 0 ? (e.slowF || 1) : 1) * (e.pinT > 0 ? 0 : 1);
     if (e.pinT > 0) e.pinT -= dt;
@@ -938,11 +945,19 @@ function updateEnemies(dt0) {
       if (gx !== t.x) dd = Math.max(dd, 400); // 경유점 이동 중에는 원거리형도 계속 전진
     } else {
       if (!e.wander || Math.random() < 0.01) e.wander = rand(0, TAU);
-      dx = Math.cos(e.wander); dy = Math.sin(e.wander); dd = 1; sp *= 0.35; e.face = e.wander;
+      dx = Math.cos(e.wander); dy = Math.sin(e.wander); dd = 1; sp *= leash === true ? 0.9 : 0.35; e.face = e.wander;
     }
     let move = 1;
     const tdist = t ? Math.hypot(t.x - e.x, t.y - e.y) : 0;
-    if (d.ranged && t) {
+    if (d.stand && t) { if (tdist < d.stand * 0.7) move = -0.6; else if (tdist < d.stand) move = 0; }
+    if (e.type === 'disruptor') { if (e._jp > 0) e._jp -= dt; if (t && tdist < 300) disruptPulse(e, dt); }
+    if (e.fuse > 0) { move = 0; e.fuse -= dt; if (e.fuse <= 0) { sapperBlast(e, true); e.dead = true; continue; } }
+    if (d.lob && t) {
+      const want = d.ranged * 0.85;
+      if (tdist < want * 0.6) move = -0.6; else if (tdist < want) move = 0;
+      e.shootCd -= dt;
+      if (tdist < d.ranged + 40 && e.shootCd <= 0 && !(e.noAtkT > 0) && !(t === P && inSmoke(P.x, P.y))) { e.shootCd = rand(3.6, 4.6); artilleryFire(e, t); }
+    } else if (d.ranged && t) {
       const want = d.ranged * 0.85;
       if (tdist < want * 0.7) move = -0.7; else if (tdist < want) move = 0;
       e.shootCd -= dt;
@@ -982,6 +997,7 @@ function updateEnemies(dt0) {
       else if (tdist < e.r + targetRadius(t) + 6) victim = t;
     }
     if (!victim && blocker) victim = blocker;
+    if (victim && e.type === 'sapper') { if (!(e.fuse > 0)) { e.fuse = 0.7; addText(e.x, e.y - 22, '점화!', '#ffb347', 1); } victim = null; }
     if (victim && e.atkCd <= 0 && !(e.noAtkT > 0)) {
       e.atkCd = e.type === 'brute' ? 1.3 : 0.8;
       const mult = victim !== P && d.siege ? d.siege : 1;
@@ -1003,6 +1019,7 @@ function updateNest(e, dt) {
   const fortNear = d2(e.x, e.y, S.fortress.x, S.fortress.y) < 1300 * 1300;
   e.burstT -= dt;
   if (e.hp < e.maxhp && e.burstT <= 0 && near) { e.burstT = 5; for (let k = 0; k < 3; k++) spawnFromNest(e, th, true); }
+  if (near && !e.guards) nestGuardSpawn(e, th); // 플레이어가 다가오면 수호체가 깨어난다
   if (!near && !fortNear) { e.hp = Math.min(e.maxhp, e.hp + 3 * dt); return; }
   e.spawnT -= dt;
   if (e.spawnT <= 0) {

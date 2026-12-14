@@ -506,8 +506,16 @@ function analyzePlayer() {
 function compWeights(threat, sec) {
   const a = analyzePlayer(), intel = [];
   const w = { swarm: 10, brute: 0.6 + threat / 22, spitter: 0.8 + threat / 30, bloater: 0.5 + threat / 35, flyer: threat > 12 ? 0.6 + threat / 40 : 0, burrower: threat > 22 ? 0.5 + threat / 45 : 0 };
+  w.shieldbug = threat > 14 ? 0.4 + threat / 45 : 0;
+  w.splitter = threat > 18 ? 0.3 + threat / 50 : 0;
+  w.sapper = threat > 24 ? 0.25 + threat / 60 : 0;
+  w.disruptor = threat > 26 ? 0.2 + threat / 70 : 0;
+  w.artillery = threat > 32 ? 0.2 + threat / 70 : 0;
   if (sec !== undefined) { const bm = BIOMES[SECTORS[sec].biome].enemy; for (const k in bm) w[k] = (w[k] || 0.3) * bm[k]; }
   if (a.turretHeavy) { w.brute *= 1.7; w.flyer *= 1.4; intel.push('포탑 의존도 높음 → 공성형 브루트·플라이어 증가'); }
+  if (a.turretHeavy && w.disruptor) { w.disruptor *= 2.2; intel.push('포탑 화력 의존 → 교란체 증가'); }
+  if (a.walls >= 10 && w.artillery) { w.artillery *= 1.8; w.sapper *= 1.4; intel.push('방벽 방어 → 곡사 포격체·자폭충 증가'); }
+  if (!a.melee && w.shieldbug) w.shieldbug *= 1.3;
   if (a.walls >= 10) { w.burrower *= 2.2; w.brute *= 1.3; intel.push(`방벽 ${a.walls}개 감지 → 침투형 버로워·공성형 증가`); }
   if (a.aa < 2 && threat > 12) { w.flyer *= 1.8; intel.push('대공 방어 부족 → 비행형 습격 증가'); }
   if (a.melee) { w.spitter *= 1.6; intel.push('근접 전투 스타일 → 원거리 스피터 증가'); }
