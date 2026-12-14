@@ -78,7 +78,7 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony(); industryNormalize(); commandNormalize();
+  initStory(true); initColony(); industryNormalize(); commandNormalize(); merchantNormalize(); dungeonNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
@@ -124,6 +124,7 @@ function genPOI() {
     const o = sectorOrigin(rec.sec);
     poi.push({ k: 'record', id: ls.id + ':' + j, story: ls.id, idx: j, sec: rec.sec, x: o.x + 350 + rng() * 1300, y: o.y + 350 + rng() * 1300, r: 70 });
   });
+  genDungeonPOI(poi);
   G.poi = poi;
 }
 function genTerrain() {
@@ -318,11 +319,15 @@ function syncForSave() {
 function saveGame(silent) {
   if (!S) return false;
   syncForSave();
+  // 던전 안에서 저장하면 위치는 던전 입구로 기록된다 (던전 진행 상황은 저장되지 않음)
+  const P = S.player, keep = G.dg ? [P.x, P.y, S.track] : null;
+  if (keep) { const en = dungeonPoi(G.dg.id); P.x = en.x; P.y = en.y + 90; S.track = G.dgStash ? G.dgStash.track : null; }
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(S, (k, v) => (k[0] === '_' ? undefined : v)));
+    if (keep) { P.x = keep[0]; P.y = keep[1]; S.track = keep[2]; }
     if (!silent) G.savedFlash = 2;
     return true;
-  } catch (e) { return false; }
+  } catch (e) { if (keep) { P.x = keep[0]; P.y = keep[1]; S.track = keep[2]; } return false; }
 }
 function loadGame() {
   try {
@@ -374,6 +379,7 @@ function migrateV1(d) {
 }
 // 누락 필드 보정 (구버전·부분 저장 대비)
 function normalizeSave() {
+  merchantNormalize(); dungeonNormalize();
   S.fortress.route = S.fortress.route || [];
   S.tunnels = S.tunnels || {}; S.landmarksSeen = S.landmarksSeen || {};
   S.recallT = S.recallT || 0;
@@ -594,6 +600,7 @@ function playerDowned() {
     S.phoenixT = 120; p.hp = G.ps.maxhp * 0.6; p._iframe = 2;
     addFx('nova', p.x, p.y, 220, '#ffb347'); notify('불사의 맹세 발동!', 'good'); return;
   }
+  if (G.dg) { const en = dungeonPoi(G.dg.id); G.dgExitReq = 'down'; p.x = en.x; p.y = en.y + 90; } // 던전: 입구 기준으로 처리하고 프레임 끝에 귀환
   S.stats.deaths++;
   const lost = Math.floor(S.scrap * 0.25);
   S.scrap -= lost;

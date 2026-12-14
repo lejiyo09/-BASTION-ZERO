@@ -98,6 +98,7 @@ function buildHumanSprites() {
     medic:      { coat: '#e6e2da', dark: '#8a8680', hat: '#f4f2ee', hatK: 'cap', item: 'kit', cross: true },
     researcher: { coat: '#5a4a7a', dark: '#2a2040', hat: null, hatK: 'hair', item: 'pad' },
     civ:        { coat: '#6a625a', dark: '#2e2a26', hat: null, hatK: 'hair', item: null },
+    merchant:   { coat: '#8a3a22', dark: '#3a160c', hat: '#c8913a', hatK: 'cap', item: 'sack', band: '#e0b070' },
   };
   HUMAN.res = {};
   for (const k in style) HUMAN.res[k] = [0, 1, 2, 3].map(v => residentSprite(style[k], v));

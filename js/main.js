@@ -19,7 +19,7 @@ function viewRect() {
 function screenToWorld(sx, sy) { return { x: G.cam.x + (sx - VW / 2) / G.cam.z, y: G.cam.y + (sy - VH / 2) / G.cam.z }; }
 
 // ---------- 입력 ----------
-const anyModal = () => G.mapOpen || G.researchOpen || G.pauseOpen || G.journalOpen || G.colonyOpen || G.choiceOpen || $('help').classList.contains('show');
+const anyModal = () => G.shopOpen || G.mapOpen || G.researchOpen || G.pauseOpen || G.journalOpen || G.colonyOpen || G.choiceOpen || $('help').classList.contains('show');
 window.addEventListener('keydown', e => {
   SFX.init();
   if (e.code === 'Tab') e.preventDefault();
@@ -35,6 +35,7 @@ window.addEventListener('keydown', e => {
     if (G.journalOpen) return closeJournal();
     if (G.colonyOpen) return closeColony();
     if (G.researchOpen) return closeResearch();
+    if (G.shopOpen) return closeShop();
     if (G.build) { G.build = null; return; }
     if (G.panel) return closePanel();
     return G.pauseOpen ? closePause() : openPause();
@@ -93,6 +94,7 @@ window.addEventListener('mouseup', e => {
 function doRecall() {
   const P = S.player;
   if (P._down || G.channel) return;
+  if (G.dg) { notify('지하에서는 귀환 신호가 닿지 않는다 — 입구 포털을 이용하라.', 'warn'); return; }
   if (S.recallT > 0) { notify(`귀환 신호 재충전 중 (${Math.ceil(S.recallT)}초)`, 'warn'); return; }
   startChannel(3, '귀환 신호 송신 중… (이동하면 취소)', () => { S.recallT = RS('recall2') ? 45 : 90; travelTo(safeNodes()[0]); });
 }
@@ -101,6 +103,7 @@ function doRecall() {
 function startGame(fromSave, weapon) {
   if (!fromSave) newWorld(weapon);
   G.enemies = []; G.projs = []; G.pickups = []; G.fx = []; G.bolts = []; G.texts = []; G.patches = []; G.clouds = []; G.tele = []; G.mines = []; G.events = []; G.radio = []; G.radioCur = null;
+  G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false;
   G.raid = null; G.boss = null; G.guardian = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
   timers.length = 0;
   refreshStats();
@@ -151,14 +154,14 @@ function update(dt, rdt) {
   const P = S.player;
   if (G.navDirty) rebuildNav();
   G.eGrid.clear(); for (const e of G.enemies) if (!e.dead) G.eGrid.add(e);
-  G.sGrid.clear(); for (const s of S.structs) G.sGrid.add(s);
-  updateFortress(dt);
+  G.sGrid.clear(); if (!G.dg) for (const s of S.structs) G.sGrid.add(s);
+  const dg = !!G.dg; // 던전 안: 지상 세계(요새·시설·생산·습격·이야기·세계 시간)는 멈춘다
+  if (!dg) updateFortress(dt);
   updatePlayer(dt);
-  updateFog(dt);
-  updateStructs(dt);
+  if (!dg) { updateFog(dt); updateStructs(dt); }
   updateEnemies(dt);
   updateColony(dt);
-  updateIndustry(dt);
+  if (!dg) updateIndustry(dt);
   updateCommand(dt);
   updateProjs(dt);
   updatePickups(dt);
@@ -167,10 +170,14 @@ function update(dt, rdt) {
   updateChannel(dt);
   S.recallT = Math.max(0, S.recallT - dt);
   if (G.beacon) { G.beacon.t += dt; if (P.traits.beaconpulse) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
-  updateRaids(dt);
-  updateBossSpawn(); checkBossLeash();
-  updateStory(dt);
-  G.simT += dt; if (G.simT >= 5) { G.simT = 0; worldTick(); }
+  if (!dg) {
+    updateRaids(dt);
+    updateBossSpawn(); checkBossLeash();
+    updateStory(dt);
+    updateMerchant(dt); updateDungeonWorld(dt);
+    G.simT += dt; if (G.simT >= 5) { G.simT = 0; worldTick(); }
+  } else { updateRadio(dt); if (G.dg) updateDungeon(dt); }
+  if (G.dgExitReq) exitDungeon(G.dgExitReq);
   G.interact = findInteract();
   if (G.pendingLv > 0 && !G.levelOpen && !P._down) openLevelUp();
 }
@@ -319,6 +326,9 @@ function render(rdt) {
   c.fillStyle = '#0b0908'; c.fillRect(0, 0, VW, VH);
   c.save();
   c.translate(VW / 2 + shx, VH / 2 + shy); c.scale(z, z); c.translate(-G.cam.x, -G.cam.y);
+  let obs = G.tmp3 || (G.tmp3 = []); obs.length = 0;
+  if (G.dg) { drawDungeonFloor(c, v); drawResidents(c, v); }
+  else {
   // 생물군계 지형 타일
   const lo = z * DPR <= 1.3;
   const tx0 = Math.max(0, Math.floor(v.x0 / TILE)), tx1 = Math.min(WORLD / TILE - 1, Math.floor(v.x1 / TILE));
@@ -354,7 +364,7 @@ function render(rdt) {
   // 지뢰
   for (const m of G.mines) { if (m.x < v.x0 || m.x > v.x1 || m.y < v.y0 || m.y > v.y1) continue; spr(c, SPR.mine, m.x, m.y); if (m.arm <= 0 && (G.t * 2 + m.x) % 2 < 0.3) { c.fillStyle = '#ff5a3a'; c.beginPath(); c.arc(m.x, m.y, 2.5, 0, TAU); c.fill(); } }
   // 정적 장애물: 균열·건물 (지면 높이)
-  const obs = OBST.grid.query((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, Math.max(v.x1 - v.x0, v.y1 - v.y0) / 2 + 260, G.tmp3 || (G.tmp3 = []));
+  obs = OBST.grid.query((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, Math.max(v.x1 - v.x0, v.y1 - v.y0) / 2 + 260, G.tmp3 || (G.tmp3 = []));
   for (const o of obs) {
     if (o.c) { if (o.kind !== 'chasm' || o.x + o.r * 1.3 < v.x0 || o.x - o.r * 1.3 > v.x1 || o.y + o.r * 1.3 < v.y0 || o.y - o.r * 1.3 > v.y1) continue; spr(c, SPR.ob.chasm[o.seed % 3], o.x, o.y, (o.seed % 628) / 100, o.r / 80); if (o.seal) { c.strokeStyle = `rgba(194,122,255,${0.4 + Math.sin(G.t * 3 + o.x) * 0.2})`; c.lineWidth = 3; c.beginPath(); c.arc(o.x, o.y, o.r * 0.7, 0, TAU); c.stroke(); } continue; }
     if (o.x + o.w / 2 < v.x0 || o.x - o.w / 2 > v.x1 || o.y + o.h / 2 < v.y0 || o.y - o.h / 2 > v.y1) continue;
@@ -385,6 +395,8 @@ function render(rdt) {
     else if (p.k === 'tunnel') { spr(c, SPR.tunnel, p.x, p.y); if (S.tunnels[p.id]) { c.globalCompositeOperation = 'lighter'; glow(c, p.x, p.y + 10, 30, 'rgba(176,138,255,0.5)'); c.globalCompositeOperation = 'source-over'; } }
     else if (p.k === 'scanner') { spr(c, SPR.scanner, p.x, p.y); if (!S.story.flags.scanner) { c.globalCompositeOperation = 'lighter'; glow(c, p.x, p.y - 4, 20 + Math.sin(G.t * 5) * 4, 'rgba(255,211,106,0.5)'); c.globalCompositeOperation = 'source-over'; } }
   }
+  drawDungeonEntrances(c, v);
+  drawMerchant(c, v);
   // 전원 해치(프롤로그)
   if (S.story.ch === 0 && S.story.step === 'power') { const hx = S.fortress.x - FORT_HW - 30, hy = S.fortress.y + 40; c.fillStyle = '#2a2420'; c.fillRect(hx - 16, hy - 12, 32, 24); c.strokeStyle = '#ffd36a'; c.lineWidth = 2; c.strokeRect(hx - 16, hy - 12, 32, 24); c.globalCompositeOperation = 'lighter'; glow(c, hx, hy, 24 + Math.sin(G.t * 5) * 4, 'rgba(255,211,106,0.6)'); c.globalCompositeOperation = 'source-over'; }
   // 비콘
@@ -408,6 +420,7 @@ function render(rdt) {
   drawResidents(c, v);
   // 건설 모드 오버레이
   if (G.build) drawBuildGhost(c);
+  }
   // 픽업
   for (const p of G.pickups) { if (p.x < v.x0 || p.x > v.x1 || p.y < v.y0 || p.y > v.y1) continue; const s = p.k === 'xp' ? PICK['xp' + (p.v >= 20 ? 2 : p.v >= 5 ? 1 : 0)] : PICK.scrap; spr(c, s, p.x, p.y + Math.sin(p.t * 5 + p.x) * 2); }
   // 지상 적
@@ -426,6 +439,7 @@ function render(rdt) {
         glow(c, x, y, r * 0.9, 'rgba(255,245,200,1)'); } c.globalCompositeOperation = 'source-over'; }
   }
   // 입체 장애물(바위·나무·첨탑·결정·산맥·랜드마크): 유닛 위에 그려 깊이감
+  if (G.dg) drawDungeonWalls(c, v);
   for (const o of obs) {
     if (!o.c || o.kind === 'chasm') continue;
     const R = o.r * 1.35; if (o.x + R < v.x0 || o.x - R > v.x1 || o.y + R < v.y0 - 60 || o.y - R > v.y1) continue;
@@ -439,7 +453,7 @@ function render(rdt) {
       case 'crystal': spr(c, SPR.ob.crystal[sd % 2], o.x, o.y - o.r * 0.4, 0, o.r / 34); break;
     }
   }
-  for (const p of G.landmarks) { if (p.x < v.x0 - 200 || p.x > v.x1 + 200 || p.y < v.y0 - 260 || p.y > v.y1 + 200) continue; const sp = SPR.lm[p.id]; if (sp) spr(c, sp, p.x, p.y - (p.id === 'monolith' || p.id === 'tower' || p.id === 'spires' ? 50 : 0), 0, p.id === 'spires' ? 1.6 : 1); }
+  if (!G.dg) for (const p of G.landmarks) { if (p.x < v.x0 - 200 || p.x > v.x1 + 200 || p.y < v.y0 - 260 || p.y > v.y1 + 200) continue; const sp = SPR.lm[p.id]; if (sp) spr(c, sp, p.x, p.y - (p.id === 'monolith' || p.id === 'tower' || p.id === 'spires' ? 50 : 0), 0, p.id === 'spires' ? 1.6 : 1); }
   // 투사체
   for (const b of G.projs) drawProj(c, b);
   // 공중 적
@@ -461,10 +475,10 @@ function render(rdt) {
   c.globalAlpha = 1;
   drawCommandWorld(c);
   // 탐사 안개 (40×40 저해상도 → 확대하면 부드러운 경계)
-  c.imageSmoothingEnabled = true; c.drawImage(fogCanvas(), 0, 0, WORLD, WORLD);
+  if (!G.dg) { c.imageSmoothingEnabled = true; c.drawImage(fogCanvas(), 0, 0, WORLD, WORLD); }
   // 추적 경로 표시
   const tr = S.track || mainGoal();
-  if (tr && tr.x !== undefined && !(P._down > 0)) {
+  if (tr && tr.x !== undefined && !(P._down > 0) && !G.dg) {
     G.trRouteT = (G.trRouteT || 0) - rdt;
     if (G.trRouteT <= 0 || !G.trRoute) { G.trRouteT = 0.7; G.trRoute = routeBetween(P.x, P.y, tr.x, tr.y) || [tr]; }
     c.strokeStyle = 'rgba(159,230,255,0.35)'; c.lineWidth = 6; c.setLineDash([2, 22]); c.lineDashOffset = -G.t * 40; c.lineCap = 'round';
@@ -481,6 +495,7 @@ function render(rdt) {
     G.vig = { c: vc, w: VW, h: VH };
   }
   c.drawImage(G.vig.c, 0, 0, VW, VH);
+  if (G.dg) drawDungeonDark(c);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }
   if (G.flash > 0) { G.flash -= rdt; c.fillStyle = `rgba(0,0,0,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, VW, VH); }
   if (P._down > 0) { c.fillStyle = 'rgba(20,0,0,0.5)'; c.fillRect(0, 0, VW, VH); c.fillStyle = '#ffb3a0'; c.font = 'bold 34px "Black Han Sans","Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('전투 불능', VW / 2, VH / 2 - 10); c.font = '16px "Noto Sans KR",sans-serif'; c.fillText(`요새로 후송 중… ${Math.ceil(P._down)}`, VW / 2, VH / 2 + 22); }
@@ -492,6 +507,7 @@ function render(rdt) {
   else setCursor('aim');
 }
 function hoverClickable() {
+  if (G.dg) return false;
   const w = screenToWorld(INPUT.mx, INPUT.my), f = S.fortress;
   if (Math.abs(w.x - f.x) < FORT_HW && Math.abs(w.y - f.y) < FORT_HH) return true;
   for (const s of G.sGrid.query(w.x, w.y, 60, G.tmp2)) if (d2(w.x, w.y, s.x, s.y) < (STRUCTS[s.type].r + 6) ** 2) return true;
@@ -590,12 +606,16 @@ function drawBuildGhost(c) {
 }
 function drawIndicators(c) {
   const z = G.cam.z, items = [];
+  if (G.dg) { if (G.dgBoss && !G.dgBoss.dead) items.push({ x: G.dgBoss.x, y: G.dgBoss.y, col: '#ff5a3a', label: G.dgBoss.wname }); if (G.dg.chest && !G.dg.chest.open) items.push({ x: G.dg.chest.x, y: G.dg.chest.y, col: '#ffd36a', label: '보관함' }); }
+  else {
   const f = S.fortress; items.push({ x: f.x, y: f.y, col: '#ffd36a', label: '요새' });
   if (G.boss && !G.boss.dead) items.push({ x: G.boss.x, y: G.boss.y, col: '#ff5a3a', label: '파쇄자' });
   if (G.guardian && !G.guardian.dead) items.push({ x: G.guardian.x, y: G.guardian.y, col: '#c27aff', label: G.guardian.gd.name });
   if (G.core && !G.core.dead) items.push({ x: G.core.x, y: G.core.y, col: '#ff5a7a', label: 'ORPHEUS' });
   const tr = S.track || mainGoal(); if (tr && tr.x !== undefined) items.push({ x: tr.x, y: tr.y, col: '#9fe6ff', label: S.track ? '추적' : '목표' });
   if (G.raid) { const r = G.raid; items.push({ x: r.tg.obj.x + Math.cos(r.ang) * 700, y: r.tg.obj.y + Math.sin(r.ang) * 700, col: '#ff3a2a', label: '습격' }); }
+  if (S.merchant.state === 'here' && d2(S.merchant.x, S.merchant.y, S.player.x, S.player.y) < 3000 * 3000) items.push({ x: S.merchant.x, y: S.merchant.y, col: '#e0b070', label: '상단' });
+  }
   for (const it of items) {
     const sx = (it.x - G.cam.x) * z + VW / 2, sy = (it.y - G.cam.y) * z + VH / 2;
     if (sx > 30 && sx < VW - 30 && sy > 30 && sy < VH - 30) continue;
@@ -649,7 +669,7 @@ function frame(ts) {
 // ---------- 부트 ----------
 function boot() {
   resize();
-  buildAllArt(); buildAllArt2(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildPickSprites(); buildFortressSprite({});
+  buildAllArt(); buildAllArt2(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildFortressSprite({});
   applyCursorSettings(); SFX.on = SETTINGS.sound;
   $('newbtn').onclick = () => { SFX.init(); showWeaponPick(); };
   $('contbtn').onclick = () => { SFX.init(); if (loadGame()) startGame(true); else notify('저장 데이터를 읽을 수 없다.', 'bad'); };
@@ -673,6 +693,7 @@ function boot() {
   $('jbtn').onclick = () => G.journalOpen ? closeJournal() : openJournal();
   $('cbtn').onclick = () => G.colonyOpen ? closeColony() : openColony();
   $('radio').onclick = skipRadio;
+  $('sclose').onclick = closeShop;
   $('rclose').onclick = closeResearch; $('rbtn').onclick = () => G.researchOpen ? closeResearch() : openResearch();
   $('mapcv').onclick = e => { const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * WORLD, y = (e.clientY - r.top) / r.height * WORLD; G.mapSel = sectorAt(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1)); renderMap(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && S && !G.title) saveGame(true); });

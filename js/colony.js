@@ -75,6 +75,7 @@ function scoutReturn(sc) {
   if (s.survivor && s.survivor.state === 'waiting') extra.push('생존자 신호');
   for (const p of G.poi) if (p.sec === sc.sec && p.k === 'tunnel' && !S.tunnels[p.id] && (r.special === 'taeo' || Math.random() < 0.5)) { S.tunnels[p.id] = true; buildSectorGraph(); extra.push(TUNNEL_NAME[p.id]); }
   for (const p of G.poi) if (p.sec === sc.sec && p.k === 'landmark') S.landmarksSeen[p.sec] = true;
+  for (const p of G.poi) if (p.sec === sc.sec && p.k === 'dungeon' && !S.dungeon.found[p.id] && (r.special === 'taeo' || Math.random() < 0.6)) { S.dungeon.found[p.id] = true; extra.push('숨겨진 던전 입구'); }
   giveXp(r, 40);
   const risk = SECTORS[sc.sec].core ? 0.6 : s.threat / 220;
   if (Math.random() < risk) { r.state = 'injured'; r.injT = 50; r.hp = 0; logEvent(`정찰 보고(${r.name}, 부상 귀환): ${SECTORS[sc.sec].name} — 군락 ${alive} · 폐허 ${caches}${extra.length ? ' · ' + extra.join(', ') : ''}`, 'warn'); }
@@ -85,12 +86,13 @@ function scoutReturn(sc) {
 // ---------- 주민 행동 ----------
 function updateColony(dt) {
   const C = S.colony, P = S.player;
-  for (let i = C.scouts.length - 1; i >= 0; i--) { const sc = C.scouts[i]; sc.t -= dt; if (sc.t <= 0) { C.scouts.splice(i, 1); scoutReturn(sc); } }
+  if (!G.dg) for (let i = C.scouts.length - 1; i >= 0; i--) { const sc = C.scouts[i]; sc.t -= dt; if (sc.t <= 0) { C.scouts.splice(i, 1); scoutReturn(sc); } }
   const medics = {};
   for (const r of C.residents) if (r.job === 'medic' && (r.state === 'idle' || r.state === 'work')) medics[r.home] = (medics[r.home] || 0) + skillMul(r);
   let compIdx = 0;
   for (const r of C.residents) {
     if (r.state === 'expedition') continue;
+    if (G.dg && !(r.comp && r.state !== 'injured' && r.state !== 'healing')) continue; // 던전: 동행 동료만 움직인다
     const h = homePos(r.home);
     if (r.comp && r._x === undefined) { r._x = P.x + rand(-40, 40); r._y = P.y + 50; }
     else if (!r.comp && (r._x === undefined || d2(r._x, r._y, h.x, h.y) > 1500 * 1500)) { r._x = h.x + rand(-40, 40); r._y = h.y + rand(-20, 20); }
@@ -202,6 +204,7 @@ const JOB_FN = {
 function drawResidents(c, v) {
   for (const r of S.colony.residents) {
     if (r.state === 'expedition' || r._x === undefined) continue;
+    if (G.dg && !(r.comp && r.state !== 'injured' && r.state !== 'healing')) continue;
     if (r._x < v.x0 - 30 || r._x > v.x1 + 30 || r._y < v.y0 - 30 || r._y > v.y1 + 30) continue;
     const x = r._x, y = r._y, col = JOBS[r.job].col, hurt = r.state === 'injured' || r.state === 'healing';
     if (r._face === undefined) r._face = Math.PI / 2;

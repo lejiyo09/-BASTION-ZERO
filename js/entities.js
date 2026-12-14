@@ -414,6 +414,7 @@ function doNova() {
 function doUltimate() {
   const P = S.player, f = S.fortress;
   if (P._down || S.ult < 100) return;
+  if (G.dg) { notify('지하에는 요새 포격이 닿지 않는다.', 'warn'); return; }
   if (f.crippled > 0) { notify('요새 기능 저하 중 — 일제 포격 불가', 'warn'); return; }
   S.ult = 0;
   const ts = nearestN(P.x, P.y, 700, 34);
@@ -723,6 +724,7 @@ function collide(o, r, mode) {
     const rr = STRUCTS[s.type].r + r, dx = o.x - s.x, dy = o.y - s.y, dd = dx * dx + dy * dy;
     if (dd < rr * rr) { const dl = Math.sqrt(dd) || 1; o.x = s.x + dx / dl * rr; o.y = s.y + dy / dl * rr; touched = touched || s; }
   }
+  if (G.dg) return touched;
   const f = S.fortress, hw = FORT_HW + r * 0.8, hh = FORT_HH + r * 0.8, dx = o.x - f.x, dy = o.y - f.y;
   if (Math.abs(dx) < hw && Math.abs(dy) < hh) {
     const ox = hw - Math.abs(dx), oy = hh - Math.abs(dy);
@@ -743,6 +745,7 @@ const pushOutOfSolids = (o, r) => collide(o, r, 'enemy');
 function pickTarget(e) {
   const d = ENEMIES[e.type], P = S.player, f = S.fortress;
   const pAlive = !P._down;
+  if (G.dg) return pAlive ? P : null;
   const distP = pAlive ? d2(e.x, e.y, P.x, P.y) : 1e12;
   // 유인 장치: 범위 안의 지상 적은 유인 장치를 우선 공격
   if (!e.air && !e.under && e.type !== 'boss' && e.type !== 'guardian') {
@@ -807,7 +810,7 @@ function damageOutpost(o, d, attacker) {
   if (o.hp <= 0) outpostDestroyed(S.sectors.findIndex(s => s.outpost === o));
 }
 function fortressContact(e, t, pad) {
-  const f = S.fortress;
+  const f = S.fortress; if (G.dg) return false;
   return Math.abs(e.x - f.x) < FORT_HW + e.r + pad && Math.abs(e.y - f.y) < FORT_HH + e.r + pad;
 }
 // 길찾기: 직선이 막히면 A* (프레임당 예산 제한). 브루트는 방벽을 부수는 길을 선호한다.

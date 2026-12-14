@@ -31,6 +31,7 @@ function bakeStatic() {
 // 시설·방벽·요새 반영
 function rebuildNav() {
   NAVD.set(NAVS); WALLMAP.clear();
+  if (G.dg) { G.navDirty = false; return; } // 던전: 지상 시설·요새는 반영하지 않는다
   for (const s of S.structs) {
     if (s.wreck) continue;
     const d = STRUCTS[s.type];

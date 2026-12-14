@@ -142,6 +142,7 @@ STRUCT_FN.vat = function (s, dt, d, rate) {
 };
 STRUCT_FN.lab = function (s, dt) { s._work = prodPowered(s) && !!S.research.cur; };
 function industryOnKill(e) {
+  if (G.dg) return;
   const v = e.type === 'guardian' || e.type === 'boss' || e.type === 'core' ? 8 : e.type === 'nest' ? 3 : e.elite ? 2 : Math.random() < 0.15 ? 1 : 0;
   if (!v) return;
   for (const s of S.structs) {

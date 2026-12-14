@@ -92,6 +92,7 @@ function companionDown(r) {
 function useCompSkill(r, x, y) {
   if (r.skT > 0) return false;
   const SK = COMP_SKILL[r.job], P = S.player;
+  if (r.job === 'engineer' && G.dg) { notify('지하에서는 임시 포탑을 세울 수 없다.', 'warn'); return false; }
   if (r.job === 'engineer') {
     const n = r.special === 'harin' ? 2 : 1; let made = 0;
     for (let k = 0; k < 10 && made < n; k++) { const a = rand(0, TAU), px = r._x + Math.cos(a) * rand(40, 90), py = r._y + Math.sin(a) * rand(40, 90); if (navAt(px, py) !== 0 || hazAt(px, py, 20)) continue; const s = addStruct('cannon', px, py, 'field', -1); s.temp = true; s.tempT = 40; s.free = true; s.hp = structMaxHp(s); addFx('ring', px, py, 40, '#ffd36a'); made++; }
@@ -127,6 +128,7 @@ function wheelAvail(id) {
   if (id === 'skill') { if (!act.length) return '동료 없음'; if (act.every(r => r.skT > 0)) return '재사용 대기 ' + Math.ceil(Math.min(...act.map(r => r.skT))) + '초'; }
   if (id === 'rally' && !compList().length) return '동료 없음';
   if (id === 'repair' && !S.colony.residents.some(r => r.job === 'engineer' && !r.comp)) return '기술자 주민 없음';
+  if (G.dg && (id === 'fort' || id === 'repair' || id === 'shelter' || id === 'rally')) return '던전 안에서는 불가';
   if (id === 'fort') { if (S.fortress.crippled > 0) return '요새 기능 저하'; if (S.story.ch === 0) return '프롤로그 중'; }
   return '';
 }
