@@ -128,6 +128,7 @@ function enterDungeon(id) {
   };
   G.dgStash = st;
   G.enemies = []; G.projs = []; G.pickups = []; G.fx = []; G.bolts = []; G.texts = []; G.patches = []; G.clouds = []; G.tele = []; G.mines = [];
+  G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = [];
   G.haz = []; G.lava = []; G.decor = []; G.landmarks = [];
   G.beacon = null; G.boss = null; G.guardian = null; G.core = null; G.raid = null; G.trRoute = null; S.track = null;
   OBST.circles.length = 0; OBST.rects.length = 0;
@@ -160,12 +161,17 @@ function openDoor(i) { const dg = G.dg, o = dg.doors[i]; if (!o) return; const k
 function exitDungeon(why) {
   const dg = G.dg, st = G.dgStash; if (!dg || !st) return;
   const P = S.player, p = dungeonPoi(dg.id);
+  const leftItems = G.pickups.filter(q => q.k === 'item');
   G.enemies = st.enemies; G.projs = st.projs; G.pickups = st.pickups; G.fx = st.fx; G.bolts = st.bolts; G.texts = st.texts; G.patches = st.patches; G.clouds = st.clouds; G.tele = st.tele; G.mines = st.mines;
   OBST.circles.length = 0; OBST.rects.length = 0; OBST.circles.push(...st.circles); OBST.rects.push(...st.rects);
   G.haz = st.haz; G.lava = st.lava; G.decor = st.decor; G.landmarks = st.landmarks;
   G.beacon = st.beacon; G.boss = st.boss; G.guardian = st.guardian; G.core = st.core; G.raid = st.raid; S.track = st.track; G.trRoute = null;
   timers.length = 0; timers.push(...st.timers);
   G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.channel = null;
+  G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = [];
+  // 던전 바닥에 남은 장비는 입구 앞으로 옮겨진다 (잃지 않음)
+  leftItems.forEach((q, i) => { q.x = p.x + Math.cos(i * 1.3) * (60 + i * 6); q.y = p.y + 130 + Math.sin(i * 1.3) * 30; G.pickups.push(q); });
+  if (leftItems.length) notify(`던전에 남긴 장비 ${leftItems.length}개가 입구 앞에 놓였다.`, 'info');
   bakeStatic(); rebuildNav();
   if (why !== 'down') { P.x = p.x; P.y = p.y + 90; P._iframe = 2; G.cam.x = P.x; G.cam.y = P.y; G.flash = 0.6; }
   for (const r of compActive()) { r._x = P.x + rand(-60, 60); r._y = P.y + rand(30, 70); }
@@ -248,6 +254,7 @@ function openDungeonChest() {
     jDoc(d.name, d.lore, '숨겨진 던전');
   } else if (Math.random() < 0.35) { S.parts = (S.parts || 0) + 1; got.push('요새 강화 부품 1'); }
   for (let k = 0; k < 10; k++) dropPickup('xp', ch.x + rand(-50, 50), ch.y + rand(-50, 50), 6 + dg.tier * 0.1);
+  if (typeof dungeonItems === 'function') { const its = dungeonItems(dg, first, ch.x, ch.y + 40); got.push(`장비 ${its.length}점 (설계도 포함)`); }
   addFx('ring', ch.x, ch.y, 90, '#ffd36a'); SFX.play('level');
   logEvent(`${d.name} 보상: ${got.join(', ')}`, 'good');
   G.dg.phase = 'done';

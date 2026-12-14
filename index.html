@@ -269,6 +269,41 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
   #panel{left:8px;right:8px;width:auto;top:auto;bottom:150px;max-height:50vh}
 }
 @media (prefers-reduced-motion:reduce){#raidwarn{animation:none}.card{transition:none}}
+/* 장비 · 인벤토리 · 제작 */
+#inv,#craft{background:rgba(5,3,2,.35);align-items:flex-start;padding-top:30px}
+#invbox,#craftbox{width:min(1180px,100%);max-height:calc(100vh - 60px);overflow:auto;padding:14px 16px}
+.ihead{display:flex;align-items:center;gap:12px;margin-bottom:8px}.ihead h2{margin:0;font-family:"Black Han Sans",sans-serif;font-weight:400;color:var(--gold)}
+.isub{flex:1;font-size:12.5px;color:#d9ccb8}.ok{color:var(--good)}.warn{color:#ffb347}
+.igrid{display:grid;grid-template-columns:260px 1fr 300px;gap:14px}.icol h4{margin:8px 0 5px;color:var(--brass);font-size:13px}.icol h4 small{color:var(--dim);font-weight:400}
+.eslots{display:flex;gap:8px;flex-wrap:wrap}.eslot{display:flex;flex-direction:column;align-items:center;width:76px;font-size:11px;text-align:center}.eslot small{color:var(--dim)}.enm{font-size:10.5px;line-height:1.2;margin-top:2px}
+.bag{display:grid;grid-template-columns:repeat(auto-fill,52px);gap:5px}.bag.stash{max-height:220px;overflow:auto}
+.icell{position:relative;width:52px;height:52px;border:2px solid #4a3a2c;border-radius:6px;background:#1a1410;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.icell.empty{opacity:.4;cursor:default}.icell canvas{width:40px;height:40px}.icell.sel{outline:2px solid #fff}
+.icell.r1{border-color:#7cd67c}.icell.r2{border-color:#6ab0ff}.icell.r3{border-color:#c27aff}.icell.r4{border-color:#ffb347;box-shadow:0 0 8px #ffb34788}.icell.rb{border-color:#3a7ad0}
+.icell .cn{position:absolute;right:3px;bottom:1px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000}
+.icell .cd2{position:absolute;left:3px;bottom:2px;height:3px;background:#7cd67c;max-width:44px}.icell .cd2.low{background:#e05a3a}
+.icell .rw{position:absolute;left:1px;top:0;font-size:8.5px;font-style:normal;color:#ffb347}
+.qrow{display:flex;justify-content:space-between;font-size:12.5px}.ammos{display:flex;flex-wrap:wrap;gap:4px}.ammos span{font-size:11.5px;border:1px solid var(--c);color:var(--c);border-radius:8px;padding:1px 7px}
+.det .dhead{display:flex;gap:8px;align-items:center}.det .dhead canvas{width:48px;height:48px}.det .dhead b{display:block;font-size:15px}.det .dhead small{display:block;color:var(--dim);font-size:11.5px}
+.rtag{font-size:10.5px;border:1px solid var(--c);color:var(--c);border-radius:8px;padding:0 6px;margin-left:4px}
+.det .row,.craftrow .row{display:flex;justify-content:space-between;font-size:12.5px;gap:8px;border-bottom:1px solid #2a2018;padding:2px 0}.det .row b{text-align:right}
+.affs{display:flex;flex-direction:column;gap:2px;margin:6px 0;font-size:12.5px;color:#9fd0ff}
+.det .acts,.clist button,.specs button,.mods button{display:flex;flex-wrap:wrap;gap:5px}
+.det .acts button,.mods button,.crow>button{background:#2a1f18;border:1px solid var(--line);border-radius:5px;padding:6px 9px;font-size:12px}
+.det .acts button:hover:not(:disabled){border-color:var(--gold)}.det .acts .danger{border-color:#6a2a20;color:#ffb0a0}.det .acts button i{font-style:normal;color:var(--gold);margin-left:4px}
+.ctabs{display:flex;gap:6px;margin-bottom:6px}.cq{font-size:12.5px;color:#d9ccb8;margin-bottom:6px}.cq span{margin-right:8px;color:var(--gold)}
+.clist{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:6px}
+.crow{display:flex;gap:8px;align-items:center;background:#1f1712;border:1px solid var(--line);border-radius:6px;padding:6px 8px}.crow>div{flex:1}.crow canvas{width:40px;height:40px}
+.crow small{display:block;color:var(--dim);font-size:11.5px}.crow.locked{opacity:.55}.crow.tall{align-items:flex-start}
+.specs{display:flex;gap:6px;margin:4px 0}.specs button{flex-direction:column;flex:1;text-align:left;background:#2a1f18;border:1px solid var(--line);border-radius:5px;padding:5px 7px}.specs button.on{border-color:var(--gold);background:#3a2a14}
+.mods{font-size:12px;color:#d9ccb8;display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
+#ammohud{padding:4px 0 2px;font-size:12.5px}.bag.stash p{grid-column:1/-1}#ammohud .mg{font:700 18px "Noto Sans KR";color:#ffe8b0}#ammohud .mg.low{color:#ff8a6a}#ammohud .mg small{font-size:12px;color:var(--dim)}
+#ammohud .rl{color:#ffb347;font-weight:700}#ammohud .kh{color:var(--dim);font-size:11px}#ammohud .am-auto{color:var(--dim)}
+#quickhud{display:flex;gap:5px}.qs{position:relative;width:46px;height:46px;background:rgba(20,14,10,.85);border:1px solid var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center}
+.qs kbd{position:absolute;left:2px;top:0;font-size:10px;color:var(--gold)}.qs b{position:absolute;right:3px;bottom:0;font-size:11px}.qs.inv{cursor:pointer}
+.wep.hand{box-shadow:0 0 0 2px #ffd36a inset}.wep.worn{opacity:.75}.wep.empty{font-size:11px;color:var(--dim);display:flex;align-items:center;justify-content:center}
+.settings2{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid #3a2c22;border-radius:6px}
+@media (max-width:1000px){.igrid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -284,6 +319,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
     <div class="flabel">이동 요새 바스티온</div>
     <div class="bar" id="fbar"><i id="ffill"></i><span id="ftxt"></span></div>
     <div id="weps"></div>
+    <div id="ammohud"></div><div id="quickhud"></div>
   </div>
   <div id="comps"></div>
   <div id="objbox"></div>
@@ -318,6 +354,8 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
   </div>
 </div>
 
+<div id="inv" class="modal"><div class="inner box" id="invbox"></div></div>
+<div id="craft" class="modal"><div class="inner box" id="craftbox"></div></div>
 <div id="panel" class="box"><button id="pclose" aria-label="닫기">×</button><div id="pbody"></div></div>
 
 <div id="levelup" class="modal"><div class="inner">
@@ -339,6 +377,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
   <button class="btn" id="resume">계속하기</button>
   <button class="btn" id="savebtn">지금 저장</button>
   <div id="settings"></div>
+  <div id="keyset" class="settings2"></div>
   <button class="btn" id="helpbtn">조작법 · 규칙</button>
   <button class="btn" id="titlebtn">타이틀로 (저장 후)</button>
   <button class="btn" id="newgame">새 세계 시작</button>
@@ -429,10 +468,17 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/colony.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/industry.js"></script>
+<script src="js/items.js"></script>
+<script src="js/equip.js"></script>
+<script src="js/loot.js"></script>
+<script src="js/craft.js"></script>
+<script src="js/turrets2.js"></script>
+<script src="js/art4.js"></script>
 <script src="js/command.js"></script>
 <script src="js/merchant.js"></script>
 <script src="js/dungeon.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/invui.js"></script>
 <script src="js/main.js"></script>
 <script>
 // PWA: 오프라인 실행 · 설치 (http/https 에서만)

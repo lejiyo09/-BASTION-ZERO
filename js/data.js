@@ -221,11 +221,11 @@ const FORT_UPGRADES = {
   armor:   { name: '장갑 증설',   max: 4, cost: l => 150 + 120 * l, desc: '요새 최대 체력 +800. 외부 장갑판 추가.' },
   slots:   { name: '장착 지점 확장', max: 1, cost: () => 350, desc: '전방 중앙·후방 중앙 장착 지점 +2.', part: true },
   power:   { name: '동력로 개조', max: 1, cost: () => 220, desc: '요새 장착 시설에 동력 용량 10을 공급한다.' },
-  command: { name: '지휘실 확장', max: 3, cost: l => 160 + 100 * l, desc: '방벽 한도 +20, 지휘 비콘 범위 +15%.' },
+  command: { name: '지휘실 확장', max: 3, cost: l => 160 + 100 * l, desc: '지휘 비콘 범위 +15%, 방벽 최대 체력 +10%.' },
   magnet:  { name: '자동 수집기', max: 2, cost: l => 120 + 100 * l, desc: '플레이어 수집 범위 +40%.' },
   engine:  { name: '추진 기관',   max: 2, cost: l => 140 + 120 * l, desc: '요새 이동 속도 +35%.' },
   // 해린 합류 후 해금되는 요새 개조
-  wallwork:{ name: '방벽 공학',   max: 2, cost: l => 180 + 120 * l, desc: '방벽 한도 +30, 모든 방벽 최대 체력 +20%.', need: 'harin' },
+  wallwork:{ name: '방벽 공학',   max: 2, cost: l => 180 + 120 * l, desc: '모든 방벽 최대 체력 +20%.', need: 'harin' },
   aegis:   { name: '요새 보호막', max: 1, cost: () => 320, desc: '요새가 초당 25씩 재생되는 보호막(최대 600)을 얻는다.', need: 'harin' },
   bay:     { name: '주민 숙소 증설', max: 2, cost: l => 150 + 100 * l, desc: '요새 작업 슬롯 +3.', need: 'harin' },
 };

@@ -15,8 +15,13 @@ function mPrice(v) { return Math.max(1, Math.round(v * merchDiscount())); }
 function genStock(visit) {
   const rng = mulberry32((S.seed ^ (visit * 7919 + 13)) >>> 0), pickR = a => a[Math.floor(rng() * a.length)];
   const st = { res: { alloy: 10, crystal: 8, bio: 8 }, sold: {}, items: [] };
-  const bps = BP_POOL.filter(k => !S.unlocks[k]);
-  for (let i = 0; i < 2 && bps.length; i++) { const k = bps.splice(Math.floor(rng() * bps.length), 1)[0]; st.items.push({ id: 'bp:' + k, kind: 'bp', k, name: `설계도: ${STRUCTS[k].name}`, desc: STRUCTS[k].role + ' — ' + STRUCTS[k].desc, cost: { scrap: 220, alloy: 4 }, n: 1 }); }
+  // 설계도는 실제 아이템으로 판다 (본진에서 등록해야 해금)
+  const bps = ['tesla', 'mortar', 'frost', 'wallR', 'wallE', 'rocket', 'prism', 'harpoon', 'sonic', 'mender', 'minelayer'].filter(k => STRUCTS[k] && !S.unlocks[k]);
+  for (let i = 0; i < 2 && bps.length; i++) { const k = bps.splice(Math.floor(rng() * bps.length), 1)[0]; st.items.push({ id: 'bp:' + k, kind: 'bp', k, name: `설계도: ${STRUCTS[k].name}`, desc: STRUCTS[k].role + ' — 본진에서 등록하면 영구 해금', cost: { scrap: STRUCTS[k].adv ? 300 : 220, crystal: 2 }, n: 1 }); }
+  // 장비 1점 (개량~희귀)
+  const gid = pickR(Object.keys(GUN).concat(Object.keys(AUTO)).filter(x => !['scatter', 'spear', 'censer'].includes(x)));
+  st.items.push({ id: 'gear', kind: 'gear', k: gid, r: rng() < 0.3 ? 2 : 1, name: `무기: ${WEAPONS[gid].name}`, desc: (GUN[gid] || AUTO[gid]).desc, cost: { scrap: 240, alloy: 3 }, n: 1 });
+  st.items.push({ id: 'ammo', kind: 'ammo', name: '탄약 상자', desc: '경탄 60 · 산탄 20 · 중탄 30 · 특수탄 6', cost: { scrap: 90 }, n: 2 });
   const rel = Object.keys(RELICS).filter(r => !S.relics.includes(r));
   if (rel.length) { const r = pickR(rel); st.items.push({ id: 'relic:' + r, kind: 'relic', k: r, name: `유물: ${RELICS[r].name}`, desc: RELICS[r].desc, cost: { scrap: 420, crystal: 6 }, n: 1 }); }
   st.items.push({ id: 'part', kind: 'part', name: '요새 강화 부품', desc: '요새 업그레이드 1회에 고철 대신 쓴다.', cost: { scrap: 260, alloy: 3 }, n: 1 });
@@ -73,7 +78,9 @@ function shopBuyItem(id) {
   const st = S.merchant.stock, it = st.items.find(x => x.id === id); if (!it || it.n <= 0) return;
   if (!payOK(it.cost)) return notify('대가가 부족하다.', 'warn');
   const P = S.player;
-  if (it.kind === 'bp') { if (S.unlocks[it.k]) return notify('이미 가진 설계도다.', 'info'); S.unlocks[it.k] = true; }
+  if (it.kind === 'bp') { if (S.unlocks[it.k]) return notify('이미 가진 설계도다.', 'info'); if (!bagAdd(newItem('bp', 'struct:' + it.k, 2, { raw: false, src: '떠돌이 상단' }))) return notify('가방이 가득 찼다.', 'warn'); notify('설계도 구매 — 본진(요새 근처)에서 [Tab] 인벤토리로 등록하라.', 'info'); }
+  if (it.kind === 'gear') { const g = newItem('wpn', it.k, it.r, { raw: false, src: '떠돌이 상단' }); if (!bagAdd(g)) return notify('가방이 가득 찼다.', 'warn'); }
+  if (it.kind === 'ammo') { const A = S.inv.ammo; A.light += 60; A.shell += 20; A.heavy += 30; A.special += 6; refreshAmmoHud(); }
   if (it.kind === 'relic') { if (S.relics.includes(it.k)) return; S.relics.push(it.k); refreshStats(); }
   if (it.kind === 'part') S.parts = (S.parts || 0) + 1;
   if (it.kind === 'repkit') { let n = 0; for (const s of S.structs) if (!s.wreck && d2(s.x, s.y, P.x, P.y) < 700 * 700) { const m = structMaxHp(s); if (s.hp < m) { s.hp = Math.min(m, s.hp + m * 0.4); n++; addFx('ring', s.x, s.y, 26, '#7cd67c'); } } if (!n) return notify('근처에 손상된 시설이 없다.', 'info'); }

@@ -4,7 +4,7 @@
 // ============================================================
 let S = null;    // 저장되는 영속 세계 상태
 const G = {      // 실행 중에만 존재하는 상태
-  t: 0, enemies: [], projs: [], pickups: [], fx: [], bolts: [], texts: [], patches: [], clouds: [], tele: [], mines: [], drones: [],
+  t: 0, enemies: [], projs: [], pickups: [], fx: [], bolts: [], texts: [], patches: [], clouds: [], tele: [], mines: [], drones: [], zones: [], thrown: [], lures: [], tethers: [], chakrams: [],
   eGrid: new Grid(WORLD, 96), sGrid: new Grid(WORLD, 128), tmp: [], tmp2: [], tmp3: [],
   lava: [], haz: [], decor: [], landmarks: [], poi: [], timeScale: 1, paused: true, raid: null, simT: 0, saveT: 0, shake: 0,
   cam: { x: 0, y: 0, z: 1 }, ps: null, beacon: null, build: null, panel: null, channel: null,
@@ -78,7 +78,7 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony(); industryNormalize(); commandNormalize(); merchantNormalize(); dungeonNormalize();
+  initStory(true); initColony(); industryNormalize(); commandNormalize(); merchantNormalize(); dungeonNormalize(); invNormalize(); craftNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
@@ -91,7 +91,7 @@ function structMaxHp(s) {
   const d = STRUCTS[s.type];
   let h = d.hp * (1 + 0.35 * (s.lv - 1)) * (G.ps ? G.ps.shp : 1);
   if (s.mod === 'reinforce') h *= 2;
-  if (d.cat === 'wall') h *= (1 + 0.2 * (S.fortress.up.wallwork || 0)) * (RS('wallres') ? 1.25 : 1);
+  if (d.cat === 'wall') h *= (1 + 0.2 * (S.fortress.up.wallwork || 0) + 0.1 * (S.fortress.up.command || 0)) * (RS('wallres') ? 1.25 : 1);
   return h;
 }
 
@@ -314,6 +314,8 @@ function syncForSave() {
   if (G.boss && !G.boss.dead) S.boss.hp = G.boss.hp;
   if (typeof syncStoryForSave === 'function') syncStoryForSave();
   fogSave();
+  // 바닥에 떨어진 장비는 저장해 두었다가 불러올 때 되살린다 (던전 안의 것은 제외)
+  if (S.inv && !G.dg) S.ground = G.pickups.filter(p => p.k === 'item').slice(-60).map(p => ({ x: Math.round(p.x), y: Math.round(p.y), item: p.item }));
 }
 function saveGame(silent) {
   if (!S) return false;
@@ -385,12 +387,13 @@ function normalizeSave() {
   if (!S.story) initStory(false);
   if (!S.colony) initColony();
   storyNormalize(); colonyNormalize(); industryNormalize(); commandNormalize();
+  invNormalize(); craftNormalize();
 }
 
 // ---------- 플레이어 전력 평가 / 동적 난이도 ----------
 function playerPower() {
   const p = S.player;
-  const w = p.weapons.reduce((a, x) => a + x.lv + (x.evo ? 4 : 0), 0);
+  const w = S.inv ? S.inv.eq.w.filter(Boolean).reduce((a, it) => { const m = mastery(it.b); return a + m.lv + (m.evo ? 4 : 0) + it.r; }, 0) : p.weapons.reduce((a, x) => a + x.lv + (x.evo ? 4 : 0), 0);
   const st = S.structs.filter(s => !s.wreck).reduce((a, s) => a + (STRUCTS[s.type].cat === 'wall' ? 0.15 : STRUCTS[s.type].cat === 'prod' ? 0.3 : s.lv), 0);
   return p.lv * 0.6 + w + st * 0.45 + S.relics.length;
 }
@@ -400,7 +403,7 @@ function analyzePlayer() {
   const aa = live.filter(s => STRUCTS[s.type].air && STRUCTS[s.type].dmg).length;
   const turrets = live.filter(s => STRUCTS[s.type].cat === 'atk').length;
   const share = S.adapt.sd / (S.adapt.sd + S.adapt.pd);
-  const melee = S.player.weapons.some(w => w.id === 'censer' || w.id === 'scatter');
+  const melee = S.inv ? S.inv.eq.w.some(w => w && ['censer', 'scatter', 'thorns', 'bell'].includes(w.b)) : S.player.weapons.some(w => w.id === 'censer' || w.id === 'scatter');
   return { walls, aa, turrets, share, melee, turretHeavy: share > 0.55 && turrets >= 4 };
 }
 // 위협 + 생물군계 + 플레이어 전략에 따른 적 구성 (공정성: 배수 상한)
@@ -537,7 +540,7 @@ function buildOutpost(i) {
   s.outpost = { x: s.site.x, y: s.site.y, hp: OUTPOST_HP, state: 'active' };
   s.owner = 'player'; s.threat = Math.min(s.threat, 10);
   SFX.play('build'); G.navDirty = true;
-  logEvent(`${SECTORS[i].name}에 고정 거점을 건설했다. 영토 확보! (방벽 한도 +${WALL_PER_OUTPOST})`, 'good');
+  logEvent(`${SECTORS[i].name}에 고정 거점을 건설했다. 영토 확보!`, 'good');
   storyHook('outpost', i);
   saveGame(true);
 }
@@ -599,6 +602,8 @@ function playerDowned() {
     S.phoenixT = 120; p.hp = G.ps.maxhp * 0.6; p._iframe = 2;
     addFx('nova', p.x, p.y, 220, '#ffb347'); notify('불사의 맹세 발동!', 'good'); return;
   }
+  if ((p._reviveT || 0) > 0) { p._reviveT = 0; p.hp = G.ps.maxhp * 0.5; p._iframe = 2; addFx('nova', p.x, p.y, 160, '#ff5a7a'); notify('긴급 소생 주사 발동 — 그 자리에서 일어났다!', 'good'); return; }
+  const dropN = S.inv ? onDownedLoot(p.x, p.y) : 0;
   if (G.dg) { const en = dungeonPoi(G.dg.id); G.dgExitReq = 'down'; p.x = en.x; p.y = en.y + 90; } // 던전: 입구 기준으로 처리하고 프레임 끝에 귀환
   S.stats.deaths++;
   const lost = Math.floor(S.scrap * 0.25);
@@ -608,7 +613,7 @@ function playerDowned() {
   for (const s of S.sectors) for (const n of s.nests) if (n.alive) { const d = d2(n.x, n.y, p.x, p.y); if (d < nd) { nd = d; near = n; } }
   if (near && nd < 2000 * 2000) { near.lvl = Math.min(5, (near.lvl || 0) + 1); near.hp = ENEMIES.nest.hp * (1 + near.lvl * 0.25); const e = G.enemies.find(x => x.ref === near); if (e) { e.maxhp = near.hp; e.hp = near.hp; } }
   const node = nearestSafeNode(p.x, p.y);
-  logEvent(`지휘관 전투 불능 — 고철 ${lost} 손실, ${SECTORS[si].name} 위협 상승${near ? ', 인근 군락 강화' : ''}. ${node.name}(으)로 후송.`, 'bad');
+  logEvent(`지휘관 전투 불능 — 고철 ${lost} 손실, ${SECTORS[si].name} 위협 상승${near ? ', 인근 군락 강화' : ''}${dropN ? `, 미반출 전리품 ${dropN}개를 쓰러진 자리에 남김(20분 안에 회수)` : ''}. 장착 장비 내구도 -25. ${node.name}(으)로 후송.`, 'bad');
   p._down = 3.2; p.hp = 0; p._respawn = node;
   G.flash = 1; G.channel = null;
   saveGame(true);
@@ -634,7 +639,7 @@ function fortMaxHp() { return Math.round((FORT_BASE_HP + 800 * (S.fortress.up.ar
 function fortSlotCount() { return 6 + (S.fortress.up.slots ? 2 : 0); }
 function activeOutposts() { let n = 0; for (const s of S.sectors) if (s.outpost && s.outpost.state === 'active') n++; return n; }
 function fieldLimit() { return Infinity; } // 야전 시설(포탑) 개수 제한 없음 — 고철과 동력이 실질적 제한
-function wallLimit() { return WALL_LIMIT_BASE + 20 * (S.fortress.up.command || 0) + 30 * (S.fortress.up.wallwork || 0) + WALL_PER_OUTPOST * activeOutposts(); }
+function wallLimit() { return Infinity; } // 방벽 개수 제한 없음 — 고철이 실질적 제한
 function fieldCount() { return S.structs.filter(s => s.home !== 'f' && STRUCTS[s.type].cat !== 'wall' && !s.temp).length; }
 function wallCount() { return S.structs.filter(s => STRUCTS[s.type].cat === 'wall').length; }
 function tempCount() { return S.structs.filter(s => s.temp).length; }

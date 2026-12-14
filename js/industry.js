@@ -65,23 +65,39 @@ const RESEARCH = {
   abyss:     { name: '심연 공명 해석',   tier: 4, cost: { crystal: 12, bio: 8, alloy: 6 }, rp: 240, need: ['elitebane', 'deepscan'], gate: () => S.story.flags.leap, gateText: '중앙 관측소 복구 필요', desc: 'ORPHEUS 방어기와 공명 첨탑에 주는 피해 +40%' },
 };
 const RS = id => !!(S && S.research && S.research.done[id]);
+// ---------- 포탑 기술 (반복 연구): 지금 있는 포탑과 앞으로 지을 포탑 모두에 즉시 적용 ----------
+const TECH = {
+  dmg:   { name: '포탑 화력 개량',   max: 8, per: 0.08, unit: '피해',      cost: l => ({ alloy: 3 + 2 * l, crystal: 1 + l }),      rp: l => 70 + 35 * l },
+  hp:    { name: '포탑 장갑 개량',   max: 8, per: 0.10, unit: '최대 체력', cost: l => ({ alloy: 4 + 2 * l, bio: 1 + l }),          rp: l => 60 + 30 * l },
+  rate:  { name: '포탑 급탄 개량',   max: 6, per: 0.06, unit: '공격 속도', cost: l => ({ alloy: 3 + l, crystal: 2 + l }),         rp: l => 80 + 40 * l },
+  range: { name: '포탑 조준 개량',   max: 5, per: 0.05, unit: '사거리',    cost: l => ({ crystal: 3 + 2 * l, alloy: 1 + l }),     rp: l => 80 + 40 * l },
+};
+const techLv = k => (S && S.research && S.research.tlv && S.research.tlv[k]) || 0;
+// 연구 정의: 일반 연구 또는 'tl:종류' (다음 단계 포탑 기술)
+function resDef(id) {
+  if (!id) return null;
+  if (id.startsWith('tl:')) { const k = id.slice(3), T = TECH[k]; if (!T) return null; const l = techLv(k); return { name: `${T.name} ${l + 1}단계`, tier: 0, cost: T.cost(l), rp: T.rp(l), desc: `모든 포탑(기존·신규) ${T.unit} +${Math.round(T.per * 100)}% (누적 +${Math.round(T.per * 100 * (l + 1))}%)`, tech: k }; }
+  return RESEARCH[id];
+}
 
 function industryNormalize() {
   S.res = Object.assign({ alloy: 0, crystal: 0, bio: 0 }, S.res || {});
   S.research = Object.assign({ done: {}, cur: null, prog: 0 }, S.research || {});
-  if (S.research.cur && !RESEARCH[S.research.cur]) { S.research.cur = null; S.research.prog = 0; }
+  S.research.tlv = Object.assign({ dmg: 0, hp: 0, rate: 0, range: 0 }, S.research.tlv || {});
+  if (S.research.cur && !resDef(S.research.cur)) { S.research.cur = null; S.research.prog = 0; }
   if (S.story && S.story.ch >= 1) industryUnlock(true);
 }
 function industryUnlock(silent) {
   let n = 0; for (const k of PROD_ORDER) if (!S.unlocks[k]) { S.unlocks[k] = true; n++; }
   if (n && !silent) { logEvent('해린의 설계 자료로 생산 시설(정련소·결정 추출기·배양조·연구소) 설계도를 얻었다. [P] 로 선택.', 'good'); }
 }
-function resCost(id) { const R = RESEARCH[id], disc = S.structs.some(s => s.type === 'lab' && s.mod === 'archive' && !s.wreck) ? 0.8 : 1, o = {}; for (const k in R.cost) o[k] = Math.max(1, Math.round(R.cost[k] * disc)); return o; }
+function resCost(id) { const R = resDef(id), disc = S.structs.some(s => s.type === 'lab' && s.mod === 'archive' && !s.wreck) ? 0.8 : 1, o = {}; for (const k in R.cost) o[k] = Math.max(1, Math.round(R.cost[k] * disc)); return o; }
 function canAfford(c) { for (const k in c) if ((S.res[k] || 0) < c[k]) return false; return true; }
 function researchState(id) {
-  const R = RESEARCH[id];
-  if (S.research.done[id]) return 'done';
+  const R = resDef(id);
   if (S.research.cur === id) return 'cur';
+  if (R.tech) return techLv(R.tech) >= TECH[R.tech].max ? 'done' : 'open';
+  if (S.research.done[id]) return 'done';
   if ((R.need || []).some(n => !S.research.done[n])) return 'locked';
   if (R.gate && !R.gate()) return 'gated';
   return 'open';
@@ -92,7 +108,7 @@ function startResearch(id) {
   const c = resCost(id); if (!canAfford(c)) { notify('자원이 부족하다.', 'warn'); return; }
   for (const k in c) S.res[k] -= c[k];
   S.research.cur = id; S.research.prog = 0; S.research.paid = c;
-  notify(`연구 시작: ${RESEARCH[id].name}`, 'info'); SFX.play('build'); saveGame(true);
+  notify(`연구 시작: ${resDef(id).name}`, 'info'); SFX.play('build'); saveGame(true);
 }
 function cancelResearch() {
   const id = S.research.cur; if (!id) return;
@@ -108,11 +124,12 @@ function researchRate() {
   return base * (1 + 0.45 * crew);
 }
 function finishResearch(id) {
-  S.research.done[id] = true; S.research.cur = null; S.research.prog = 0; S.research.paid = null;
+  const D = resDef(id);
+  if (D.tech) S.research.tlv[D.tech]++; else S.research.done[id] = true; S.research.cur = null; S.research.prog = 0; S.research.paid = null;
   refreshStats(); G.pwT = 0;
   if (id === 'medicine') S.player.hp = Math.min(G.ps.maxhp, S.player.hp + 25);
-  logEvent(`연구 완료: ${RESEARCH[id].name} — ${RESEARCH[id].desc}`, 'good');
-  if (typeof radio === 'function') radio('lumen', `연구 「${RESEARCH[id].name}」 완료. 적용했습니다.`);
+  logEvent(`연구 완료: ${D.name} — ${D.desc}`, 'good');
+  if (typeof radio === 'function') radio('lumen', `연구 「${D.name}」 완료. ${D.tech ? '모든 포탑에 즉시 적용했습니다 — 새로 짓는 포탑도 같은 성능으로 나옵니다.' : '적용했습니다.'}`);
   SFX.play('level'); saveGame(true);
 }
 
@@ -157,13 +174,15 @@ function industryOnKill(e) {
 }
 function updateIndustry(dt) {
   const R = S.research;
-  if (R.cur) { const rate = researchRate(); G.resRate = rate; if (rate > 0) { R.prog += rate * dt; if (R.prog >= RESEARCH[R.cur].rp) finishResearch(R.cur); } }
+  if (R.cur) { const rate = researchRate(); G.resRate = rate; if (rate > 0) { R.prog += rate * dt; if (R.prog >= resDef(R.cur).rp) finishResearch(R.cur); } }
   else G.resRate = researchRate();
   if (RS('autorep')) for (const s of S.structs) if (!s.wreck) { const m = structMaxHp(s); if (s.hp < m) s.hp = Math.min(m, s.hp + m * 0.005 * dt); }
 }
 // 연구 효과: 능력치
 function applyResearchStats(ps) {
   if (RS('ammo')) ps.sdmg *= 1.12;
+  ps.sdmg *= 1 + TECH.dmg.per * techLv('dmg'); ps.shp *= 1 + TECH.hp.per * techLv('hp');
+  ps.srate = 1 + TECH.rate.per * techLv('rate'); ps.srange = 1 + TECH.range.per * techLv('range');
   if (RS('plating')) ps.shp *= 1.2;
   if (RS('medicine')) ps.maxhp += 25;
   if (RS('weaponlab')) ps.dmg *= 1.15;
@@ -179,10 +198,16 @@ function renderResearch() {
   const labs = S.structs.filter(s => s.type === 'lab' && !s.wreck).length, crew = S.colony.residents.filter(r => r.job === 'researcher').length;
   let h = `<div class="resbar">${RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].desc}"><b>${Math.floor(S.res[k])}</b> ${RES[k].name}</span>`).join('')}</div>`;
   if (R.cur) {
-    const X = RESEARCH[R.cur], left = rate > 0 ? Math.ceil((X.rp - R.prog) / rate) + '초' : '정지';
+    const X = resDef(R.cur), left = rate > 0 ? Math.ceil((X.rp - R.prog) / rate) + '초' : '정지';
     h += `<div class="rcur"><b>${X.name}</b> <small>${X.desc}</small><div class="bar"><i style="width:${R.prog / X.rp * 100}%;background:linear-gradient(90deg,#7a4ad0,#c27aff)"></i><span>${Math.floor(R.prog)} / ${X.rp} · ${left}</span></div><button class="btn sm" id="rcancel">연구 취소 (75% 반환)</button></div>`;
   }
   h += `<p class="dsc">연구 속도 <b>${rate.toFixed(2)}/초</b> — 연구소 ${labs}개 · 연구원 ${crew}명${!labs ? ' · <b style="color:var(--bad)">연구소를 지어야 연구가 진행된다 ([P] 생산 시설)</b>' : rate === 0 ? ' · <b style="color:var(--bad)">연구소에 동력이 없다</b>' : ''}</p>`;
+  h += `<h4>포탑 기술 <small>반복 연구 — 지금 있는 포탑과 앞으로 지을 모든 포탑에 바로 적용</small></h4><div class="rgrid">`;
+  for (const k in TECH) {
+    const T = TECH[k], l = techLv(k), id = 'tl:' + k, st = researchState(id), X = resDef(id), c = resCost(id);
+    h += `<button class="rnode ${st}" data-r="${id}" ${st !== 'open' || R.cur || !canAfford(c) ? 'disabled' : ''}><b>${T.name} <small>${l}/${T.max}</small></b><em>현재 ${T.unit} +${Math.round(T.per * 100 * l)}%${l < T.max ? ` → +${Math.round(T.per * 100 * (l + 1))}%` : ''}</em>${st === 'done' ? '<i>최대</i>' : st === 'cur' ? '<i>진행 중</i>' : `<span class="rcs">${costHtml(c)} <span class="rc" style="--c:#ffd36a">${X.rp}</span></span>`}</button>`;
+  }
+  h += '</div>';
   for (let t = 1; t <= 4; t++) {
     h += `<h4>${['', '1단계 · 기초', '2단계 · 응용', '3단계 · 고급', '4단계 · 심연'][t]}</h4><div class="rgrid">`;
     for (const id in RESEARCH) {

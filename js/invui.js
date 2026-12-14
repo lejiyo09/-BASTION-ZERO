@@ -1,0 +1,224 @@
+'use strict';
+// ============================================================
+// 인벤토리 (Tab) · 제작 화면 · 탄약/빠른 사용 HUD · 키 설정
+// 인벤토리는 세계를 멈추지 않는다 (열린 동안 사격만 막힌다)
+// ============================================================
+G.invSel = null; G.invOpen = false; G.craftOpen = false; G.craftSt = null;
+function openInv() { if (!S || G.title) return; G.invOpen = true; G.invSel = G.invSel || null; renderInv(); $('inv').classList.add('show'); G.firing = false; }
+function closeInv() { G.invOpen = false; $('inv').classList.remove('show'); }
+function toggleInv() { G.invOpen ? closeInv() : openInv(); }
+
+function rarityTag(it) { return `<span class="rtag" style="--c:${it.k === 'bp' ? '#6ab0ff' : itemCol(it)}">${it.k === 'bp' ? '설계도' : (it.k === 'med' || it.k === 'thr' || it.k === 'mod' || it.k === 'tmod') ? KIND_NAME[it.k] : RARITY[it.r].name}</span>`; }
+function cellHtml(it, loc) {
+  if (!it) return `<div class="icell empty" data-loc="${loc}"></div>`;
+  const durLow = it.dur !== undefined && it.dur <= 30;
+  return `<div class="icell r${it.k === 'bp' ? 'b' : it.r || 0}${G.invSel === it.uid ? ' sel' : ''}${it.raw ? ' raw' : ''}" data-uid="${it.uid}" title="${esc(itemName(it))}"><canvas data-ic="${it.uid}"></canvas>${it.n > 1 ? `<b class="cn">${it.n}</b>` : ''}${it.dur !== undefined ? `<i class="cd2${durLow ? ' low' : ''}" style="width:${Math.max(0, it.dur)}%"></i>` : ''}${it.raw ? '<em class="rw">미반출</em>' : ''}</div>`;
+}
+function paintIcons(root) {
+  root.querySelectorAll('canvas[data-ic]').forEach(cv => {
+    const f = findItem(+cv.dataset.ic) || (G._shopItems && G._shopItems[cv.dataset.ic] ? { it: G._shopItems[cv.dataset.ic] } : null); if (!f) return;
+    const src = itemIcon(f.it, 40); cv.width = 40; cv.height = 40; cv.getContext('2d').drawImage(src, 0, 0, 40, 40);
+  });
+}
+function slotHtml(label, it, loc, extra) {
+  return `<div class="eslot"><small>${label}${extra || ''}</small>${cellHtml(it, loc)}<span class="enm" style="color:${it ? itemCol(it) : '#6a5a4a'}">${it ? esc(itemName(it)) : '비어 있음'}</span></div>`;
+}
+function renderInv() {
+  if (!G.invOpen || !S || !S.inv) return;
+  const I = S.inv, cap = bagCap(), safe = inSafeZone();
+  let h = `<div class="ihead"><h2>장비 · 가방</h2><span class="isub">${safe ? '<b class="ok">안전 지대</b> — 가방 물건이 자동으로 반출 처리되고, 보관함을 쓸 수 있다.' : '<b class="warn">원정 중</b> — 쓰러지면 <u>미반출</u> 물건은 그 자리에 떨어진다(가방 회수 가능). 보호 슬롯 1칸은 지켜진다.'}</span><button class="btn" id="invclose">닫기 (${keyLabel(KEYMAP.inv)})</button></div>
+  <div class="igrid"><div class="icol">
+    <h4>활성 무기 <small>휠: 손 전환 · 손에 든 총이 좌클릭</small></h4>
+    <div class="eslots">${slotHtml('무기 1', I.eq.w[0], 'w0', I.hand === 0 ? ' ✋' : '')}${slotHtml('무기 2', I.eq.w[1], 'w1', I.hand === 1 ? ' ✋' : '')}</div>
+    <h4>장비</h4>
+    <div class="eslots">${slotHtml('방어구', I.eq.armor, 'armor')}${slotHtml('배낭', I.eq.pack, 'pack')}${slotHtml('보호 슬롯', I.safe, 'safe')}</div>
+    <h4>빠른 사용</h4>
+    <div class="qrow"><span>[${keyLabel(KEYMAP.med)}] 회복</span><b>${MEDS[I.q.med].name} ×${countItem('med', I.q.med)}</b></div>
+    <div class="qrow"><span>[${keyLabel(KEYMAP.thr)}] 투척</span><b>${THROWS[I.q.thr].name} ×${countItem('thr', I.q.thr)}</b></div>
+    <h4>탄약</h4>
+    <div class="ammos">${AMMO_ORDER.map(a => `<span style="--c:${AMMO[a].col}" title="${AMMO[a].desc}">${AMMO[a].name} <b>${I.ammo[a]}</b></span>`).join('')}</div>
+    <h4>재료</h4>
+    <div class="ammos">${Object.keys(MAT_NAME).map(k => `<span style="--c:${MAT_COL[k]}">${MAT_NAME[k]} <b>${Math.floor(matHave(k))}</b></span>`).join('')}</div>
+  </div>
+  <div class="icol wide"><h4>가방 <small>${I.bag.length} / ${cap}칸</small></h4><div class="bag">${Array.from({ length: cap }, (_, i) => cellHtml(I.bag[i], 'bag')).join('')}</div>
+    ${safe ? `<h4>본진 보관함 <small>${I.stash.length} / ${STASH_CAP}</small></h4><div class="bag stash">${I.stash.map(it => cellHtml(it, 'stash')).join('') || '<p class="dsc">비어 있다. 제작품과 반출한 물건이 이곳에 들어온다.</p>'}</div>` : `<h4>본진 보관함 <small>${I.stash.length}개 — 요새·거점 근처에서 열람</small></h4>`}
+  </div>
+  <div class="icol det" id="idet">${detailHtml()}</div></div>`;
+  const box = $('invbox'); box.innerHTML = h; paintIcons(box);
+  $('invclose').onclick = closeInv;
+  box.querySelectorAll('.icell[data-uid]').forEach(el => {
+    el.onclick = () => { G.invSel = +el.dataset.uid; renderInv(); };
+    el.ondblclick = () => { const f = findItem(+el.dataset.uid); if (f) invDefault(f); };
+  });
+  box.querySelectorAll('[data-ia]').forEach(b => b.onclick = () => invAct(b.dataset.ia, b.dataset.v));
+}
+function statLines(it) {
+  const L = [];
+  if (it.k === 'wpn' && GUN[it.b]) {
+    const d = GUN[it.b], st = gunStats(it), w = wStats(it);
+    L.push(['분류', `총기 · 좌클릭 ${({ semi: '단발', auto: '연사', burst: '점사', charge: '충전 사격' })[d.mode]}`]);
+    L.push(['피해', `${Math.round(d.dmg * w.mul)}${d.pellets ? ' × ' + d.pellets : ''}`]);
+    L.push(['탄창', `${it.mag ?? 0} / ${st.mag} · ${AMMO[d.ammo].name} (보유 ${S.inv.ammo[d.ammo]})`]);
+    L.push(['연사 간격', `${(st.cd * w.cdm).toFixed(2)}초`]); L.push(['재장전', `${st.rl.toFixed(1)}초`]);
+    if (d.heat) L.push(['과열', '오래 쏘면 과열되어 잠시 사격 불가']);
+  } else if (it.k === 'wpn') {
+    const d = AUTO[it.b], w = wStats(it); L.push(['분류', '판타지 장비 · 자동 공격']); L.push(['노리는 대상', d.target]); L.push(['피해 배율', '×' + w.mul.toFixed(2)]);
+  } else if (it.k === 'arm') {
+    const A = ARMORS[it.b]; L.push(['피해 감소', Math.round(A.dr * RARITY[it.r].mul * 100) + '%']); L.push(['이동', Math.round(A.spd * 100) + '%']); if (A.bag) L.push(['가방', '+' + A.bag + '칸']);
+  } else if (it.k === 'med') L.push(['사용 시간', MEDS[it.b].use + '초']);
+  else if (it.k === 'thr') L.push(['범위', THROWS[it.b].r]);
+  if (it.dur !== undefined) L.push(['내구도', `${Math.round(it.dur)} / 100${it.dur <= 0 ? ' — 파손(성능 -35%)' : it.dur <= 30 ? ' — 성능 -15%' : ''}`]);
+  if (it.k === 'wpn') { const m = mastery(it.b); L.push(['계열 숙련도', 'Lv' + m.lv + (m.evo ? ' · 진화' : '')]); }
+  return L.map(([a, b]) => `<div class="row"><span>${a}</span><b>${b}</b></div>`).join('');
+}
+function detailHtml() {
+  const f = G.invSel != null && findItem(G.invSel); if (!f) return '<p class="dsc">물건을 누르면 상세 정보가 나온다. 더블클릭: 장착/사용.</p>';
+  const it = f.it, b = itemBase(it), safe = inSafeZone();
+  let h = `<div class="dhead"><canvas data-ic="${it.uid}"></canvas><div><b style="color:${it.k === 'bp' ? '#9fd0ff' : itemCol(it)}">${esc(itemName(it))}${it.n > 1 ? ' ×' + it.n : ''}</b>${rarityTag(it)}<small>${KIND_NAME[it.k]}${it.sp ? ' · 개조: ' + (GUN[it.b] || AUTO[it.b]).mods.find(m => m.id === it.sp).name : ''}</small></div></div>`;
+  if (it.k === 'bp') { const [k] = it.b.split(':'); h += `<p class="dsc">${BP_KIND_NAME[k]} 설계도. 본진(요새 근처)이나 연구소 옆에서 등록하면 영구히 ${k === 'struct' ? '건설' : '제작'}할 수 있다.${bpKnown(it.b) ? ' <b class="warn">이미 등록됨 — 등록하면 고철 40으로 분석된다.</b>' : ''}</p>`; }
+  else h += `<p class="dsc">${b.desc || ''}</p>`;
+  h += statLines(it);
+  if (it.aff && it.aff.length) h += `<div class="affs">${it.aff.map(a => `<span>◆ ${AFFIX[a.id].name(a.v)}</span>`).join('')}</div>`;
+  if (it.k === 'wpn') h += `<div class="row"><span>모듈</span><b>${(it.mods || []).map(m => MODULES[m].name).join(', ') || '없음'} (${(it.mods || []).length}/${modSlots(it)}칸)</b></div>`;
+  h += `<div class="row"><span>출처</span><b>${esc(it.src || '?')} · ${fmtTime(it.t)}</b></div>`;
+  if (it.raw) h += `<p class="dsc warn">미반출 — 안전 지대(요새·가동 거점 근처)로 가져가면 확정된다.</p>`;
+  h += '<div class="acts">';
+  const inEq = f.loc[0] === 'w' || f.loc === 'armor' || f.loc === 'pack';
+  if (it.k === 'wpn' && !inEq) h += `<button data-ia="eq" data-v="0">무기 1에 장착</button><button data-ia="eq" data-v="1">무기 2에 장착</button>`;
+  if (it.k === 'wpn' && (f.loc === 'w0' || f.loc === 'w1')) h += `<button data-ia="hand">손에 들기</button><button data-ia="uneq">가방으로 내리기</button>`;
+  if ((it.k === 'arm' || it.k === 'pack') && !inEq) h += `<button data-ia="eq">장착</button>`;
+  if ((it.k === 'arm' || it.k === 'pack') && inEq) h += `<button data-ia="uneq">벗기</button>`;
+  if (it.k === 'med') h += `<button data-ia="eq">빠른 사용 지정</button><button data-ia="use">지금 사용</button>`;
+  if (it.k === 'thr') h += `<button data-ia="eq">빠른 투척 지정</button>`;
+  if (it.k === 'bp') h += `<button data-ia="reg" ${canRegisterHere() ? '' : 'disabled'}>설계도 등록${canRegisterHere() ? '' : ' (본진에서)'}</button>`;
+  if (f.loc === 'bag' && !I_safeFull()) h += `<button data-ia="safe">보호 슬롯으로</button>`;
+  if (f.loc === 'safe') h += `<button data-ia="unsafe">가방으로</button>`;
+  if (f.loc === 'bag' && safe) h += `<button data-ia="tostash">보관함으로</button>`;
+  if (f.loc === 'stash') h += `<button data-ia="tobag">가방으로</button>`;
+  const rc = repairCostItem(it); if (rc) h += `<button data-ia="repair">수리 <i>${matTxt(rc)}</i></button>`;
+  if (f.arr) { h += `<button data-ia="drop">버리기</button>`; const v = dismantleValue(it); h += `<button data-ia="dis" class="danger">분해 <i>${matTxt(v)}</i></button>`; }
+  return h + '</div>';
+}
+const I_safeFull = () => !!S.inv.safe;
+const matTxt = c => Object.keys(c).filter(k => c[k]).map(k => MAT_NAME[k] + ' ' + c[k]).join(' · ');
+function fmtTime(t) { t = Math.floor(t || 0); const m = Math.floor(t / 60); return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60}분` : `${m}분`; }
+function invDefault(f) {
+  const it = f.it;
+  if (it.k === 'bp') return registerBp(it.uid);
+  if (it.k === 'med' && f.arr) { S.inv.q.med = it.b; useMed(); return renderInv(); }
+  if (['wpn', 'arm', 'pack', 'med', 'thr'].includes(it.k) && !(f.loc[0] === 'w' || f.loc === 'armor' || f.loc === 'pack')) return equipFrom(it.uid);
+}
+function invAct(a, v) {
+  const f = findItem(G.invSel); if (!f) return; const it = f.it, I = S.inv, P = S.player;
+  switch (a) {
+    case 'eq': equipFrom(it.uid, v !== undefined ? +v : undefined); break;
+    case 'uneq': unequip(f.loc); break;
+    case 'hand': { const s = +f.loc[1]; if (I.hand !== s) { I.hand = s; P._swap = equipSwapCost(); P._rl = null; refreshWeaponHud(); } break; }
+    case 'use': I.q.med = it.b; useMed(); break;
+    case 'reg': registerBp(it.uid); return;
+    case 'safe': if (I.safe) return; removeFound(f); I.safe = it; notify(`보호 슬롯: ${itemName(it)} — 쓰러져도 잃지 않는다.`, 'good'); break;
+    case 'unsafe': if (!bagAdd(it)) return notify('가방이 가득 찼다.', 'warn'); I.safe = null; break;
+    case 'tostash': if (!inSafeZone()) return; removeFound(f); it.raw = false; if (!bagAdd(it, true)) { I.bag.push(it); notify('보관함이 가득 찼다.', 'warn'); } break;
+    case 'tobag': if (!inSafeZone()) return; if (I.bag.length >= bagCap() && !((it.k === 'med' || it.k === 'thr'))) return notify('가방이 가득 찼다.', 'warn'); removeFound(f); if (!bagAdd(it)) { I.stash.push(it); notify('가방이 가득 찼다.', 'warn'); } break;
+    case 'repair': repairItem(it.uid); break;
+    case 'drop': removeFound(f); dropItemAt(it, P.x + rand(-24, 24), P.y + 30); G.invSel = null; notify(`${itemName(it)}을(를) 내려놓았다.`, 'info'); break;
+    case 'dis': if (G._disArm !== it.uid) { G._disArm = it.uid; notify('한 번 더 누르면 분해한다.', 'warn'); return; } G._disArm = null; dismantle(it.uid); G.invSel = null; break;
+  }
+  refreshQuickHud(); refreshAmmoHud(); renderInv(); saveGame(true);
+}
+
+// ---------- 제작 화면 (작업 시설 [F] → 제작) ----------
+function openCraft(s) { G.craftOpen = true; G.craftSt = s; G.craftTab = G.craftTab || 'wpn'; closePanel(); renderCraft(); $('craft').classList.add('show'); G.firing = false; }
+function closeCraft() { G.craftOpen = false; G.craftSt = null; $('craft').classList.remove('show'); }
+function bpRow(tg, cost, act, extra, disabled) {
+  const [k, id] = tg.split(':'), known = craftKnown(tg) || (k === 'tmod' && S.bpReg[tg]);
+  const icon = { k, b: id, r: 1 };
+  return `<div class="crow${known ? '' : ' locked'}"><canvas data-ci="${k}:${id}"></canvas><div><b>${esc(bpName(tg))}</b><small>${esc((itemBase(icon).desc || '').slice(0, 70))}</small><div class="rcs">${known ? matHtml(cost) : '<span class="rc no" style="--c:#888">설계도 미등록 — 보스·던전·탐색에서 획득</span>'}</div></div><button data-ca="${act}" data-v="${tg}" ${!known || disabled || !matOk(cost) ? 'disabled' : ''}>${extra}</button></div>`;
+}
+function renderCraft() {
+  if (!G.craftOpen) return; const s = G.craftSt; if (!s || !S.structs.includes(s)) return closeCraft();
+  const d = STRUCTS[s.type], pw = prodPowered(s);
+  let h = `<div class="ihead"><h2>${d.name} <small>Lv${s.lv}${s.mod ? ' · ' + d.mods.find(m => m.id === s.mod).name : ''}</small></h2><span class="isub">${pw ? '<b class="ok">동력 공급 중</b>' : '<b class="warn">동력 없음 — 발전기 범위 안에 두어야 작동한다</b>'} · 재료: ${Object.keys(MAT_NAME).map(k => `<span style="color:${MAT_COL[k]}">${MAT_NAME[k]} ${Math.floor(matHave(k))}</span>`).join(' · ')}</span><button class="btn" id="crclose">닫기</button></div>`;
+  if (s.type === 'workshop') {
+    const tabs = [['wpn', '무기'], ['arm', '방어구'], ['pack', '배낭'], ['mod', '장비 모듈']];
+    h += `<div class="ctabs">${tabs.map(([k, n]) => `<button class="sbtn ${G.craftTab === k ? 'on' : ''}" data-ct="${k}">${n}</button>`).join('')}</div>`;
+    h += `<div class="cq">대기열 ${s.q.length}/4: ${s.q.map((j, i) => `<span>${esc(bpName(j.tg))} ${i === 0 ? Math.floor(j.p / j.t * 100) + '%' : ''}</span>`).join('') || '없음'} · 제작품은 <b>본진 보관함</b>으로 · '개량' 등급, 랜덤 옵션 없음</div><div class="clist">`;
+    const ids = G.craftTab === 'wpn' ? Object.keys(GUN).concat(Object.keys(AUTO)) : G.craftTab === 'arm' ? Object.keys(ARMORS) : G.craftTab === 'pack' ? Object.keys(PACKS) : Object.keys(MODULES);
+    for (const id of ids) { const tg = G.craftTab + ':' + id, c = matScale(recipeCost(tg), s.mod === 'thrift' ? 0.75 : 1); h += bpRow(tg, c, 'q', `제작 ${craftTime(tg)}초`, !pw); }
+    h += '</div>';
+  } else if (s.type === 'modbench') {
+    const I = S.inv, list = [...I.eq.w, ...I.bag, ...(inSafeZone() ? I.stash : [])].filter(it => it && it.k === 'wpn');
+    const mods = [...I.bag, ...(inSafeZone() ? I.stash : [])].filter(it => it.k === 'mod');
+    h += `<p class="dsc">무기마다 개조(전문화)를 하나 고른다 — 행동이 바뀐다. 다시 바꾸려면 비용을 또 낸다. 희귀도에 따라 모듈 슬롯(개량 1 · 희귀 1 · 영웅 2 · 프로토타입 2).</p><div class="clist">`;
+    for (const it of list) {
+      const D = GUN[it.b] || AUTO[it.b], c = specCost(it);
+      h += `<div class="crow tall"><canvas data-ic="${it.uid}"></canvas><div><b style="color:${itemCol(it)}">${esc(itemName(it))}</b><div class="specs">${D.mods.map(m => `<button data-ca="spec" data-v="${it.uid}:${m.id}" class="${it.sp === m.id ? 'on' : ''}" ${it.sp === m.id || !pw || !matOk(c) ? 'disabled' : ''}><b>${m.name}</b><small>${m.desc}</small></button>`).join('')}</div>
+        <div class="rcs">개조 비용 ${matHtml(c)}</div>
+        <div class="mods">모듈 ${(it.mods || []).length}/${modSlots(it)}: ${(it.mods || []).map(m => `<button data-ca="unmod" data-v="${it.uid}:${m}">${MODULES[m].name} ✕</button>`).join('')}${it.mods.length < modSlots(it) ? mods.filter(m => MODULES[m.b].for === 'any' || (MODULES[m.b].for === 'gun') === !!GUN[it.b]).filter((m, i, a) => a.findIndex(x => x.b === m.b) === i).map(m => `<button data-ca="mod" data-v="${it.uid}:${m.uid}">+ ${MODULES[m.b].name}</button>`).join('') : ''}</div></div></div>`;
+    }
+    h += '</div>';
+  } else if (s.type === 'assembler') {
+    h += `<p class="dsc">자동 생산할 소모품 하나를 고른다 (재료가 있는 동안 14초마다 생산 → 본진 보관함). 포탑 모듈 조립이 대기 중이면 그것이 먼저다.</p><div class="clist">`;
+    h += `<div class="crow"><div><b>자동 생산 끄기</b></div><button data-ca="auto" data-v="" ${!s.auto ? 'disabled' : ''}>${!s.auto ? '꺼짐' : '끄기'}</button></div>`;
+    for (const tg in CONSUMABLE) { const R = CONSUMABLE[tg]; h += bpRow(tg, R.c, 'auto', s.auto === tg ? '생산 중' : `자동 ×${R.n}`, s.auto === tg); }
+    h += `</div><h4>포탑 모듈 조립 <small>대기열 ${s.q.length}/3 · Lv3 시설에 1개 장착</small></h4><div class="clist">`;
+    const c = s.mod === 'rare' ? { alloy: 5, crystal: 9 } : TMOD_COST;
+    for (const id in TMODS) h += bpRow('tmod:' + id, c, 'tm', '조립 30초', !pw);
+    h += '</div>';
+  } else if (s.type === 'ammofab') {
+    h += `<p class="dsc">생산할 탄약 종류를 고른다. 고철 예비량 40은 남겨 둔다.</p><div class="clist">`;
+    for (const a of AMMO_ORDER) { const R = AMMO_RECIPE[a], c = matScale(R.c, s.mod === 'eff' ? 0.6 : 1); h += `<div class="crow"><div><b style="color:${AMMO[a].col}">${AMMO[a].name}</b> <small>${AMMO[a].desc} · 보유 ${S.inv.ammo[a]}</small><div class="rcs">${R.t}초마다 ${Math.round(R.n * (s.mod === 'bulk' ? 1.5 : 1))}발 · ${matHtml(c)}</div></div><button data-ca="ammo" data-v="${a}" ${(s.ammo || 'light') === a ? 'disabled' : ''}>${(s.ammo || 'light') === a ? '생산 중' : '선택'}</button></div>`; }
+    h += '</div>';
+  }
+  const box = $('craftbox'); box.innerHTML = h; paintIcons(box);
+  box.querySelectorAll('canvas[data-ci]').forEach(cv => { const [k, id] = cv.dataset.ci.split(':'); const src = k === 'struct' ? iconCanvas(id, 40) : itemIcon({ k, b: id, r: 1 }, 40); cv.width = 40; cv.height = 40; cv.getContext('2d').drawImage(src, 0, 0, 40, 40); });
+  $('crclose').onclick = closeCraft;
+  box.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { G.craftTab = b.dataset.ct; renderCraft(); });
+  box.querySelectorAll('[data-ca]').forEach(b => b.onclick = () => craftAct(b.dataset.ca, b.dataset.v));
+}
+function craftAct(a, v) {
+  const s = G.craftSt; if (!s) return;
+  if (a === 'q') craftQueue(s, v);
+  else if (a === 'spec') { const [u, sp] = v.split(':'); setSpec(+u, sp); }
+  else if (a === 'mod') { const [u, m] = v.split(':'); installModule(+u, +m); }
+  else if (a === 'unmod') { const [u, m] = v.split(':'); removeModule(+u, m); }
+  else if (a === 'auto') { s.auto = v || null; s.pt = 0; notify(v ? `자동 생산: ${bpName(v)}` : '자동 생산 정지', 'info'); }
+  else if (a === 'tm') assembleTmod(s, v.split(':')[1]);
+  else if (a === 'ammo') { s.ammo = v; s.pt = 0; }
+  renderCraft(); saveGame(true);
+}
+
+// ---------- HUD: 손 무기 · 탄약 · 빠른 사용 ----------
+function refreshAmmoHud() {
+  const el = $('ammohud'); if (!el || !S || !S.inv) return;
+  const g = handGun(), P = S.player;
+  if (!g) { el.innerHTML = `<span class="am-auto">자동 장비만 장착 — 좌클릭 사격 없음</span>`; return; }
+  const d = GUN[g.b], st = gunStats(g), r = G.wrt[g.uid] || {};
+  el.innerHTML = `<b style="color:${itemCol(g)}">${esc(itemName(g))}</b> <span class="mg ${g.mag <= Math.ceil(st.mag * 0.25) ? 'low' : ''}">${g.mag}<small>/${st.mag}</small></span> <span class="rs" style="color:${AMMO[d.ammo].col}">${AMMO[d.ammo].name} ${S.inv.ammo[d.ammo]}</span>${P._rl ? ' <span class="rl">재장전…</span>' : ''}${r.oh > 0 ? ' <span class="rl">과열</span>' : ''} <small class="kh">[${keyLabel(KEYMAP.reload)}] 재장전 · 휠 전환</small>`;
+}
+function refreshQuickHud() {
+  const el = $('quickhud'); if (!el || !S || !S.inv) return; const I = S.inv;
+  const q = (key, kind, id, name) => `<div class="qs" title="${name}"><kbd>${keyLabel(key)}</kbd><canvas data-q="${kind}:${id}"></canvas><b>${countItem(kind, id)}</b></div>`;
+  el.innerHTML = q(KEYMAP.med, 'med', I.q.med, MEDS[I.q.med].name) + q(KEYMAP.thr, 'thr', I.q.thr, THROWS[I.q.thr].name) + `<div class="qs inv" title="인벤토리"><kbd>${keyLabel(KEYMAP.inv)}</kbd><canvas data-q="pack:pack1"></canvas><b>${I.bag.length}/${bagCap()}</b></div>`;
+  el.querySelectorAll('canvas[data-q]').forEach(cv => { const [k, b] = cv.dataset.q.split(':'); cv.width = 30; cv.height = 30; cv.getContext('2d').drawImage(itemIcon({ k, b }, 30), 0, 0, 30, 30); });
+  el.querySelector('.inv').onclick = toggleInv;
+}
+let _ahT = 0;
+function updateInvHud(dt) { _ahT -= dt; if (_ahT <= 0) { _ahT = 0.15; refreshAmmoHud(); } }
+
+// ---------- 키 설정 (일시정지 메뉴) ----------
+function renderKeySettings() {
+  const el = $('keyset'); if (!el) return;
+  el.innerHTML = `<div class="srow"><span><b>키 설정</b></span><button class="sbtn" id="k_reset">기본값</button></div>` + Object.keys(KEY_NAME).map(a => `<div class="srow"><span>${KEY_NAME[a]}</span><button class="sbtn ${G.keyWait === a ? 'on' : ''}" data-key="${a}">${G.keyWait === a ? '키를 누르세요…' : keyLabel(KEYMAP[a])}</button></div>`).join('');
+  el.querySelectorAll('[data-key]').forEach(b => b.onclick = () => { G.keyWait = b.dataset.key; renderKeySettings(); });
+  $('k_reset').onclick = () => { KEYMAP = Object.assign({}, KEY_DEFAULT); saveKeys(); G.keyWait = null; renderKeySettings(); refreshQuickHud(); };
+}
+// 예약된 키는 다시 지정할 수 없다
+const KEY_RESERVED = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Escape', 'KeyQ', 'KeyR', 'KeyE', 'KeyF', 'KeyB', 'KeyM', 'KeyJ', 'KeyC', 'KeyT', 'KeyP', 'KeyH', 'KeyZ', 'KeyG', 'KeyX', 'KeyV', 'KeyO'];
+function keyCapture(code) {
+  const a = G.keyWait; G.keyWait = null;
+  if (code === 'Escape') return renderKeySettings();
+  if (KEY_RESERVED.includes(code) || /^Digit|^Minus|^Equal/.test(code)) { notify(`${keyLabel(code)} 키는 다른 기능에 쓰인다.`, 'warn'); return renderKeySettings(); }
+  for (const k in KEYMAP) if (k !== a && KEYMAP[k] === code) KEYMAP[k] = KEYMAP[a];
+  KEYMAP[a] = code; saveKeys(); renderKeySettings(); refreshQuickHud(); refreshAmmoHud();
+}
