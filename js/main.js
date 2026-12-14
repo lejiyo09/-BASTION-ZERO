@@ -195,7 +195,7 @@ function update(dt, rdt) {
     updateRaids(dt);
     updateBossSpawn(); checkBossLeash();
     updateStory(dt);
-    updateMerchant(dt); updateDungeonWorld(dt);
+    updateMerchant(dt); updateDungeonWorld(dt); updateWorldEvents(dt);
     G.simT += dt; if (G.simT >= 5) { G.simT = 0; worldTick(); updateLootBags(); }
   } else { updateRadio(dt); if (G.dg) updateDungeon(dt); }
   if (G.dgExitReq) exitDungeon(G.dgExitReq);
@@ -458,6 +458,7 @@ function render(rdt) {
   // 입체 장애물(바위·나무·첨탑·결정·산맥·랜드마크): 유닛 위에 그려 깊이감
   if (G.dg) drawDungeonWalls(c, v);
   if (!G.dg && !G.ib) drawBuildings(c, v);
+  drawWorldEvents(c, v);
   for (const o of obs) {
     if (!o.c || o.kind === 'chasm') continue;
     const R = o.r * 1.35; if (o.x + R < v.x0 || o.x - R > v.x1 || o.y + R < v.y0 - 60 || o.y - R > v.y1) continue;
@@ -634,6 +635,7 @@ function drawIndicators(c) {
   if (G.core && !G.core.dead) items.push({ x: G.core.x, y: G.core.y, col: '#ff5a7a', label: 'ORPHEUS' });
   const tr = S.track || mainGoal(); if (tr && tr.x !== undefined) items.push({ x: tr.x, y: tr.y, col: '#9fe6ff', label: S.track ? '추적' : '목표' });
   if (G.raid) { const r = G.raid; items.push({ x: r.tg.obj.x + Math.cos(r.ang) * 700, y: r.tg.obj.y + Math.sin(r.ang) * 700, col: '#ff3a2a', label: '습격' }); }
+  wevIndicators(items);
   if (S.merchant.state === 'here' && d2(S.merchant.x, S.merchant.y, S.player.x, S.player.y) < 3000 * 3000) items.push({ x: S.merchant.x, y: S.merchant.y, col: '#e0b070', label: '상단' });
   }
   for (const it of items) {

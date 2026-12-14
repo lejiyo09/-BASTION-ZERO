@@ -17,6 +17,19 @@ const DUNGEONS = [
   { id: 'forge', name: '잠든 용광로 갱도', biome: 'volcano', mobs: ['swarm', 'brute', 'flyer', 'bloater'], warden: '용광로 파수꾼',
     floor: ['#2e221c', '#3a2a20', '#22180f'], wall: ['#6a4a32', '#3a2618'], trim: '#ff9a4a', light: 'rgba(255,150,60,0.55)',
     lore: '갱도 입구 명판: "제7 용광로 — 바스티온 계획 장갑판 생산." 바스티온 제로의 장갑은 여기서 태어났다.' },
+  // 변경 오지(바깥 고리)의 던전 4종 — 신종 개체가 주력. 수문장마다 고유 패턴(twist)
+  { id: 'armory', outer: true, name: '버려진 무기고', biome: 'city', mobs: ['swarm', 'shieldbug', 'artillery', 'brute'], warden: '무장 해체자', twist: 'barrage',
+    floor: ['#2a2c26', '#33362e', '#1e201b'], wall: ['#5a5e4a', '#33362a'], trim: '#ffd36a', light: 'rgba(255,211,106,0.5)',
+    lore: '무기고 출입 기록: "방위군 제3 보급창. 마지막 반출 — 전량. 남은 것은 시험 사격용 표적뿐." 표적들에는 이빨 자국이 있었다.' },
+  { id: 'reactor', outer: true, name: '정지된 공명로', biome: 'volcano', mobs: ['swarm', 'disruptor', 'sapper', 'flyer'], warden: '노심 감시체', twist: 'pulse',
+    floor: ['#1c1a24', '#24202e', '#14121a'], wall: ['#4a3a5a', '#2a2034'], trim: '#c27aff', light: 'rgba(194,122,255,0.55)',
+    lore: '제어실 경고판: "공명로 출력 0%. 재가동 금지 — ORPHEUS 승인 필요." 노심은 꺼져 있었지만 벽은 아직 따뜻했다.' },
+  { id: 'mine', outer: true, name: '무너진 결정 광산', biome: 'snow', mobs: ['swarm', 'burrower', 'splitter', 'brute'], warden: '광맥 포식자', twist: 'cavein',
+    floor: ['#2a2e34', '#343a42', '#1e2226'], wall: ['#6a7480', '#3a4048'], trim: '#9fe6ff', light: 'rgba(159,230,255,0.5)',
+    lore: '광부의 마지막 쪽지: "결정이 노래를 한다. 갱도를 더 파면 노래가 커진다. 반장은 멈추지 않았다." 갱도 끝은 안쪽에서 무너져 있었다.' },
+  { id: 'undercity', outer: true, name: '가라앉은 지하 도시', biome: 'forest', mobs: ['swarm', 'splitter', 'spitter', 'shieldbug'], warden: '하수의 군주', twist: 'brood',
+    floor: ['#22281e', '#2a3226', '#181c14'], wall: ['#4a5040', '#2a3024'], trim: '#a6e05a', light: 'rgba(166,224,90,0.5)',
+    lore: '지하철 역 게시판: "지상이 안정될 때까지 모든 시민은 지하 구역에 머무를 것." 게시판 아래에 누군가 덧붙였다: "지상은 안정되지 않았다. 지하도."' },
 ];
 const DG = {}; DUNGEONS.forEach(d => DG[d.id] = d);
 const DG_X0 = 625, DG_Y = 1225, DG_STEP = 1000, DG_HW = 380, DG_HH = 300, DG_T = 80, DG_GAP = 80;
@@ -36,6 +49,7 @@ function genDungeonPOI(poi) {
       if (s.nests.some(n => d2(n.x, n.y, x, y) < 380 * 380) || s.caches.some(c => d2(c.x, c.y, x, y) < 200 * 200)) continue;
       if (s.survivor && d2(s.survivor.x, s.survivor.y, x, y) < 200 * 200) continue;
       if (poi.some(p => d2(p.x, p.y, x, y) < (p.r + 260) ** 2)) continue;
+      if (d.outer && S.bldPos && Object.values(S.bldPos).some(b => Math.abs(b.x - x) < 420 && Math.abs(b.y - y) < 380)) continue; // 기존 저장의 건물과 겹치지 않게
       best = { x, y }; break;
     }
     if (!best) best = { x: o.x + SECT * 0.3, y: o.y + SECT * 0.7 };
@@ -237,6 +251,7 @@ function updateWarden(b, dt) {
     }
   }
   if (b.sT <= 0) { b.sT = b.enr ? 9 : 12; dgSpawnWave(3, 3 + Math.floor(dg.lvl / 2), [d.mobs[0]]); }
+  if (d.twist) wardenTwist(b, d, dt);
 }
 function openDungeonChest() {
   const dg = G.dg, d = DG[dg.id], ch = dg.chest; if (!ch || ch.open) return;
@@ -274,6 +289,29 @@ function dungeonObjective() {
   const dg = G.dg, d = DG[dg.id];
   const t = dg.phase === 'hub' ? '동쪽 통로로 전진하라' : dg.phase === 'fight' ? `${dg.room}번 방 — 적 ${dgAlive() + (dg.pending || 0)} 남음 (습격 ${dg.wave}/${ROOM_WAVES[dg.room].length})` : dg.phase === 'clear' ? '다음 방으로 전진하라' : dg.phase === 'boss' ? `수문장 「${d.warden}」 처치` : dg.phase === 'loot' ? '보관함을 열어라' : '포털로 지상에 귀환하라';
   return [{ tag: 'DUNGEON', cls: 'event', text: `${d.name}: ${t}` }];
+}
+
+// 변경 오지 수문장 고유 패턴
+function wardenTwist(b, d, dt) {
+  const dg = G.dg, P = S.player, cx = roomCx(3);
+  b.xT = (b.xT ?? 5) - dt; if (b.xT > 0 || P._down) return;
+  const dmg = 14 + dg.tier * 0.3;
+  const blast = (x, y, r, t, col) => G.tele.push({ k: 'circle', x, y, r, t, t0: t, fn: () => { if (!G.dg) return; addFx('boom', x, y, r, col); if (d2(P.x, P.y, x, y) < (r + 10) ** 2) hurtPlayer(dmg); } });
+  if (d.twist === 'barrage') { // 포격 지원: 플레이어 진행 방향으로 일렬 포격
+    b.xT = b.enr ? 6 : 8; const a = P._moving ? P._lastDir : rand(0, TAU);
+    for (let k = 0; k < 5; k++) blast(P.x + Math.cos(a) * k * 90, P.y + Math.sin(a) * k * 90, 70, 1.0 + k * 0.18, '#ffd36a');
+    notify('포격 지원 요청 — 일렬 착탄!', 'warn');
+  } else if (d.twist === 'pulse') { // 공명 맥동: 수문장 중심 대형 고리 (가까이 붙으면 위험)
+    b.xT = b.enr ? 5.5 : 7.5; const r = 260;
+    G.tele.push({ k: 'circle', x: b.x, y: b.y, r, t: 1.3, t0: 1.3, fn: () => { if (!G.dg || b.dead) return; addFx('nova', b.x, b.y, r, '#c27aff'); SFX.play('boom'); if (d2(P.x, P.y, b.x, b.y) < r * r) hurtPlayer(dmg * 1.3); for (const s of G.enemies) if (s.type === 'disruptor') s._jp = 0.45; } });
+  } else if (d.twist === 'cavein') { // 낙반: 방 곳곳에 바위가 떨어진다
+    b.xT = b.enr ? 7 : 10;
+    for (let k = 0; k < 7; k++) blast(cx + rand(-DG_HW + 60, DG_HW - 60), DG_Y + rand(-DG_HH + 60, DG_HH - 60), 80, 1.2 + rand(0, 0.6), '#9fe6ff');
+    blast(P.x, P.y, 80, 1.4, '#9fe6ff'); G.shake = Math.max(G.shake, 5);
+    notify('천장이 무너진다!', 'warn');
+  } else if (d.twist === 'brood') { // 번식: 분열체를 낳는다
+    b.xT = b.enr ? 8 : 11; dgSpawnWave(3, b.enr ? 3 : 2, ['splitter']);
+  }
 }
 
 // ---------- 그리기 ----------

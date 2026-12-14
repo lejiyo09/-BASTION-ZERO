@@ -847,12 +847,14 @@ function roleTarget(e, role, range) {
 function targetRadius(t) {
   if (t === S.player) return 14;
   if (t.lure) return 8;
+  if (t.wevHp) return 50;
   if (t === S.fortress) return 0;
   if (t.state) return 66;
   return STRUCTS[t.type] ? STRUCTS[t.type].r : 20;
 }
 function dealDamageTo(t, dmg, e) {
   if (t.lure) return;
+  if (t.wevHp) { wevDamage(t, dmg); return; }
   if (e && e.jamT > 0) dmg *= 0.7;   // 음파 교란
   if (t === S.player) hurtPlayer(dmg, e && ENEMIES[e.type].ranged ? 'ranged' : 'melee', e);
   else if (t === S.fortress) damageFortress(dmg, e);
