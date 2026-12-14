@@ -13,7 +13,7 @@ const JOBS = {
 };
 const JOB_ORDER = ['engineer', 'guard', 'gatherer', 'medic', 'scout'];
 const JOB_WANT = { engineer: 2, guard: 2, gatherer: 1.5, medic: 1, scout: 1 };
-const STATE_NAME = { idle: '정상', work: '작업 중', expedition: '원정 중', injured: '부상', healing: '치료 중', rest: '휴식 중', shelter: '대피 중' };
+const STATE_NAME = { companion: '동행 중', idle: '정상', work: '작업 중', expedition: '원정 중', injured: '부상', healing: '치료 중', rest: '휴식 중', shelter: '대피 중' };
 const NAMES = ['민서', '도겸', '가람', '세온', '하율', '루이', '진', '보라', '시안', '윤재', '나래', '케이', '단비', '이안', '소담', '마루', '한별', '유진', '로하', '아린'];
 
 function initColony() {
@@ -88,10 +88,12 @@ function updateColony(dt) {
   for (let i = C.scouts.length - 1; i >= 0; i--) { const sc = C.scouts[i]; sc.t -= dt; if (sc.t <= 0) { C.scouts.splice(i, 1); scoutReturn(sc); } }
   const medics = {};
   for (const r of C.residents) if (r.job === 'medic' && (r.state === 'idle' || r.state === 'work')) medics[r.home] = (medics[r.home] || 0) + skillMul(r);
+  let compIdx = 0;
   for (const r of C.residents) {
     if (r.state === 'expedition') continue;
     const h = homePos(r.home);
-    if (r._x === undefined || d2(r._x, r._y, h.x, h.y) > 1500 * 1500) { r._x = h.x + rand(-40, 40); r._y = h.y + rand(-20, 20); }
+    if (r.comp && r._x === undefined) { r._x = P.x + rand(-40, 40); r._y = P.y + 50; }
+    else if (!r.comp && (r._x === undefined || d2(r._x, r._y, h.x, h.y) > 1500 * 1500)) { r._x = h.x + rand(-40, 40); r._y = h.y + rand(-20, 20); }
     r._t = (r._t || 0) - dt; r._cd = Math.max(0, (r._cd || 0) - dt);
     // 부상 → 기지에서 회복 (의무병이 있으면 치료 중, 3배 빠름)
     if (r.state === 'injured' || r.state === 'healing') {
@@ -104,11 +106,12 @@ function updateColony(dt) {
     }
     // 피격: 적과 닿으면 체력 감소 → 0 이면 부상 (사망 없음)
     const near = G.eGrid.query(r._x, r._y, 40, G.tmp3);
-    for (const e of near) if (!e.dead && !e.air && !e.under && !e.still && d2(e.x, e.y, r._x, r._y) < (e.r + 10) ** 2) { r.hp -= e.dmg * 1.2 * dt; if (r.hp <= 0) { r.state = 'injured'; r.injT = 60; r.hp = 0; notify(`${r.name}이(가) 부상당했다! 기지로 후퇴한다.`, 'bad'); } break; }
+    for (const e of near) if (!e.dead && !e.air && !e.under && !e.still && d2(e.x, e.y, r._x, r._y) < (e.r + 10) ** 2) { r.hp -= e.dmg * (r.comp ? 0.8 : 1.2) * dt; if (r.comp) r._fight = 3; if (r.hp <= 0) { if (r.comp) companionDown(r); else { r.state = 'injured'; r.injT = 60; r.hp = 0; notify(`${r.name}이(가) 부상당했다! 기지로 후퇴한다.`, 'bad'); } } break; }
     if (r.state === 'injured') continue;
+    if (r.comp) { updateCompanion(r, dt, compIdx++); continue; }
     // 비상: 거주 기지가 습격 대상이고 습격이 진행 중이면 경비병 외에는 대피
     const raidHere = G.raid && S.raidT <= 0 && ((r.home === 'f' && G.raid.tg.kind === 'fort') || (G.raid.tg.kind === 'outpost' && G.raid.tg.sec === r.home));
-    if (raidHere && r.job !== 'guard') { r.state = 'shelter'; moveTo(r, h.x, h.y, dt, 30, 1.5); continue; }
+    if ((raidHere || G.shelterT > 0) && r.job !== 'guard') { r.state = 'shelter'; moveTo(r, h.x, h.y, dt, 30, 1.5); continue; }
     if (r.state === 'shelter') r.state = 'idle';
     // 휴식: 일정 시간 일하면 잠시 쉰다
     r.work = (r.work || 0);
@@ -134,10 +137,10 @@ const JOB_FN = {
   engineer(r, h, dt) {
     // 가장 손상이 심한 대상 (기지 반경 650)
     if (!r._tg || r._t <= 0) {
-      r._t = 1.5; r._tg = null; let worst = 0.98;
-      for (const s of S.structs) { if (s.wreck || s.home === 'f') continue; if (d2(s.x, s.y, h.x, h.y) > 650 * 650) continue; const f = s.hp / structMaxHp(s); if (f < worst) { worst = f; r._tg = s; } }
+      r._t = 1.5; r._tg = repairOrderTarget(r, h); let worst = r._tg ? -1 : 0.98;
+      if (worst >= 0) for (const s of S.structs) { if (s.wreck || s.home === 'f') continue; if (d2(s.x, s.y, h.x, h.y) > 650 * 650) continue; const f = s.hp / structMaxHp(s); if (f < worst) { worst = f; r._tg = s; } }
       const f = S.fortress; if (r.home === 'f' && f.hp / fortMaxHp() < worst) { r._tg = f; worst = f.hp / fortMaxHp(); }
-      if (r.home !== 'f') { const o = S.sectors[r.home].outpost; if (o.hp / OUTPOST_HP < worst) r._tg = o; }
+      if (r.home !== 'f' && worst >= 0) { const o = S.sectors[r.home].outpost; if (o.hp / OUTPOST_HP < worst) r._tg = o; }
     }
     const t = r._tg;
     if (!t) { r.state = 'idle'; wander(r, h, dt, 160); return; }
@@ -205,7 +208,8 @@ function drawResidents(c, v) {
     drawResident(c, r, x, y, r._face, !!r._mv, HUMAN.res[r.job] ? r.job : 'civ', hurt ? 0.75 : 0);
     // 직업 표식 (작은 색 점) · 특수 인물 이름
     c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1; c.beginPath(); c.arc(x, y - 14, 2.2, 0, TAU); c.fill(); c.stroke();
-    if (r.special) { c.font = 'bold 10px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(r.name, x, y - 19); c.fillStyle = col; c.fillText(r.name, x, y - 19); }
+    if (r.comp && !hurt) { c.strokeStyle = 'rgba(127,224,255,0.75)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y + 4, 13, 7, 0, 0, TAU); c.stroke(); const mh = compMaxHp(r); if (r.hp < mh) { c.fillStyle = '#000'; c.fillRect(x - 12, y + 13, 24, 3); c.fillStyle = '#7cd67c'; c.fillRect(x - 12, y + 13, 24 * r.hp / mh, 3); } }
+    if (r.special || r.comp) { c.font = 'bold 10px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(r.name, x, y - 19); c.fillStyle = col; c.fillText(r.name, x, y - 19); }
     if (hurt) { c.fillStyle = '#fff'; c.fillRect(x + 6, y - 20, 8, 8); c.fillStyle = '#e0303a'; c.fillRect(x + 9, y - 19, 2, 6); c.fillRect(x + 7, y - 17, 6, 2); }
     else if (r.state === 'rest') { c.fillStyle = '#9fd8ff'; c.font = 'bold 9px sans-serif'; c.textAlign = 'center'; c.fillText('z', x + 8, y - 16 - Math.sin(G.t * 3) * 2); }
   }

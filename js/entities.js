@@ -65,6 +65,7 @@ function hurtEnemy(e, dmg, elem, src, o) {
   if (o && o.oc) m *= 1.25;
   if (src === 'p') m *= G.ps.dmg;
   if (src === 's') m *= G.ps.sdmg;
+  if (e.markT || e.weakT) m *= compDamageMul(e);
   if (RS('elitebane') && (e.elite || e.type === 'brute' || e.type === 'guardian' || e.type === 'boss')) m *= 1.18;
   if (RS('abyss') && (e.type === 'core' || e.type === 'pylon')) m *= 1.4;
   // 얼음 + 화염 = 열충격, 얼음 + 물리 = 파쇄

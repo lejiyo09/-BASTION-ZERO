@@ -78,7 +78,7 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony(); industryNormalize();
+  initStory(true); initColony(); industryNormalize(); commandNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
@@ -379,7 +379,7 @@ function normalizeSave() {
   S.recallT = S.recallT || 0;
   if (!S.story) initStory(false);
   if (!S.colony) initColony();
-  storyNormalize(); colonyNormalize(); industryNormalize();
+  storyNormalize(); colonyNormalize(); industryNormalize(); commandNormalize();
 }
 
 // ---------- 플레이어 전력 평가 / 동적 난이도 ----------

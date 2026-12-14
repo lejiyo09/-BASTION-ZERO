@@ -63,6 +63,11 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 /* 알림 */
 #feed{display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:hidden}
 #objbox{display:flex;flex-direction:column;gap:4px}
+#comps{display:none;flex-direction:column;gap:4px}
+.comp{background:rgba(18,13,10,.86);border:1px solid #2a4a5a;border-left:3px solid #7fe0ff;border-radius:0 5px 5px 0;padding:4px 9px;display:grid;grid-template-columns:auto 1fr auto;gap:0 8px;align-items:center;font-size:12px}
+.comp small{color:var(--dim);font-size:11px}.comp em{font-style:normal;font-size:11px;color:#9fe6ff;text-align:right}
+.comp .bar{grid-column:1/4;height:9px;margin-top:2px}.comp .bar span{font-size:9px;line-height:8px}
+.cmode{font-size:11px;color:#9fe6ff;padding-left:4px}
 .obj{pointer-events:auto;text-align:left;background:rgba(18,13,10,.86);border:1px solid #3a2c22;border-left:3px solid var(--gold);border-radius:0 5px 5px 0;padding:5px 9px;font-size:12.5px;line-height:1.35}
 .obj:hover{border-color:var(--gold)}
 .obj .ot{font-weight:900;font-size:10.5px;letter-spacing:.03em;display:block;color:var(--gold)}
@@ -106,7 +111,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,3,2,.55);z-index:10;padding:16px}
 .modal.show{display:flex}
 .btn{background:linear-gradient(#3a2a1a,#241a12);border:1px solid var(--brass);border-radius:6px;padding:11px 18px;font-weight:700;min-height:44px}
-.btn:hover{background:linear-gradient(#4f3a22,#2e2116);border-color:var(--gold)}
+.btn:hover:not(:disabled){background:linear-gradient(#4f3a22,#2e2116);border-color:var(--gold)}
+.btn:disabled{opacity:.4;cursor:default}
 /* 레벨업 */
 #levelup{background:rgba(5,3,2,.35)}
 #levelup .inner{text-align:center}
@@ -263,6 +269,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
     <div class="bar" id="fbar"><i id="ffill"></i><span id="ftxt"></span></div>
     <div id="weps"></div>
   </div>
+  <div id="comps"></div>
   <div id="objbox"></div>
   <div id="feed"></div>
   </div>
@@ -353,6 +360,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
     <kbd>1 – 0, -, =</kbd><span>시설 선택 → 좌클릭 설치 (우클릭/X 취소). 요새의 빈 장착 지점에 놓으면 요새에 장착. 아군 영역 밖은 임시 구조물</span>
     <kbd>P</kbd><span>생산 시설 종류 전환 (정련소 · 결정 추출기 · 생체 배양조 · 연구소) — 아군 영역에만, 동력 필요</span>
     <kbd>T</kbd><span>연구 — 합금·공명 결정·생체 시료로 영구 기술 연구 (연구소 필요, 연구원 주민이 속도 증가)</span>
+    <kbd>G 길게 / 휠 클릭</kbd><span>지휘 휠 — 따라와 · 사수 · 공격 · 동료 기술 · 집결 · 긴급 수리 · 대피 경보 · 요새 호출 (마우스로 고르고 놓기, 또는 1–8)</span>
     <kbd>Z</kbd><span>방벽 종류 전환 (일반 · 재생 · 전도 · 게이트). 좌클릭 드래그로 줄지어 설치, 자동 연결</span>
     <kbd>F</kbd><span>상호작용 — 시설·요새 관리, 폐허 탐색, 생존자 구조, 기록·중계 장치, 지하 통로</span>
     <kbd>B</kbd><span>귀환 신호 — 3초 송신 후 요새로 복귀 (90초 재충전)</span>
@@ -396,6 +404,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/colony.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/industry.js"></script>
+<script src="js/command.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
 </body>

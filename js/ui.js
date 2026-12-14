@@ -114,6 +114,7 @@ function updateHud(dt) {
   $('savedot').style.opacity = G.savedFlash > 0 ? 1 : 0;
   // 목표
   renderObjectives();
+  renderCompHud();
   // 상호작용 안내
   const it = G.interact, ip = $('prompt');
   if (G.channel) { ip.style.display = 'block'; ip.innerHTML = `${esc(G.channel.label)} <span class="chan"><i style="width:${(1 - G.channel.t / G.channel.t0) * 100}%"></i></span>`; }
@@ -403,7 +404,7 @@ function renderPanel() {
   else if (p.kind === 'outpost') { if (!S.sectors[p.data].outpost || S.sectors[p.data].outpost.state !== 'active') return closePanel(); body.innerHTML = outpostPanelHtml(p.data); }
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { panelAct(b.dataset.act, b.dataset.v); });
 }
-function invested(s) { const c = STRUCTS[s.type].cost; let t = c; for (let l = 1; l < s.lv; l++) t += Math.round(c * UPG_COST[l]); return t; }
+function invested(s) { if (s.free) return 0; const c = STRUCTS[s.type].cost; let t = c; for (let l = 1; l < s.lv; l++) t += Math.round(c * UPG_COST[l]); return t; }
 function repairCost(s) { const c = STRUCTS[s.type].cost; return s.wreck ? Math.ceil(c * 0.6) : Math.ceil(c * 0.5 * (1 - s.hp / structMaxHp(s))); }
 function structPanelHtml(s) {
   const d = STRUCTS[s.type], mh = structMaxHp(s);
@@ -655,12 +656,14 @@ function renderColony() {
     h += `<p class="dsc">${JOB_ORDER.map(j => `<b style="color:${JOBS[j].col}">${JOBS[j].name}</b> ${JOBS[j].desc}`).join('<br>')}</p>`;
     h += `<p class="dsc">기지 숙소: ${homes.map(x => `${homeName(x)} ${homeCount(x)}/${homeSlots(x)}`).join(' · ')}</p>`;
     if (!C.residents.length) h += '<p class="unk">아직 주민이 없다. 생존자를 구조하면 합류한다.</p>';
-    h += '<table class="ctab"><tr><th>이름</th><th>직업</th><th>숙련</th><th>기지</th><th>상태</th></tr>' + C.residents.map(r => `<tr>
+    h += `<p class="dsc">동료: 최대 ${COMP_MAX}명이 지휘관과 함께 다니며 싸우고 직업별 기술을 쓴다. [G] 길게 누르기(또는 휠 클릭)로 지휘 휠.</p>`;
+    h += '<table class="ctab"><tr><th>이름</th><th>직업</th><th>숙련</th><th>기지</th><th>상태</th><th>동행</th></tr>' + C.residents.map(r => `<tr>
       <td><b style="color:${JOBS[r.job].col}">${esc(r.name)}</b>${r.special ? ' ★' : ''}</td>
       <td><select data-r="${r.id}" data-f="job" ${r.state === 'expedition' ? 'disabled' : ''}>${JOB_ORDER.map(j => `<option value="${j}" ${r.job === j ? 'selected' : ''}>${JOBS[j].name}</option>`).join('')}</select></td>
       <td>${r.lv}${r.lv < 5 ? `<small> (${Math.floor(r.xp)}/${70 * r.lv})</small>` : ''}</td>
       <td><select data-r="${r.id}" data-f="home" ${r.state === 'expedition' ? 'disabled' : ''}>${homes.map(x => `<option value="${x}" ${String(r.home) === String(x) ? 'selected' : ''} ${String(r.home) !== String(x) && homeCount(x) >= homeSlots(x) ? 'disabled' : ''}>${homeName(x)}</option>`).join('')}</select></td>
-      <td>${STATE_NAME[r.state] || r.state}${r.state === 'injured' || r.state === 'healing' ? ' ' + Math.ceil(r.injT) + 's' : ''}</td></tr>`).join('') + '</table>';
+      <td>${STATE_NAME[r.state] || r.state}${r.state === 'injured' || r.state === 'healing' ? ' ' + Math.ceil(r.injT) + 's' : ''}</td>
+      <td><button class="btn sm" data-comp="${r.id}" ${r.state === 'expedition' || (!r.comp && compList().length >= COMP_MAX) ? 'disabled' : ''} title="기술: ${COMP_SKILL[r.job].name} — ${COMP_SKILL[r.job].desc}">${r.comp ? '돌려보내기' : '데려가기'}</button></td></tr>`).join('') + '</table>';
   } else {
     const scouts = C.residents.filter(r => r.job === 'scout');
     if (!scouts.length) h += '<p class="unk">정찰병이 없다. 주민 탭에서 직업을 정찰병으로 바꿔라.</p>';
@@ -682,6 +685,7 @@ function renderColony() {
     else { const v = sel.value === 'f' ? 'f' : +sel.value; if (homeCount(v) >= homeSlots(v)) return; r.home = v; r._x = undefined; notify(`${r.name} → ${homeName(v)}`, 'info'); }
     saveGame(true); renderColony();
   });
+  $('cbody').querySelectorAll('[data-comp]').forEach(b => b.onclick = () => { const r = C.residents.find(x => x.id === +b.dataset.comp); toggleCompanion(r); saveGame(true); renderColony(); });
   $('cbody').querySelectorAll('[data-scout]').forEach(b => b.onclick = () => { const r = C.residents.find(x => x.id === +b.dataset.scout); dispatchScout(r, +$('ssec' + r.id).value); saveGame(true); renderColony(); });
 }
 

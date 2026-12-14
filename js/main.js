@@ -27,6 +27,7 @@ window.addEventListener('keydown', e => {
   INPUT.keys[e.code] = true;
   if (!S || G.title) return;
   if (G.choiceOpen) return;
+  if (G.wheel) { if (e.code === 'Escape') return closeWheel(false); const n = +e.key; if (n >= 1 && n <= WHEEL.length) return closeWheel(true, n - 1); return; }
   if (G.levelOpen) { if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') chooseLevel(+e.code.slice(-1) - 1); return; }
   if (e.code === 'Escape') {
     if ($('help').classList.contains('show')) return toggleHelp(false);
@@ -44,6 +45,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyC') { if (G.mapOpen) closeMap(); if (G.journalOpen) closeJournal(); G.colonyOpen ? closeColony() : openColony(); return; }
   if (e.code === 'KeyT') { if (G.mapOpen) closeMap(); if (G.journalOpen) closeJournal(); if (G.colonyOpen) closeColony(); G.researchOpen ? closeResearch() : openResearch(); return; }
   if (e.code === 'KeyP') { cycleProd(); return; }
+  if (e.code === 'KeyG') { if (!e.repeat) openWheel(); return; }
   if (e.code === 'KeyH') { toggleHelp(!$('help').classList.contains('show')); return; }
   if (anyModal()) return;
   if (e.code === 'Space') { e.preventDefault(); doDash(); }
@@ -57,8 +59,8 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyZ') cycleWall();
   if (BUILD_KEYS[e.code]) selectBuild(BUILD_KEYS[e.code]);
 });
-window.addEventListener('keyup', e => { INPUT.keys[e.code] = false; });
-window.addEventListener('blur', () => { INPUT.keys = {}; INPUT.down = false; if (G.build) G.build.drag = null; });
+window.addEventListener('keyup', e => { INPUT.keys[e.code] = false; if (e.code === 'KeyG' && G.wheel) closeWheel(true); });
+window.addEventListener('blur', () => { INPUT.keys = {}; INPUT.down = false; if (G.build) G.build.drag = null; if (G.wheel) closeWheel(false); });
 // 좌표는 캔버스 CSS 픽셀 기준(확대/DPR 과 무관하게 실제 포인터와 일치)
 function evPos(e) { const r = cv.getBoundingClientRect(); INPUT.mx = (e.clientX - r.left) * (VW / r.width); INPUT.my = (e.clientY - r.top) * (VH / r.height); }
 cv.addEventListener('mousemove', e => { evPos(e); G.mouseAim = true; });
@@ -67,6 +69,8 @@ cv.addEventListener('wheel', e => { e.preventDefault(); G.zoomMul = clamp((G.zoo
 cv.addEventListener('mousedown', e => {
   SFX.init(); evPos(e);
   if (!S || G.title || G.levelOpen || anyModal()) return;
+  if (G.wheel) { e.preventDefault(); closeWheel(e.button !== 2); return; }
+  if (e.button === 1) { e.preventDefault(); openWheel(); return; }
   const w = screenToWorld(INPUT.mx, INPUT.my);
   if (e.button === 2) { if (G.build) G.build = null; else placeBeacon(w.x, w.y); return; }
   if (e.button !== 0) return;
@@ -81,6 +85,7 @@ cv.addEventListener('mousedown', e => {
   if (G.panel) closePanel();
 });
 window.addEventListener('mouseup', e => {
+  if (e.button === 1 && G.wheel) { evPos(e); closeWheel(true); return; }
   if (e.button !== 0) return;
   INPUT.down = false;
   if (S && G.build && G.build.drag) { evPos(e); placeWalls(); if (!INPUT.keys.ShiftLeft && !INPUT.keys.ShiftRight) { /* 방벽은 계속 설치 모드 유지 */ } }
@@ -154,6 +159,7 @@ function update(dt, rdt) {
   updateEnemies(dt);
   updateColony(dt);
   updateIndustry(dt);
+  updateCommand(dt);
   updateProjs(dt);
   updatePickups(dt);
   updateTimers(dt);
@@ -453,6 +459,7 @@ function render(rdt) {
   c.textAlign = 'center'; c.lineJoin = 'round';
   for (const t of G.texts) { c.font = `bold ${Math.round(14 * t.sc)}px "Noto Sans KR",sans-serif`; c.globalAlpha = Math.min(1, t.t * 3); c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineWidth = 3; c.strokeText(t.s, t.x, t.y); c.fillStyle = t.col; c.fillText(t.s, t.x, t.y); }
   c.globalAlpha = 1;
+  drawCommandWorld(c);
   // 탐사 안개 (40×40 저해상도 → 확대하면 부드러운 경계)
   c.imageSmoothingEnabled = true; c.drawImage(fogCanvas(), 0, 0, WORLD, WORLD);
   // 추적 경로 표시
@@ -478,7 +485,8 @@ function render(rdt) {
   if (G.flash > 0) { G.flash -= rdt; c.fillStyle = `rgba(0,0,0,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, VW, VH); }
   if (P._down > 0) { c.fillStyle = 'rgba(20,0,0,0.5)'; c.fillRect(0, 0, VW, VH); c.fillStyle = '#ffb3a0'; c.font = 'bold 34px "Black Han Sans","Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('전투 불능', VW / 2, VH / 2 - 10); c.font = '16px "Noto Sans KR",sans-serif'; c.fillText(`요새로 후송 중… ${Math.ceil(P._down)}`, VW / 2, VH / 2 + 22); }
   drawIndicators(c);
-  if (P._down > 0) setCursor('default');
+  drawWheel(c);
+  if (P._down > 0 || G.wheel) setCursor('default');
   else if (G.build) { const w = screenToWorld(INPUT.mx, INPUT.my); setCursor((STRUCTS[G.build.k].grid ? wallCheck(G.build.k, cellX(w.x), cellX(w.y)).ok : buildCheck(G.build.k, w.x, w.y).ok) ? 'ok' : 'bad'); }
   else if (G.panel || hoverClickable()) setCursor('interact');
   else setCursor('aim');
@@ -621,7 +629,7 @@ function frame(ts) {
     else {
       const paused = anyModal();
       if (!paused) {
-        const dt = rdt * G.timeScale;
+        const dt = rdt * G.timeScale * (G.wheel ? 0.25 : 1);
         // 큰 프레임은 나눠서 처리
         const steps = dt > 0.034 ? 2 : 1;
         for (let i = 0; i < steps; i++) update(dt / steps, rdt);
