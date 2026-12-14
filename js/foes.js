@@ -152,7 +152,7 @@ function disruptPulse(e, dt) {
 function artilleryFire(e, t) {
   const x = t.x + rand(-30, 30), y = t.y + rand(-30, 30), R = 78, dmg = e.dmg;
   addFx('smoke', e.x, e.y, 16, 'rgba(180,220,90,0.5)');
-  G.tele.push({ k: 'circle', x, y, r: R, t: 1.35, t0: 1.35, fn: () => {
+  G.tele.push({ k: 'circle', shell: true, x, y, r: R, t: 1.35, t0: 1.35, fn: () => {
     addFx('boom', x, y, R, '#b8e04a'); addFx('splat', x, y, 30, '#a6e05a'); SFX.play('boom');
     const P = S.player;
     if (!P._down && d2(P.x, P.y, x, y) < (R + 14) ** 2) hurtPlayer(dmg * 0.7, 'ranged', e);

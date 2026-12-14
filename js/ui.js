@@ -34,12 +34,13 @@ function buildHud() {
     b.innerHTML = `<span class="hk">${key}</span><span class="ic"></span><span class="nm">${d.name}</span><span class="ct">${d.cost}</span>`;
     b.querySelector('.ic').appendChild(iconCanvas(k, 36));
     b.title = `${d.name} — ${d.role}\n${d.desc}`;
-    b.onclick = () => label === 'prodslot' ? cycleProd() : label ? cycleWall() : selectBuild(k);
+    b.onclick = () => label === 'prodslot' ? cycleProd() : label === 'advslot' ? cycleAdv() : label ? cycleWall() : selectBuild(k);
     bar.appendChild(b);
   };
   STRUCT_ORDER.forEach(k => slot(k, KEY_LABEL[k]));
   slot(G.wallType || 'wall', 'Z', 'wallslot');
   slot(G.prodType || 'refinery', 'P', 'prodslot');
+  slot(G.advType || 'rocket', 'O', 'advslot');
   refreshWeaponHud();
 }
 function refreshWallSlot() {
@@ -137,7 +138,7 @@ function updateHud(dt) {
     b.classList.toggle('locked', !un); b.classList.toggle('sel', !!G.build && G.build.k === k);
     b.classList.toggle('poor', un && S.scrap < STRUCTS[k].cost);
   }
-  refreshWallSlot(); refreshProdSlot();
+  refreshWallSlot(); refreshProdSlot(); refreshAdvSlot();
   $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.research.cur ? `<span class="rs" title="진행 중인 연구">연구 ${Math.floor(S.research.prog / resDef(S.research.cur).rp * 100)}%${G.resRate ? '' : ' · 정지'}</span>` : '');
   $('savedot').style.opacity = G.savedFlash > 0 ? 1 : 0;
   // 목표
@@ -427,6 +428,7 @@ function wallCheck(k, cx, cy, extraCost, extraN) {
   if (!S.player._down && Math.abs(P.x - x) < 25 + 14 && Math.abs(P.y - y) < 25 + 14) return { ok: false, why: '플레이어 위치', x, y };
   for (const s of S.sectors) for (const n of s.nests) if (n.alive && d2(x, y, n.x, n.y) < 120 * 120) return { ok: false, why: '군락과 너무 가깝다', x, y };
   if (S.scrap < d.cost + (extraCost || 0)) return { ok: false, why: '고철 부족', x, y };
+  if (d.mat) { const need = {}; for (const m in d.mat) need[m] = d.mat[m] * ((extraN || 0) + 1); if (!matOk(need)) return { ok: false, why: '재료 부족 (' + matTxt(d.mat) + ' ×개수)', x, y }; }
   return { ok: true, x, y, cx, cy };
 }
 // 드래그 경로(ㄱ자): 가로 → 세로
@@ -444,7 +446,7 @@ function wallPlan() {
 }
 function placeWalls() {
   const plan = wallPlan(); let n = 0;
-  for (const r of plan) { if (!r.ok) continue; S.scrap -= STRUCTS[G.build.k].cost; const s = addStruct(G.build.k, r.x, r.y, 'field', -1); s.hp = structMaxHp(s); n++; WALLMAP.set(r.cy * NAVN + r.cx, s); NAVD[r.cy * NAVN + r.cx] = 2; }
+  for (const r of plan) { if (!r.ok) continue; S.scrap -= STRUCTS[G.build.k].cost; if (STRUCTS[G.build.k].mat) matPay(STRUCTS[G.build.k].mat); const s = addStruct(G.build.k, r.x, r.y, 'field', -1); s.hp = structMaxHp(s); n++; WALLMAP.set(r.cy * NAVN + r.cx, s); NAVD[r.cy * NAVN + r.cx] = 2; }
   G.navDirty = true;
   if (n) { SFX.play('build'); addFx('ring', plan[plan.length - 1].x, plan[plan.length - 1].y, 30, '#ffd36a'); }
   else { const bad = plan.find(r => !r.ok); if (bad) notifyOnce('bf' + bad.why, '설치 불가: ' + bad.why, 'warn'); }

@@ -524,6 +524,7 @@ function damageStruct(s, d, attacker) {
     addFx('boom', s.x, s.y, 60); SFX.play('break');
     if (def.cat === 'wall') G.navDirty = true;
     if (s.type === 'decoy' && s.mod === 'boom') explode(s.x, s.y, 160, 300, 'fire', 's');
+    if (s.type === 'pwrcore') pwrcoreBlast(s);
     if (s.temp) { S.structs.splice(S.structs.indexOf(s), 1); return; }
     notifyOnce('wreck' + s.id, `${def.name} 파괴됨 — 수리 전까지 작동하지 않는다`, 'bad');
   }
@@ -535,14 +536,15 @@ function computePower() {
   const f = S.fortress;
   // 요새 동력로: 장착 시설에 용량 10
   if (f.up.power && !f.crippled) { let cap = 10; for (const s of live) if (s.home === 'f' && STRUCTS[s.type].energy && cap >= sEnergy(s)) { cap -= sEnergy(s); s._pw = 2; } }
-  const gens = live.filter(s => s.type === 'gen');
+  const gens = live.filter(s => s.type === 'gen' || s.type === 'pwrcore');
   G.powerUse = 0; G.powerCap = 0;
   for (const g of gens) {
-    let cap = (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0); G.powerCap += cap;
-    const r = STRUCTS.gen.range * (g.mod === 'amp' ? 1.25 : 1);
+    const core = g.type === 'pwrcore';
+    let cap = core ? pwrcoreCap(g) : (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0); G.powerCap += cap;
+    const r = core ? pwrcoreRange(g) : STRUCTS.gen.range * (g.mod === 'amp' ? 1.25 : 1);
     const want = live.filter(s => !s._pw && !s.off && s !== g && sEnergy(s) > 0 && d2(g.x, g.y, s.x, s.y) < r * r).sort((a, b) => d2(g.x, g.y, a.x, a.y) - d2(g.x, g.y, b.x, b.y));
-    for (const s of want) { const e = sEnergy(s); if (cap < e) continue; cap -= e; s._pw = 1; s._oc = g.mod === 'overcharge'; s._gen = g; G.powerUse += e; }
-    g._load = (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0) - cap;
+    for (const s of want) { const e = sEnergy(s); if (cap < e) continue; cap -= e; s._pw = 1; s._oc = g.mod === 'overcharge' || g.mod === 'overdrive'; s._gen = g; G.powerUse += e; }
+    g._load = (core ? pwrcoreCap(g) : (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0)) - cap;
   }
   // 보루형 강화 방벽: 인접 포탑 피해 +20%
   for (const w of live) if (w.type === 'wallR' && w.mod === 'bulwark') for (const s of live) if (STRUCTS[s.type].cat === 'atk' && d2(w.x, w.y, s.x, s.y) < 120 * 120) s._bw = true;
@@ -1007,6 +1009,7 @@ function updateEnemies(dt0) {
       e.lunge = 0.15;
       if (e.type === 'brute') { G.shake = Math.max(G.shake, victim === P ? 6 : 2); addFx('burst', (e.x + victim.x) / 2, (e.y + victim.y) / 2, 20, '#d9c6a0'); }
     }
+    if (blocker && blocker.type && STRUCTS[blocker.type] && STRUCTS[blocker.type].cat === 'wall') wallContact(e, blocker, dt);
     if (blocker && blocker.mod === 'spikes') { e.hp -= 18 * dt; if (e.hp <= 0) killEnemy(e, 'phys', 's'); }
     if (e.lunge > 0) e.lunge -= dt;
   }

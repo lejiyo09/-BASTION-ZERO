@@ -251,6 +251,7 @@ function drawAdvStruct(c, s) {
   if (s.type === 'command' && s._marks) { c.strokeStyle = 'rgba(255,90,90,0.35)'; c.lineWidth = 1.5; c.setLineDash([6, 8]); for (const e of s._marks) if (!e.dead) { c.beginPath(); c.moveTo(s.x, s.y - 46); c.lineTo(e.x, e.y); c.stroke(); } c.setLineDash([]); glow(c, s.x, s.y - 46, 10 + Math.sin(G.t * 6) * 3, 'rgba(255,90,90,0.7)'); }
   if (s.type === 'sonic') glow(c, s.x, s.y - 36, 10 + Math.sin(G.t * 5 + s.id) * 2, 'rgba(127,224,255,0.45)');
   c.globalCompositeOperation = 'source-over';
+  if (FAC_ORDER.includes(s.type)) drawFacilityFx(c, s);
   if (s.type === 'dronebay' && s._dr) for (const dr of s._dr) { spr(c, SPR.cdrone, dr.x, dr.y, dr.a, s.mod === 'gunship' ? 1.35 : s.mod === 'swarm' ? 0.75 : 1); }
   if (s.tm) { c.fillStyle = '#c27aff'; c.beginPath(); c.moveTo(s.x + 20, s.y - 24); c.lineTo(s.x + 25, s.y - 19); c.lineTo(s.x + 20, s.y - 14); c.lineTo(s.x + 15, s.y - 19); c.closePath(); c.fill(); c.strokeStyle = '#000'; c.lineWidth = 1; c.stroke(); }
   if (STRUCTS[s.type].cat === 'prod' && s._starve) { c.fillStyle = '#ffb347'; c.font = 'bold 11px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('재료 부족', s.x, s.y + 38); }

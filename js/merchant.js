@@ -16,7 +16,7 @@ function genStock(visit) {
   const rng = mulberry32((S.seed ^ (visit * 7919 + 13)) >>> 0), pickR = a => a[Math.floor(rng() * a.length)];
   const st = { res: { alloy: 10, crystal: 8, bio: 8 }, sold: {}, items: [] };
   // 설계도는 실제 아이템으로 판다 (본진에서 등록해야 해금)
-  const bps = ['tesla', 'mortar', 'frost', 'wallR', 'wallE', 'rocket', 'prism', 'harpoon', 'sonic', 'mender', 'minelayer'].filter(k => STRUCTS[k] && !S.unlocks[k]);
+  const bps = ['tesla', 'mortar', 'frost', 'wallR', 'wallE', 'rocket', 'prism', 'harpoon', 'sonic', 'mender', 'minelayer', 'wallF', 'wallC', 'wallB', 'medbay', 'depot', 'hangar', 'pwrcore'].filter(k => STRUCTS[k] && !S.unlocks[k]);
   for (let i = 0; i < 2 && bps.length; i++) { const k = bps.splice(Math.floor(rng() * bps.length), 1)[0]; st.items.push({ id: 'bp:' + k, kind: 'bp', k, name: `설계도: ${STRUCTS[k].name}`, desc: STRUCTS[k].role + ' — 본진에서 등록하면 영구 해금', cost: { scrap: STRUCTS[k].adv ? 300 : 220, crystal: 2 }, n: 1 }); }
   // 장비 1점 (개량~희귀)
   const gid = pickR(Object.keys(GUN).concat(Object.keys(AUTO)).filter(x => !['scatter', 'spear', 'censer'].includes(x)));

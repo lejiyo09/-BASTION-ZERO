@@ -65,6 +65,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyV') skipRadio();
   if (e.code === 'KeyX') { G.build = null; closePanel(); }
   if (e.code === 'KeyZ') cycleWall();
+  if (e.code === 'KeyO') cycleAdv();
   if (BUILD_KEYS[e.code]) selectBuild(BUILD_KEYS[e.code]);
 });
 window.addEventListener('keyup', e => { INPUT.keys[e.code] = false; if (e.code === 'KeyG' && G.wheel) closeWheel(true); });
@@ -223,6 +224,7 @@ function drawWall(c, s) {
   if (s.mod === 'reinforce' || s.mod === 'bulwark') { c.strokeStyle = '#c8913a'; c.lineWidth = 2; c.strokeRect(s.x - 11, s.y - 11, 22, 22); }
   if (s.type === 'wallE' && s._pw) { c.globalCompositeOperation = 'lighter'; glow(c, s.x, s.y, 14 + Math.sin(G.t * 10 + s.id) * 3, 'rgba(127,224,255,0.5)'); c.globalCompositeOperation = 'source-over'; }
   if (s.type === 'gate') { const P = S.player, open = d2(P.x, P.y, s.x, s.y) < 70 * 70; if (open) { c.fillStyle = 'rgba(255,211,106,0.35)'; c.fillRect(s.x - 10, s.y - 10, 20, 20); } }
+  drawWallFx(c, s);
   for (let i = 0; i < s.lv - 1; i++) { c.fillStyle = '#ffd36a'; c.fillRect(s.x - 6 + i * 8, s.y + 12, 5, 3); }
   if (s._hit > 0) { c.fillStyle = 'rgba(255,80,60,0.35)'; c.fillRect(s.x - 25, s.y - 25, 50, 50); }
   if (s.temp) drawTempRing(c, s);
@@ -693,7 +695,7 @@ function frame(ts) {
 // ---------- 부트 ----------
 function boot() {
   resize();
-  buildAllArt(); buildAllArt2(); buildArt3(); buildGroundTextures(); buildBiomeDecor(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildTurretArt(); buildGunHeld(); buildFoeSprites(); buildFortressSprite({});
+  buildAllArt(); buildAllArt2(); buildArt3(); buildGroundTextures(); buildBiomeDecor(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildTurretArt(); buildGunHeld(); buildFoeSprites(); buildFacilitySprites(); buildFortressSprite({});
   applyCursorSettings(); SFX.on = SETTINGS.sound;
   $('newbtn').onclick = () => { SFX.init(); showWeaponPick(); };
   $('contbtn').onclick = () => { SFX.init(); if (loadGame()) startGame(true); else notify('저장 데이터를 읽을 수 없다.', 'bad'); };
