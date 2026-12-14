@@ -548,7 +548,7 @@ function buildTerrain() {
 }
 
 function makeLavaPool(seed, r) {
-  return mk(r * 2 + 40, r * 2 + 40, (g) => {
+  return mk1(r * 2 + 40, r * 2 + 40, (g) => {
     const rng = mulberry32(seed); g.translate(r + 20, r + 20);
     const shape = noisy(rng, 26, r, 0.35);
     g.fillStyle = '#120806'; poly(g, shape.map(([x, y]) => [x * 1.12, y * 1.12])); g.fill();

@@ -2,12 +2,15 @@
 // ============================================================
 // BASTION ZERO — 데이터 정의 (데이터 기반 설계)
 // 무기·시설·적·지역·유물·업그레이드는 모두 여기서 정의한다.
-// 새로운 콘텐츠는 이 파일에 항목을 추가하고, 필요한 경우에만
-// 해당 행동 함수(entities.js 의 WEAPON_FN / STRUCT_FN 등)를 추가한다.
 // ============================================================
 
-const WORLD = 6000, SECT = 2000, GRID = 3;
-const SAVE_KEY = 'bastion_zero_save_v1';
+// ---------- 하나의 연속 세계 ----------
+// 5×5 영토 단위(각 2000px)로 나뉜 10000×10000 연속 월드. 영토는 전략 단위일 뿐 실제 공간은 이어져 있다.
+const SECT = 2000, GW = 5, GH = 5, WORLD = SECT * GW;
+const GRID = GW; // 이전 코드 호환
+const SAVE_KEY = 'bastion_zero_save_v1'; // 키는 유지: 기존 저장을 그대로 읽고 v2 로 변환
+const SAVE_VERSION = 2;
+const SETTINGS_KEY = 'bastion_zero_settings';
 
 const ELEM = {
   phys:   { name: '물리', color: '#f1dfb4' },
@@ -15,7 +18,90 @@ const ELEM = {
   bolt:   { name: '번개', color: '#8fe0ff' },
   ice:    { name: '얼음', color: '#bdf0ff' },
   poison: { name: '독',   color: '#a6e05a' },
+  abyss:  { name: '심연', color: '#c27aff' },
 };
+
+// ---------- 생물군계 ----------
+const BIOMES = {
+  volcano: { name: '잿빛 화산지대', ground: ['#2e2520', '#3a2c24'], fx: '용암 지대 · 화염 피해 +15%', hazard: 'lava',
+             enemy: {} },
+  snow:    { name: '망각의 설원', ground: ['#b9c4cc', '#8e9aa6'], fx: '빙판(이동 둔화) · 얼음 효과 +25% · 화염 -15% · 동력 없는 시설 공격 속도 -15%', hazard: 'ice',
+             enemy: { flyer: 1.6, brute: 1.2, swarm: 0.8 } },
+  forest:  { name: '오염된 숲', ground: ['#2a3320', '#3a4426'], fx: '독성 늪 · 독구름 지속 2배', hazard: 'bog',
+             enemy: { bloater: 1.9, spitter: 1.5 } },
+  city:    { name: '폐허 도시', ground: ['#3a3a3c', '#4a4846'], fx: '금속 잔해 · 번개 연쇄 +1', hazard: 'none',
+             enemy: { burrower: 1.7, brute: 1.4 } },
+  abyss:   { name: '심연의 핵', ground: ['#1a1022', '#2a1838'], fx: '심연 오염', hazard: 'none',
+             enemy: { flyer: 1.3, brute: 1.3 } },
+};
+
+// ---------- 영토 (index = gy*5 + gx) ----------
+// region: center(중앙 영역: 초기 활동) / outer(외곽) / core(핵심 위험)
+// old: 이전 버전(3×3) 구역 번호 — 저장 데이터 변환에 사용
+const SECTORS = [
+  // 0행 — 북부 설원
+  { name: '망각의 설원 서부', biome: 'snow', region: 'outer', owner: 'enemy', threat: 40, nests: 2, landmark: 'colossus' },
+  { name: '서리 이빨 고개',   biome: 'snow', region: 'outer', owner: 'enemy', threat: 45, nests: 2, landmark: 'spires' },
+  { name: '얼어붙은 관측소', biome: 'snow', region: 'outer', owner: 'enemy', threat: 55, nests: 3, landmark: 'observatory', relay: 'snow' },
+  { name: '빙하 협곡',       biome: 'snow', region: 'outer', owner: 'enemy', threat: 45, nests: 2, landmark: 'colossus' },
+  { name: '눈보라 고원',     biome: 'snow', region: 'outer', owner: 'enemy', threat: 40, nests: 2, landmark: 'spires' },
+  // 1행
+  { name: '썩은 뿌리 숲',    biome: 'forest', region: 'outer', owner: 'enemy', threat: 38, nests: 2, landmark: 'deadtree' },
+  { name: '얼음 장벽 기슭',  biome: 'snow', region: 'outer', owner: 'enemy', threat: 35, nests: 2, landmark: 'spires' },
+  { name: '균열의 북쪽 비탈', biome: 'snow', region: 'core', owner: 'enemy', threat: 60, nests: 2, landmark: 'monolith' },
+  { name: '서리 묘지',       biome: 'snow', region: 'outer', owner: 'enemy', threat: 35, nests: 2, landmark: 'colossus' },
+  { name: '녹슨 외곽 공장',  biome: 'city', region: 'outer', owner: 'enemy', threat: 40, nests: 2, landmark: 'tower', tunnel: 'b' },
+  // 2행
+  { name: '독안개 늪',       biome: 'forest', region: 'outer', owner: 'enemy', threat: 55, nests: 3, landmark: 'deadtree', relay: 'forest' },
+  { name: '검은 분화구',     biome: 'volcano', region: 'center', owner: 'enemy', threat: 40, nests: 3, landmark: 'skull', old: 0 },
+  { name: '심연의 핵',       biome: 'abyss', region: 'core', owner: 'enemy', threat: 100, nests: 0, landmark: 'none', core: true },
+  { name: '유황 협곡',       biome: 'volcano', region: 'center', owner: 'enemy', threat: 35, nests: 2, landmark: 'forge', old: 2 },
+  { name: '폐허 도시 중심가', biome: 'city', region: 'outer', owner: 'enemy', threat: 55, nests: 3, landmark: 'tower', relay: 'city' },
+  // 3행
+  { name: '포자 숲',         biome: 'forest', region: 'outer', owner: 'enemy', threat: 30, nests: 2, landmark: 'deadtree', tunnel: 'a' },
+  { name: '잿불 평원',       biome: 'volcano', region: 'center', owner: 'enemy', threat: 18, nests: 1, landmark: 'skull', old: 3 },
+  { name: '붕괴한 제련소',   biome: 'volcano', region: 'center', owner: 'enemy', threat: 25, nests: 2, landmark: 'forge', old: 4, signal: true },
+  { name: '용암 강줄기',     biome: 'volcano', region: 'center', owner: 'enemy', threat: 32, nests: 2, landmark: 'skull', old: 5 },
+  { name: '파쇄자의 둥지',   biome: 'volcano', region: 'outer', owner: 'enemy', threat: 50, nests: 2, landmark: 'skull', old: 1, lair: true },
+  // 4행
+  { name: '버섯 동굴 입구',  biome: 'forest', region: 'outer', owner: 'enemy', threat: 28, nests: 2, landmark: 'deadtree' },
+  { name: '쇳빛 고개',       biome: 'volcano', region: 'center', owner: 'enemy', threat: 15, nests: 1, landmark: 'forge', old: 6, tunnel: 'a' },
+  { name: '착륙 지점',       biome: 'volcano', region: 'center', owner: 'player', threat: 5, nests: 0, landmark: 'wreck', old: 7, start: true },
+  { name: '그을린 폐허',     biome: 'volcano', region: 'center', owner: 'enemy', threat: 16, nests: 1, landmark: 'forge', old: 8 },
+  { name: '고철 하치장',     biome: 'city', region: 'outer', owner: 'enemy', threat: 35, nests: 2, landmark: 'tower', tunnel: 'b' },
+];
+const OLD_SECTOR_TO_NEW = [11, 19, 13, 16, 17, 18, 21, 22, 23];
+const START_SECTOR = 22, CORE_SECTOR = 12, SIGNAL_SECTOR = 17;
+const LAIR_SECTOR = SECTORS.findIndex(s => s.lair);
+const REGION_NAME = '잿빛 화산지대'; // 이전 코드 호환
+
+// 산맥(통과 불가) — 영토 경계를 따라 놓이고, passes 위치(경계 중앙 기준 오프셋)에 고개가 열려 있다.
+// [a, b, passes] : 영토 a 와 b 사이 경계. passes 가 빈 배열이면 완전히 막힌 경계.
+const RIDGES = [
+  [10, 11, [0]], [15, 16, null], [20, 21, [0]], [5, 6, null],          // 숲 ↔ 화산/설원 (서쪽 산맥)
+  [6, 11, [-300]], [8, 13, [300]],                                      // 북쪽 산맥 (설원 ↔ 화산)
+  [13, 14, [0]], [18, 19, [0]], [23, 24, [100]], [8, 9, null], [9, 14, [0]], // 동쪽 산맥 (도시)
+  [0, 5, [250]], [1, 6, null], [3, 8, [-200]],                          // 설원 내부 능선
+];
+// 숨겨진 지하 통로(폐광): 같은 문자끼리 연결된다
+const TUNNEL_NAME = { a: '버려진 폐광 갱도', b: '지하 화물 터널' };
+
+// ---------- 주 목표: 심연의 근원 추적 ----------
+const RELAYS = {
+  city:   { name: '잔향탑',       sector: 14, guardian: 'echo',   unlock: ['sniper', 'repair'], reward: '요새 스캔 범위 확장 · 숨겨진 폐허 위치 공개',
+            lore: '잔향탑 기록 #77: "파동의 첫 진원지는 균열이 아니라 우리 공명망의 제어 신호였다. 인간이 만든 시스템이 심연을 깨웠다."' },
+  forest: { name: '생태 관측소', sector: 10, guardian: 'plague', unlock: ['mine', 'decoy'],    reward: '몬스터 도감 전체 해독 · 적응 분석 정밀화 · 독성 늪 피해 감소',
+            lore: '생태 관측소 기록: "군락들은 서로 신호를 주고받는다. 네스트는 생물학적 중계기다. 우리가 그들의 망 위에 우리의 망을 덮어씌웠다."' },
+  snow:   { name: '중앙 관측소', sector: 2,  guardian: 'iron',   unlock: ['flak', 'shield'],   reward: '핵의 위치와 접근 경로 확보 · 요새 공명 도약 기능',
+            lore: '중앙 관측소 보안 로그: "ORPHEUS 가 접속을 승인함. 인간 변수 1 명 감지. 중계 복구 진행 시 공명핵 재가동 확률 94%."' },
+};
+const RELAY_ORDER = ['city', 'forest', 'snow'];
+const GUARDIANS = {
+  echo:   { name: '잔향 거신',      hp: 5200, r: 58, spd: 48, elem: 'bolt',   col: '#8fe0ff', attacks: ['ring', 'volley', 'summon'] },
+  plague: { name: '역병 모체',      hp: 4800, r: 56, spd: 42, elem: 'poison', col: '#a6e05a', attacks: ['barrage', 'summon', 'volley'] },
+  iron:   { name: '감시자 7호',     hp: 5600, r: 52, spd: 58, elem: 'phys',   col: '#ffb347', attacks: ['volley', 'barrage', 'ring'] },
+};
+const CORE_HP = 22000, PYLON_HP = 3200;
 
 // ---------- 플레이어 무기 ----------
 const WEAPONS = {
@@ -44,87 +130,86 @@ const WEAPONS = {
 const WEAPON_MAX = 8, WEAPON_EVO_LV = 6;
 
 // ---------- 시설 ----------
-// cat: atk(공격) def(방어) sup(지원)
+// cat: atk(공격) def(방어) sup(지원) wall(방벽 모듈)
+// energy: 발전기 동력 소모량. 동력 공급 시 공격 속도 증가(일부 시설은 동력 필수 기능 보유)
 const STRUCTS = {
-  cannon: {
-    name: '기관포', cat: 'atk', cost: 40, hp: 260, r: 20, range: 310, rate: 0.17, dmg: 9, elem: 'phys', air: true, slot: true,
-    desc: '빠른 연사 포탑. 지상·공중 모두 공격.',
-    mods: [{ id: 'rapid', name: '연사 강화형', desc: '공격 속도 +60%' },
-           { id: 'burst', name: '폭발 탄환형', desc: '명중 시 소폭발(범위 45)' }],
-  },
-  tesla: {
-    name: '전격탑', cat: 'atk', cost: 60, hp: 220, r: 20, range: 235, rate: 1.1, dmg: 24, elem: 'bolt', air: true, slot: true, chains: 3,
-    desc: '번개가 주변 적에게 연쇄된다. 방벽을 통해 전도된다.',
-    mods: [{ id: 'overload', name: '과부하형', desc: '연쇄 +3' },
-           { id: 'conduct', name: '전도 증폭형', desc: '방벽을 거칠 때 번개 피해 +60%, 전도 거리 증가' }],
-  },
-  mortar: {
-    name: '중포', cat: 'atk', cost: 80, hp: 300, r: 22, range: 500, minRange: 90, rate: 2.6, dmg: 70, splash: 85, elem: 'phys', air: false, slot: true,
-    desc: '느리지만 강력한 곡사 폭발. 공중 공격 불가.',
-    mods: [{ id: 'cluster', name: '집속탄형', desc: '착탄 지점 주변에 자탄 4발 추가 폭발' },
-           { id: 'incend', name: '소이탄형', desc: '착탄 지점에 화염 장판(화염 속성)' }],
-  },
-  wall: {
-    name: '방벽', cat: 'def', cost: 15, hp: 700, r: 22, slot: false, blocks: true,
-    desc: '적의 이동을 막는 금속 방벽. 번개를 전도한다.',
-    mods: [{ id: 'reinforce', name: '강화 장갑형', desc: '최대 체력 2배' },
-           { id: 'spikes', name: '가시 방벽형', desc: '닿은 적에게 초당 18 피해' }],
-  },
-  frost: {
-    name: '빙결 장치', cat: 'def', cost: 50, hp: 240, r: 20, range: 175, rate: 0.5, elem: 'ice', air: true, slot: true,
-    desc: '주변 적을 냉각해 느리게 만들고, 한계에 달하면 빙결시킨다.',
-    mods: [{ id: 'deep', name: '혹한형', desc: '냉각량 +70%' },
-           { id: 'shard', name: '파편형', desc: '빙결된 적이 물리 피해를 받으면 파편 폭발' }],
-  },
-  gen: {
-    name: '발전기', cat: 'sup', cost: 50, hp: 300, r: 22, range: 260, slot: true,
-    desc: '범위 내 시설에 동력 공급(공격 속도 +35%). 비행형 적의 주요 목표.',
-    mods: [{ id: 'amp', name: '증폭형', desc: '동력 효과 +35% → +60%, 범위 +25%' },
-           { id: 'repair', name: '수리 드론형', desc: '범위 내 시설을 초당 5 수리' }],
-  },
-  flame: {
-    name: '화염 포탑', cat: 'atk', cost: 70, hp: 280, r: 20, range: 175, rate: 0.09, dmg: 5, elem: 'fire', air: false, slot: true, boss: true,
-    desc: '근거리 화염 방사. 화상 피해 누적. (파쇄자 처치 보상)',
-    mods: [{ id: 'napalm', name: '네이팜형', desc: '화상 피해 2배' },
-           { id: 'wide', name: '광역 분사형', desc: '분사각 2배, 사거리 +30' }],
-  },
+  cannon: { name: '기관포', cat: 'atk', cost: 40, hp: 260, r: 20, range: 310, rate: 0.17, dmg: 9, elem: 'phys', air: true, slot: true, energy: 1,
+    role: '연사 · 지상/공중', desc: '빠른 연사 포탑. 지상·공중 모두 공격하는 기본 화력.',
+    mods: [{ id: 'rapid', name: '연사 강화형', desc: '공격 속도 +60%' }, { id: 'burst', name: '폭발 탄환형', desc: '명중 시 소폭발(범위 45)' }] },
+  tesla: { name: '전격탑', cat: 'atk', cost: 60, hp: 220, r: 20, range: 235, rate: 1.1, dmg: 24, elem: 'bolt', air: true, slot: true, chains: 3, energy: 2,
+    role: '연쇄 · 밀집 대응', desc: '번개가 주변 적에게 연쇄된다. 방벽을 통해 전도된다.',
+    mods: [{ id: 'overload', name: '과부하형', desc: '연쇄 +3' }, { id: 'conduct', name: '전도 증폭형', desc: '방벽을 거칠 때 번개 피해 +60%, 전도 거리 증가' }] },
+  mortar: { name: '중포', cat: 'atk', cost: 80, hp: 300, r: 22, range: 500, minRange: 90, rate: 2.6, dmg: 70, splash: 85, elem: 'phys', air: false, slot: true, energy: 1,
+    role: '곡사 · 광역 · 벽 너머', desc: '포물선 포탄으로 장애물 너머의 적 무리를 폭격한다. 공중 공격 불가.',
+    mods: [{ id: 'cluster', name: '다중 포탄형', desc: '착탄 지점 주변에 자탄 4발 추가 폭발' }, { id: 'incend', name: '속성탄형', desc: '착탄 지점에 화염 장판(화염 속성)' }, { id: 'wide', name: '광역 폭발형', desc: '폭발 범위 +60%' }] },
+  sniper: { name: '저격탑', cat: 'atk', cost: 90, hp: 220, r: 20, range: 680, rate: 2.4, dmg: 170, elem: 'phys', air: true, slot: true, energy: 2,
+    role: '초장거리 · 단일 고화력', desc: '가장 강한 적(정예·보스·브루트)을 우선 노린다. 느리지만 한 발이 치명적이다.',
+    mods: [{ id: 'pierce', name: '관통 특화형', desc: '탄환이 직선상의 모든 적을 관통' }, { id: 'crit', name: '치명타 특화형', desc: '35% 확률로 피해 3배' }, { id: 'hunter', name: '정예 사냥형', desc: '정예·보스·수호자에게 피해 2.2배' }] },
+  flak: { name: '대공포', cat: 'atk', cost: 55, hp: 240, r: 20, range: 420, rate: 0.32, dmg: 20, elem: 'phys', air: true, airOnly: true, slot: true, energy: 1,
+    role: '대공 전용 · 빠른 추적', desc: '비행형 적만 공격한다. 공중 폭발 파편으로 무리를 떨어뜨린다.',
+    mods: [{ id: 'missile', name: '유도 미사일형', desc: '유도 미사일: 피해 2.5배, 발사 간격 증가' }, { id: 'scatter', name: '산탄 플랙형', desc: '공중 폭발 범위 +70%' }] },
+  flame: { name: '화염 포탑', cat: 'atk', cost: 70, hp: 280, r: 20, range: 175, rate: 0.09, dmg: 5, elem: 'fire', air: false, slot: true, boss: true, energy: 1,
+    role: '근거리 부채꼴 · 지속 피해', desc: '전방 부채꼴 화염 방사. 밀집한 적을 녹인다. (파쇄자 처치 보상)',
+    mods: [{ id: 'napalm', name: '네이팜형', desc: '화상 피해 2배' }, { id: 'wide', name: '광역 분사형', desc: '분사각 2배, 사거리 +30' }] },
+  frost: { name: '빙결 장치', cat: 'def', cost: 50, hp: 240, r: 20, range: 175, rate: 0.5, elem: 'ice', air: true, slot: true, energy: 1,
+    role: '광역 둔화 · 빙결', desc: '주변 적을 냉각해 느리게 만들고 빙결시킨다. 빙결된 적은 물리 피해 1.8배, 화염 피해 2.5배.',
+    mods: [{ id: 'deep', name: '혹한형', desc: '냉각량 +70%' }, { id: 'shard', name: '파편형', desc: '빙결된 적이 물리 피해를 받으면 파편 폭발' }] },
+  mine: { name: '지뢰 매설기', cat: 'def', cost: 60, hp: 200, r: 20, range: 170, rate: 4, elem: 'phys', slot: false, energy: 1,
+    role: '구역 지뢰 · 함정', desc: '주변에 지뢰를 최대 6개 매설한다. 접근한 지상 적에게 폭발 피해.',
+    mods: [{ id: 'frost', name: '냉기 지뢰형', desc: '폭발이 얼음 속성 + 강한 냉각' }, { id: 'cluster', name: '집속 지뢰형', desc: '폭발 후 자탄 3발 추가 폭발' }] },
+  decoy: { name: '유인 장치', cat: 'def', cost: 35, hp: 900, r: 20, range: 320, slot: false, energy: 0,
+    role: '어그로 · 적 유도', desc: '범위 내 지상 적이 이 장치를 우선 공격한다. 지뢰·화염·중포와 함께 쓰는 함정의 핵심.',
+    mods: [{ id: 'boom', name: '자폭 유인형', desc: '파괴될 때 대폭발(피해 300)' }, { id: 'shock', name: '충격 유인형', desc: '1.5초마다 주변 적에게 번개 피해' }] },
+  shield: { name: '방어막 생성기', cat: 'sup', cost: 85, hp: 200, r: 20, range: 190, slot: true, energy: 3,
+    role: '범위 피해 흡수', desc: '범위 안의 시설·방벽·요새가 받는 피해를 방어막이 대신 흡수한다. 동력이 없으면 용량·재생 40%.',
+    mods: [{ id: 'big', name: '대용량형', desc: '방어막 용량 1.8배' }, { id: 'reflect', name: '반사형', desc: '흡수한 피해의 30%를 공격자에게 반사' }] },
+  repair: { name: '정비소', cat: 'sup', cost: 70, hp: 260, r: 22, range: 320, slot: true, energy: 2,
+    role: '자동 수리 드론', desc: '수리 드론이 범위 안의 손상된 시설·방벽·요새·거점을 수리한다.',
+    mods: [{ id: 'drones', name: '드론 증설형', desc: '수리 드론 +2' }, { id: 'rebuild', name: '복구형', desc: '파괴된 시설을 12초에 걸쳐 40% 체력으로 재가동' }] },
+  gen: { name: '발전기', cat: 'sup', cost: 50, hp: 300, r: 22, range: 260, slot: true, energy: 0, cap: 6,
+    role: '동력 공급(용량 6)', desc: '범위 안 시설에 동력 용량 6을 공급한다. 동력을 받은 시설은 공격 속도 +35%. 비행형 적의 주요 목표.',
+    mods: [{ id: 'amp', name: '증폭형', desc: '동력 용량 10, 범위 +25%' }, { id: 'overcharge', name: '과충전형', desc: '이 발전기의 동력을 받은 시설 피해 +25%' }] },
+  // --- 방벽 모듈 (격자 50px, 자동 연결) ---
+  wall: { name: '철벽', cat: 'wall', cost: 15, hp: 700, r: 25, grid: true, blocks: true, energy: 0,
+    role: '기본 방벽', desc: '적의 이동을 막는 금속 방벽. 드래그로 연속 설치, 인접 방벽과 자동 연결. 번개를 전도한다.',
+    mods: [{ id: 'reinforce', name: '보강형', desc: '최대 체력 2배' }, { id: 'spikes', name: '가시형', desc: '닿은 적에게 초당 18 피해' }] },
+  wallR: { name: '강화 방벽', cat: 'wall', cost: 35, hp: 1500, r: 25, grid: true, blocks: true, armor: 0.3, energy: 0,
+    role: '중장갑 방벽', desc: '두꺼운 장갑으로 받는 피해 30% 감소. 브루트의 공성을 버틴다.',
+    mods: [{ id: 'selfrepair', name: '자가 수복형', desc: '초당 최대 체력 1.5% 회복' }, { id: 'bulwark', name: '보루형', desc: '인접(120) 포탑 피해 +20%' }] },
+  wallE: { name: '전기 방벽', cat: 'wall', cost: 40, hp: 600, r: 25, grid: true, blocks: true, energy: 1, elem: 'bolt',
+    role: '공격형 방벽', desc: '동력을 받으면 이 벽을 공격하는 적에게 전기 반격(25). 번개 전도 시 피해 +40%.',
+    mods: [{ id: 'arc', name: '방전형', desc: '반격 번개가 주변 적 2명에게 연쇄' }, { id: 'pylon', name: '전도탑형', desc: '전도 거리·피해 증가, 반격 피해 2배' }] },
+  gate: { name: '게이트', cat: 'wall', cost: 30, hp: 900, r: 25, grid: true, blocks: true, gate: true, energy: 0,
+    role: '아군 통행문', desc: '플레이어는 통과하고 적은 막는다. 방어선에 출입구를 만든다.',
+    mods: [{ id: 'reinforce', name: '보강형', desc: '최대 체력 2배' }, { id: 'spikes', name: '가시형', desc: '닿은 적에게 초당 18 피해' }] },
 };
-const STRUCT_ORDER = ['cannon', 'tesla', 'mortar', 'wall', 'frost', 'gen', 'flame'];
-const START_UNLOCK = { cannon: true, wall: true, gen: true };
-const FIELD_LIMIT_BASE = 12;
-const UPG_COST = [0, 1.0, 1.6]; // 레벨 2, 3 업그레이드 비용 배수(기본 비용 기준)
+const STRUCT_ORDER = ['cannon', 'tesla', 'mortar', 'sniper', 'flak', 'flame', 'frost', 'mine', 'decoy', 'shield', 'repair', 'gen'];
+const WALL_ORDER = ['wall', 'wallR', 'wallE', 'gate'];
+const BUILD_KEYS = { Digit1: 'cannon', Digit2: 'tesla', Digit3: 'mortar', Digit4: 'sniper', Digit5: 'flak', Digit6: 'flame', Digit7: 'frost', Digit8: 'mine', Digit9: 'decoy', Digit0: 'shield', Minus: 'repair', Equal: 'gen' };
+const KEY_LABEL = { cannon: '1', tesla: '2', mortar: '3', sniper: '4', flak: '5', flame: '6', frost: '7', mine: '8', decoy: '9', shield: '0', repair: '-', gen: '=', wall: 'Z', wallR: 'Z', wallE: 'Z', gate: 'Z' };
+const START_UNLOCK = { cannon: true, wall: true, gen: true, gate: true };
+const FIELD_LIMIT_BASE = 16, WALL_LIMIT_BASE = 60, FIELD_PER_OUTPOST = 8, WALL_PER_OUTPOST = 25, TEMP_LIMIT = 4, TEMP_LIFE = 150;
+const UPG_COST = [0, 1.0, 1.6];
+const NAV = 50; // 방벽 격자 = 길찾기 격자
 
 // ---------- 적 ----------
-// target: player | struct | power | rear
 const ENEMIES = {
-  swarm:    { name: '스웜',     hp: 14,  spd: 95,  dmg: 7,  r: 10, xp: 1,  scrap: 0.25, target: 'player', desc: '약하지만 무리 지어 몰려온다.' },
-  brute:    { name: '브루트',   hp: 200, spd: 44,  dmg: 32, r: 24, xp: 8,  scrap: 3,    target: 'struct', siege: 2.5, heavy: true, fireproof: true, desc: '방어 시설과 요새를 파괴하는 공성형.' },
-  burrower: { name: '버로워',   hp: 85,  spd: 120, dmg: 18, r: 16, xp: 5,  scrap: 1.5,  target: 'rear', desc: '지하로 이동해 방어선 뒤를 습격한다. 흙먼지 궤적을 남긴다.' },
-  flyer:    { name: '플라이어', hp: 45,  spd: 128, dmg: 12, r: 14, xp: 4,  scrap: 1,    target: 'power', air: true, desc: '방벽을 무시하고 비행한다. 발전기를 노린다.' },
+  swarm:    { name: '스웜',     hp: 14,  spd: 95,  dmg: 7,  r: 10, xp: 1,  scrap: 0.25, target: 'player', desc: '약하지만 무리 지어 몰려온다. 막히면 길을 찾아 우회한다.' },
+  brute:    { name: '브루트',   hp: 200, spd: 44,  dmg: 32, r: 24, xp: 8,  scrap: 3,    target: 'struct', siege: 2.5, heavy: true, fireproof: true, desc: '방어 시설과 방벽을 정면으로 부수는 공성형.' },
+  burrower: { name: '버로워',   hp: 85,  spd: 120, dmg: 18, r: 16, xp: 5,  scrap: 1.5,  target: 'rear', desc: '지하로 이동해 방벽 아래로 침투한다. 흙먼지 궤적을 남긴다.' },
+  flyer:    { name: '플라이어', hp: 45,  spd: 128, dmg: 12, r: 14, xp: 4,  scrap: 1,    target: 'power', air: true, desc: '방벽을 넘어 비행한다. 발전기를 노린다. 대공포에 약하다.' },
   spitter:  { name: '스피터',   hp: 40,  spd: 72,  dmg: 10, r: 14, xp: 4,  scrap: 1,    target: 'player', ranged: 290, desc: '거리를 유지하며 독액을 뱉는다.' },
   bloater:  { name: '블로터',   hp: 95,  spd: 40,  dmg: 14, r: 19, xp: 5,  scrap: 1.5,  target: 'player', desc: '죽으면 독구름을 남긴다. 불타며 죽으면 독성 폭발.' },
   nest:     { name: '네스트',   hp: 900, spd: 0,   dmg: 0,  r: 46, xp: 40, scrap: 30,   target: 'none', still: true, desc: '주변에 몬스터를 계속 생산하는 군락.' },
-  boss:     { name: '파쇄자',   hp: 9000,spd: 62,  dmg: 40, r: 62, xp: 300,scrap: 250,  target: 'player', heavy: true, desc: '거대한 장갑 괴물. 전면 장갑은 대부분의 피해를 막는다. 돌진이 벽에 막히면 약점이 드러난다.' },
+  boss:     { name: '파쇄자',   hp: 9000,spd: 62,  dmg: 40, r: 62, xp: 300,scrap: 250,  target: 'player', heavy: true, desc: '거대한 장갑 괴물. 돌진이 벽에 막히면 약점이 드러난다.' },
+  guardian: { name: '수호자',   hp: 5000,spd: 50,  dmg: 30, r: 56, xp: 200,scrap: 150,  target: 'player', heavy: true, desc: '중계 장치를 지키는 거대 개체. 공격 전에 경고 표시가 나타난다.' },
+  pylon:    { name: '공명 첨탑', hp: PYLON_HP, spd: 0, dmg: 0, r: 44, xp: 60, scrap: 40, target: 'none', still: true, desc: '심연의 핵을 보호하는 첨탑. 몬스터를 생산한다.' },
+  core:     { name: 'ORPHEUS 방어기', hp: CORE_HP, spd: 0, dmg: 0, r: 92, xp: 800, scrap: 600, target: 'none', still: true, heavy: true, desc: '공명핵을 지키는 ORPHEUS 의 최종 방어 기계. 첨탑이 모두 무너지면 방어막이 사라진다.' },
 };
 const ENEMY_CAP = 380;
 
-// ---------- 지역(잿빛 화산지대) ----------
-const REGION_NAME = '잿빛 화산지대';
-const SECTORS = [
-  { name: '검은 분화구',   owner: 'enemy', threat: 40, nests: 3, tint: 'rgba(40,10,10,0.18)' },
-  { name: '파쇄자의 둥지', owner: 'enemy', threat: 50, nests: 2, tint: 'rgba(60,20,0,0.22)', lair: true },
-  { name: '유황 협곡',     owner: 'enemy', threat: 35, nests: 2, tint: 'rgba(90,80,0,0.12)' },
-  { name: '잿불 평원',     owner: 'enemy', threat: 18, nests: 1, tint: 'rgba(0,0,0,0)' },
-  { name: '붕괴한 제련소', owner: 'enemy', threat: 30, nests: 2, tint: 'rgba(80,40,20,0.15)' },
-  { name: '용암 강줄기',   owner: 'enemy', threat: 32, nests: 2, tint: 'rgba(120,30,0,0.14)' },
-  { name: '쇳빛 고개',     owner: 'enemy', threat: 15, nests: 1, tint: 'rgba(30,40,60,0.15)' },
-  { name: '착륙 지점',     owner: 'player', threat: 5, nests: 0, tint: 'rgba(0,0,0,0)', start: true },
-  { name: '그을린 폐허',   owner: 'enemy', threat: 16, nests: 1, tint: 'rgba(40,30,30,0.15)' },
-];
+// ---------- 거점 / 이동 요새 ----------
 const OUTPOST_COST = 150, OUTPOST_REBUILD = 100, OUTPOST_HP = 1500;
-
-// ---------- 이동 요새 ----------
-// 장착 지점(요새 중심 기준, 요새는 북쪽을 향함)
 const FORT_SLOTS = [
   { id: 'FL', name: '전방 좌측', x: -72, y: -58 }, { id: 'FR', name: '전방 우측', x: 72, y: -58 },
   { id: 'L',  name: '좌측 측면', x: -98, y: 2 },   { id: 'R',  name: '우측 측면', x: 98, y: 2 },
@@ -135,13 +220,18 @@ const FORT_HW = 124, FORT_HH = 100, FORT_BASE_HP = 3000;
 const FORT_UPGRADES = {
   armor:   { name: '장갑 증설',   max: 4, cost: l => 150 + 120 * l, desc: '요새 최대 체력 +800. 외부 장갑판 추가.' },
   slots:   { name: '장착 지점 확장', max: 1, cost: () => 350, desc: '전방 중앙·후방 중앙 장착 지점 +2.', part: true },
-  power:   { name: '동력로 개조', max: 1, cost: () => 220, desc: '요새 장착 시설이 항상 동력 공급 상태가 된다.' },
-  command: { name: '지휘실 확장', max: 3, cost: l => 160 + 100 * l, desc: '야전 시설 설치 한도 +4.' },
+  power:   { name: '동력로 개조', max: 1, cost: () => 220, desc: '요새 장착 시설에 동력 용량 10을 공급한다.' },
+  command: { name: '지휘실 확장', max: 3, cost: l => 160 + 100 * l, desc: '방벽 한도 +20, 지휘 비콘 범위 +15%.' },
   magnet:  { name: '자동 수집기', max: 2, cost: l => 120 + 100 * l, desc: '플레이어 수집 범위 +40%.' },
   engine:  { name: '추진 기관',   max: 2, cost: l => 140 + 120 * l, desc: '요새 이동 속도 +35%.' },
+  // 해린 합류 후 해금되는 요새 개조
+  wallwork:{ name: '방벽 공학',   max: 2, cost: l => 180 + 120 * l, desc: '방벽 한도 +30, 모든 방벽 최대 체력 +20%.', need: 'harin' },
+  aegis:   { name: '요새 보호막', max: 1, cost: () => 320, desc: '요새가 초당 25씩 재생되는 보호막(최대 600)을 얻는다.', need: 'harin' },
+  bay:     { name: '주민 숙소 증설', max: 2, cost: l => 150 + 100 * l, desc: '요새 작업 슬롯 +3.', need: 'harin' },
 };
+const DOCK_BONUS = '정박 중: 받는 피해 -30% · 자동 수리 3배 · 반경 350 안에서 플레이어 회복 · 귀환/빠른 이동 거점';
 
-// ---------- 패시브 ----------
+// ---------- 패시브 / 특성 / 유물 ----------
 const PASSIVES = {
   armor:  { name: '강화 외골격', max: 5, desc: '최대 체력 +20' },
   speed:  { name: '증기 추진기', max: 5, desc: '이동 속도 +8%' },
@@ -153,8 +243,6 @@ const PASSIVES = {
   salv:   { name: '회수 기술',   max: 5, desc: '고철 획득 +15%' },
   heat:   { name: '과열 코어',   max: 5, desc: '화염 피해 +12%, 화상 지속 +0.5초' },
 };
-
-// ---------- 희귀 특성 ----------
 const TRAITS = {
   chainreact: { name: '연쇄 반응', desc: '번개 연쇄로 처치한 적이 작은 번개를 한 번 더 방출한다.' },
   scraprain:  { name: '고철 비',   desc: '시설이 처치한 적이 고철을 50% 더 떨어뜨린다.' },
@@ -162,8 +250,6 @@ const TRAITS = {
   fieldfix:   { name: '응급 수리 프로토콜', desc: '모든 시설이 초당 최대 체력의 1%를 회복한다.' },
   beaconpulse:{ name: '공명 비콘', desc: '지휘 비콘이 2초마다 플레이어 속성의 충격파를 방출한다.' },
 };
-
-// ---------- 유물 ----------
 const RELICS = {
   emberheart: { name: '잿불 심장',     desc: '화염 피해 +25%' },
   stormcell:  { name: '폭풍 축전기',   desc: '모든 번개 연쇄 +1' },
@@ -173,5 +259,4 @@ const RELICS = {
   lens:       { name: '공명 렌즈',     desc: '지휘 비콘 범위 +25%' },
 };
 
-// ---------- 레벨 곡선 ----------
 const xpNeed = lv => Math.floor(7 + lv * 6 + lv * lv * 0.55);

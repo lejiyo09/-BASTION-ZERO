@@ -1,0 +1,214 @@
+'use strict';
+// ============================================================
+// 정착민 — 구조한 생존자는 실제로 기지에서 움직이며 일하는 주민이 된다.
+// 직업: 기술자(수리) · 수집가(고철) · 경비병(방어 사격) · 정찰병(원정 파견) · 의무병(치료)
+// (연구원 직업은 연구소 시스템과 함께 다음 단계에서 추가한다)
+// ============================================================
+const JOBS = {
+  engineer: { name: '기술자', col: '#ffb347', desc: '거주 기지 주변의 손상된 시설·방벽·요새·거점을 직접 걸어가 수리한다.' },
+  gatherer: { name: '수집가', col: '#c8913a', desc: '기지 주변에서 고철을 모으고, 근처에 떨어진 고철을 회수한다.' },
+  guard:    { name: '경비병', col: '#e0503a', desc: '기지 주변을 순찰하며 접근한 적을 사격한다. 비상시 앞으로 나선다.' },
+  scout:    { name: '정찰병', col: '#9be15d', desc: '원정 탭에서 다른 영토로 파견한다. 돌아오면 그 영토의 지도와 정보를 공개한다.' },
+  medic:    { name: '의무병', col: '#f0f0f0', desc: '부상당한 주민의 회복을 3배 빠르게 하고, 근처의 지휘관을 치료한다.' },
+};
+const JOB_ORDER = ['engineer', 'guard', 'gatherer', 'medic', 'scout'];
+const JOB_WANT = { engineer: 2, guard: 2, gatherer: 1.5, medic: 1, scout: 1 };
+const STATE_NAME = { idle: '정상', work: '작업 중', expedition: '원정 중', injured: '부상', healing: '치료 중', rest: '휴식 중', shelter: '대피 중' };
+const NAMES = ['민서', '도겸', '가람', '세온', '하율', '루이', '진', '보라', '시안', '윤재', '나래', '케이', '단비', '이안', '소담', '마루', '한별', '유진', '로하', '아린'];
+
+function initColony() {
+  S.colony = { residents: [], auto: true, nextId: 1, scouts: [] };
+  // 이전 버전 저장: 구조한 생존자 수만큼 주민으로 복원 (첫 번째는 해린)
+  const n = S.stats.rescued || 0;
+  for (let i = 0; i < n; i++) i === 0 && S.story && S.story.flags.harin ? addResident('harin', 'engineer', '해린', true) : addResident(null, null, null, true);
+}
+function colonyNormalize() {
+  const C = S.colony; C.scouts = C.scouts || []; C.nextId = C.nextId || 1;
+  for (const r of C.residents) { r.lv = r.lv || 1; r.xp = r.xp || 0; r.hp = r.hp ?? 100; r.state = r.state || 'idle'; if (r.home !== 'f' && !(S.sectors[r.home] && S.sectors[r.home].outpost && S.sectors[r.home].outpost.state === 'active')) r.home = 'f'; }
+}
+function homeSlots(home) { return home === 'f' ? 6 + 3 * (S.fortress.up.bay || 0) : 3; }
+function homeCount(home) { return S.colony.residents.filter(r => r.home === home).length; }
+function homePos(home) {
+  if (home === 'f') return { x: S.fortress.x, y: S.fortress.y + FORT_HH + 40 };
+  const o = S.sectors[home].outpost; return { x: o.x, y: o.y + 80 };
+}
+function homeName(home) { return home === 'f' ? '이동 요새' : SECTORS[home].name + ' 거점'; }
+function autoJob() {
+  const C = S.colony, cnt = {};
+  for (const j of JOB_ORDER) cnt[j] = 0;
+  for (const r of C.residents) cnt[r.job]++;
+  let best = 'engineer', bv = -Infinity;
+  for (const j of JOB_ORDER) { const v = JOB_WANT[j] - cnt[j] / Math.max(1, C.residents.length / 4); if (v > bv) { bv = v; best = j; } }
+  return best;
+}
+function addResident(special, job, name, silent) {
+  const C = S.colony;
+  // 빈 숙소 슬롯이 있는 기지 (요새 우선)
+  let home = 'f';
+  if (homeCount('f') >= homeSlots('f')) { const i = S.sectors.findIndex(s => s.outpost && s.outpost.state === 'active' && homeCount(S.sectors.indexOf(s)) < 3); if (i >= 0) home = i; }
+  const used = new Set(C.residents.map(r => r.name));
+  const nm = name && !used.has(name) ? name : (NAMES.find(n => !used.has(n)) || '주민 ' + C.nextId);
+  const r = { id: C.nextId++, name: nm, job: job || (C.auto ? autoJob() : 'gatherer'), lv: special === 'taeo' ? 3 : special === 'harin' ? 2 : 1, xp: 0, hp: 100, state: 'idle', home, special: special || null };
+  C.residents.push(r);
+  if (!silent) logEvent(`${nm}이(가) 주민으로 합류했다 — ${JOBS[r.job].name} · ${homeName(home)}`, 'good');
+  return r;
+}
+const skillMul = r => 1 + 0.18 * (r.lv - 1);
+function giveXp(r, v) { r.xp += v; const need = 70 * r.lv; if (r.lv < 5 && r.xp >= need) { r.xp -= need; r.lv++; notify(`${r.name}의 ${JOBS[r.job].name} 숙련도가 ${r.lv}이 되었다.`, 'good'); } }
+function colonyRepairBonus() { let n = 0; for (const r of S.colony.residents) if (r.home === 'f' && r.job === 'engineer' && (r.state === 'idle' || r.state === 'work')) n += 1.5 * skillMul(r); return n; }
+
+// ---------- 정찰 원정 ----------
+function scoutTime(r, sec) { const h = homePos(r.home), c = sectorCenter(sec); return (25 + dist(h.x, h.y, c.x, c.y) / 110) * (r.special === 'taeo' ? 0.6 : 1) / (1 + 0.1 * (r.lv - 1)); }
+function dispatchScout(r, sec) {
+  if (r.job !== 'scout' || r.state === 'expedition' || r.state === 'injured') return;
+  const t = scoutTime(r, sec);
+  r.state = 'expedition';
+  S.colony.scouts.push({ rid: r.id, sec, t, t0: t });
+  notify(`${r.name} → ${SECTORS[sec].name} 정찰 출발 (약 ${Math.round(t)}초)`, 'info');
+}
+function scoutReturn(sc) {
+  const r = S.colony.residents.find(x => x.id === sc.rid); if (!r) return;
+  const s = S.sectors[sc.sec];
+  revealSector(sc.sec);
+  const alive = s.nests.filter(n => n.alive).length, caches = s.caches.filter(c => !c.done).length;
+  const extra = [];
+  if (s.survivor && s.survivor.state === 'waiting') extra.push('생존자 신호');
+  for (const p of G.poi) if (p.sec === sc.sec && p.k === 'tunnel' && !S.tunnels[p.id] && (r.special === 'taeo' || Math.random() < 0.5)) { S.tunnels[p.id] = true; buildSectorGraph(); extra.push(TUNNEL_NAME[p.id]); }
+  for (const p of G.poi) if (p.sec === sc.sec && p.k === 'landmark') S.landmarksSeen[p.sec] = true;
+  giveXp(r, 40);
+  const risk = SECTORS[sc.sec].core ? 0.6 : s.threat / 220;
+  if (Math.random() < risk) { r.state = 'injured'; r.injT = 50; r.hp = 0; logEvent(`정찰 보고(${r.name}, 부상 귀환): ${SECTORS[sc.sec].name} — 군락 ${alive} · 폐허 ${caches}${extra.length ? ' · ' + extra.join(', ') : ''}`, 'warn'); }
+  else { r.state = 'idle'; logEvent(`정찰 보고(${r.name}): ${SECTORS[sc.sec].name} — 군락 ${alive} · 폐허 ${caches} · 위협 ${Math.round(s.threat)}${extra.length ? ' · ' + extra.join(', ') : ''}`, 'good'); }
+  const h = homePos(r.home); r._x = h.x; r._y = h.y;
+}
+
+// ---------- 주민 행동 ----------
+function updateColony(dt) {
+  const C = S.colony, P = S.player;
+  for (let i = C.scouts.length - 1; i >= 0; i--) { const sc = C.scouts[i]; sc.t -= dt; if (sc.t <= 0) { C.scouts.splice(i, 1); scoutReturn(sc); } }
+  const medics = {};
+  for (const r of C.residents) if (r.job === 'medic' && (r.state === 'idle' || r.state === 'work')) medics[r.home] = (medics[r.home] || 0) + skillMul(r);
+  for (const r of C.residents) {
+    if (r.state === 'expedition') continue;
+    const h = homePos(r.home);
+    if (r._x === undefined || d2(r._x, r._y, h.x, h.y) > 1500 * 1500) { r._x = h.x + rand(-40, 40); r._y = h.y + rand(-20, 20); }
+    r._t = (r._t || 0) - dt; r._cd = Math.max(0, (r._cd || 0) - dt);
+    // 부상 → 기지에서 회복 (의무병이 있으면 치료 중, 3배 빠름)
+    if (r.state === 'injured' || r.state === 'healing') {
+      const m = medics[r.home] || 0;
+      r.state = m > 0 ? 'healing' : 'injured';
+      r.injT -= dt * (m > 0 ? 3 * m : 1);
+      moveTo(r, h.x, h.y, dt, 60);
+      if (r.injT <= 0) { r.state = 'idle'; r.hp = 100; notify(`${r.name}이(가) 회복했다.`, 'good'); }
+      continue;
+    }
+    // 피격: 적과 닿으면 체력 감소 → 0 이면 부상 (사망 없음)
+    const near = G.eGrid.query(r._x, r._y, 40, G.tmp3);
+    for (const e of near) if (!e.dead && !e.air && !e.under && !e.still && d2(e.x, e.y, r._x, r._y) < (e.r + 10) ** 2) { r.hp -= e.dmg * 1.2 * dt; if (r.hp <= 0) { r.state = 'injured'; r.injT = 60; r.hp = 0; notify(`${r.name}이(가) 부상당했다! 기지로 후퇴한다.`, 'bad'); } break; }
+    if (r.state === 'injured') continue;
+    // 비상: 거주 기지가 습격 대상이고 습격이 진행 중이면 경비병 외에는 대피
+    const raidHere = G.raid && S.raidT <= 0 && ((r.home === 'f' && G.raid.tg.kind === 'fort') || (G.raid.tg.kind === 'outpost' && G.raid.tg.sec === r.home));
+    if (raidHere && r.job !== 'guard') { r.state = 'shelter'; moveTo(r, h.x, h.y, dt, 30, 1.5); continue; }
+    if (r.state === 'shelter') r.state = 'idle';
+    // 휴식: 일정 시간 일하면 잠시 쉰다
+    r.work = (r.work || 0);
+    if (r.state === 'rest') { r.restT -= dt; moveTo(r, h.x, h.y, dt, 50); if (r.restT <= 0) r.state = 'idle'; continue; }
+    if (r.work > 110) { r.work = 0; r.state = 'rest'; r.restT = 14; continue; }
+    JOB_FN[r.job](r, h, dt, medics);
+  }
+}
+function moveTo(r, x, y, dt, stop, mul) {
+  const dx = x - r._x, dy = y - r._y, l = Math.hypot(dx, dy);
+  r._mv = false;
+  if (l <= (stop || 8)) return true;
+  const sp = 95 * (mul || 1);
+  r._x += dx / l * Math.min(l, sp * dt); r._y += dy / l * Math.min(l, sp * dt); r._face = Math.atan2(dy, dx); r._mv = true;
+  const o = { x: r._x, y: r._y }; pushOutStatic(o, 8); pushOutWalls(o, 8, true); r._x = o.x; r._y = o.y;
+  return false;
+}
+function wander(r, h, dt, R) {
+  if (!r._wp || r._t <= 0) { const a = rand(0, TAU), d = rand(60, R); r._wp = { x: h.x + Math.cos(a) * d, y: h.y + Math.sin(a) * d }; r._t = rand(3, 7); }
+  moveTo(r, r._wp.x, r._wp.y, dt, 10, 0.6);
+}
+const JOB_FN = {
+  engineer(r, h, dt) {
+    // 가장 손상이 심한 대상 (기지 반경 650)
+    if (!r._tg || r._t <= 0) {
+      r._t = 1.5; r._tg = null; let worst = 0.98;
+      for (const s of S.structs) { if (s.wreck || s.home === 'f') continue; if (d2(s.x, s.y, h.x, h.y) > 650 * 650) continue; const f = s.hp / structMaxHp(s); if (f < worst) { worst = f; r._tg = s; } }
+      const f = S.fortress; if (r.home === 'f' && f.hp / fortMaxHp() < worst) { r._tg = f; worst = f.hp / fortMaxHp(); }
+      if (r.home !== 'f') { const o = S.sectors[r.home].outpost; if (o.hp / OUTPOST_HP < worst) r._tg = o; }
+    }
+    const t = r._tg;
+    if (!t) { r.state = 'idle'; wander(r, h, dt, 160); return; }
+    const isF = t === S.fortress, tx = isF ? t.x : t.x, ty = isF ? t.y + FORT_HH + 20 : t.y + 26;
+    r.state = 'work';
+    if (moveTo(r, tx, ty, dt, isF ? 30 : 28)) {
+      const amt = 12 * skillMul(r) * dt;
+      if (isF) t.hp = Math.min(fortMaxHp(), t.hp + amt * 2);
+      else if (t.state) t.hp = Math.min(OUTPOST_HP, t.hp + amt * 2);
+      else { t.hp = Math.min(structMaxHp(t), t.hp + amt); if (t.hp >= structMaxHp(t) - 0.5) r._tg = null; }
+      r.work += dt; giveXp(r, dt * 0.5);
+      if (Math.random() < dt * 4) addFx('spark', tx + rand(-10, 10), ty - 20, 4, '#ffd27a');
+    }
+  },
+  gatherer(r, h, dt) {
+    // 떨어진 고철 회수
+    let pk = null, pd = 240 * 240;
+    for (const p of G.pickups) if (p.k === 'scrap' && !p.mag) { const d = d2(p.x, p.y, r._x, r._y); if (d < pd && d2(p.x, p.y, h.x, h.y) < 600 * 600) { pd = d; pk = p; } }
+    r.state = 'work';
+    if (pk) { if (moveTo(r, pk.x, pk.y, dt, 14)) { S.scrap += pk.v; G.pickups.splice(G.pickups.indexOf(pk), 1); addText(r._x, r._y - 18, '+' + Math.round(pk.v), '#ffd36a', 0.7); giveXp(r, 1); } r.work += dt; return; }
+    wander(r, h, dt, 420);
+    r._g = (r._g || 0) + dt; r.work += dt;
+    if (r._g >= 8) { r._g = 0; const v = 1.5 * skillMul(r); S.scrap += v; addText(r._x, r._y - 18, '+' + v.toFixed(1), '#c8913a', 0.65); giveXp(r, 3); }
+  },
+  guard(r, h, dt) {
+    const e = nearestEnemy(r._x, r._y, 320, x => !x.under);
+    if (e) {
+      r.state = 'work'; r._face = Math.atan2(e.y - r._y, e.x - r._x);
+      if (d2(e.x, e.y, r._x, r._y) > 220 * 220 && d2(r._x, r._y, h.x, h.y) < 500 * 500) moveTo(r, e.x, e.y, dt, 200);
+      if (r._cd <= 0) {
+        r._cd = 0.75; const a = r._face;
+        proj({ kind: 'bullet', x: r._x + Math.cos(a) * 10, y: r._y + Math.sin(a) * 10, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, r: 4, dmg: 11 * skillMul(r), elem: 'phys', src: 's', life: 0.4 });
+        SFX.play('shot'); giveXp(r, 0.6); r.work += 0.4;
+      }
+      return;
+    }
+    r.state = 'idle';
+    // 순찰
+    r._pa = (r._pa ?? rand(0, TAU)) + dt * 0.25;
+    moveTo(r, h.x + Math.cos(r._pa) * 240, h.y - 40 + Math.sin(r._pa) * 170, dt, 12, 0.55);
+    r.work += dt * 0.3;
+  },
+  medic(r, h, dt) {
+    const P = S.player;
+    const hurt = S.colony.residents.some(x => x.home === r.home && (x.state === 'injured' || x.state === 'healing'));
+    r.state = hurt ? 'work' : 'idle';
+    if (!P._down && P.hp < G.ps.maxhp && d2(P.x, P.y, h.x, h.y) < 500 * 500) {
+      r.state = 'work';
+      if (moveTo(r, P.x - 26, P.y + 14, dt, 40)) { P.hp = Math.min(G.ps.maxhp, P.hp + 5 * skillMul(r) * dt); giveXp(r, dt * 0.4); if (Math.random() < dt * 3) addFx('ring', P.x, P.y, 20, '#9fffb0'); }
+      r.work += dt; return;
+    }
+    wander(r, h, dt, 120);
+    if (hurt) { r.work += dt; giveXp(r, dt * 0.3); }
+  },
+  scout(r, h, dt) { r.state = 'idle'; wander(r, h, dt, 200); },
+};
+
+// ---------- 그리기 ----------
+function drawResidents(c, v) {
+  for (const r of S.colony.residents) {
+    if (r.state === 'expedition' || r._x === undefined) continue;
+    if (r._x < v.x0 - 30 || r._x > v.x1 + 30 || r._y < v.y0 - 30 || r._y > v.y1 + 30) continue;
+    const x = r._x, y = r._y, col = JOBS[r.job].col, walk = r._mv ? Math.sin(G.t * 12 + r.id) * 2 : 0;
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(x, y + 7, 7, 3.5, 0, 0, TAU); c.fill();
+    c.fillStyle = '#2b2622'; c.fillRect(x - 4, y + 1 + walk * 0.5, 3, 6); c.fillRect(x + 1, y + 1 - walk * 0.5, 3, 6);
+    c.fillStyle = r.state === 'injured' || r.state === 'healing' ? '#6a5a50' : '#4a5058'; c.beginPath(); c.ellipse(x, y - 3, 5.5, 6.5, 0, 0, TAU); c.fill();
+    c.fillStyle = col; c.beginPath(); c.arc(x, y - 11, 4, 0, TAU); c.fill();
+    c.strokeStyle = '#111'; c.lineWidth = 1; c.stroke();
+    if (r.job === 'guard') { const a = r._face || 0; c.strokeStyle = '#222'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y - 3); c.lineTo(x + Math.cos(a) * 10, y - 3 + Math.sin(a) * 10); c.stroke(); }
+    if (r.special) { c.fillStyle = col; c.font = 'bold 10px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(r.name, x, y - 19); }
+    if (r.state === 'injured' || r.state === 'healing') { c.fillStyle = '#fff'; c.fillRect(x - 4, y - 21, 8, 3); c.fillStyle = '#e0303a'; c.fillRect(x - 1, y - 23, 2, 7); c.fillRect(x - 3, y - 21, 6, 2); }
+    else if (r.state === 'rest') { c.fillStyle = '#9fd8ff'; c.font = 'bold 9px sans-serif'; c.textAlign = 'center'; c.fillText('z', x + 7, y - 16 - Math.sin(G.t * 3) * 2); }
+  }
+}

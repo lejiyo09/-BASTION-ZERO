@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>BASTION ZERO</title>
-<meta name="claude:search" content="BASTION ZERO is a playable browser action-survival and real-time tower defense game set in a dark steampunk volcanic wasteland. The player fights hordes of monsters with auto-firing weapons, builds turrets, walls, and generators on a mobile fortress and on outposts, levels up with three-choice upgrades, clears monster nests to claim territory, and fights a giant armored boss. The world, its territory, and every loss are saved persistently. Similar to Vampire Survivors–style horde shooters combined with tower defense and base building.">
+<meta name="claude:search" content="BASTION ZERO is a playable browser action-survival, real-time tower defense and open-world base-building game. The player commands a mobile fortress across a huge continuous world of volcano, snow, forest, ruined city and abyss regions, fights hordes with auto-firing weapons, builds 16 kinds of turrets and drag-placed modular walls that enemies must path around or break, restores three relays guarded by bosses, rescues survivors who become colony residents with jobs, and follows a story with faction choices and three endings. Progress is saved persistently.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
@@ -12,6 +12,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.modal,.modal *,#panel,#panel *{cursor:default}.modal button,#panel button,#hud button{cursor:pointer}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .h{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;letter-spacing:.01em}
@@ -20,7 +21,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #hud button{pointer-events:auto}
 .box{background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.5)}
 /* 좌상단 */
-#stat{position:absolute;left:12px;top:12px;width:300px;padding:10px 12px}
+#leftcol{position:absolute;left:12px;top:12px;width:320px;display:flex;flex-direction:column;gap:8px}
+#stat{padding:10px 12px}
 .bar{position:relative;height:16px;background:#1a1311;border:1px solid #3a2c22;border-radius:3px;overflow:hidden}
 .bar i{position:absolute;inset:0 auto 0 0;display:block;transition:width .12s}
 .bar span{position:absolute;inset:0;font-size:11px;line-height:15px;text-align:center;text-shadow:0 1px 2px #000;font-weight:700}
@@ -59,7 +61,20 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #fps{font-size:10px;color:#776a5c;text-align:right;margin-top:3px}
 #savedot{position:absolute;right:16px;top:224px;font-size:11px;color:var(--good);transition:opacity .4s;opacity:0}
 /* 알림 */
-#feed{position:absolute;left:12px;top:210px;width:340px;display:flex;flex-direction:column;gap:5px}
+#feed{display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:hidden}
+#objbox{display:flex;flex-direction:column;gap:4px}
+.obj{pointer-events:auto;text-align:left;background:rgba(18,13,10,.86);border:1px solid #3a2c22;border-left:3px solid var(--gold);border-radius:0 5px 5px 0;padding:5px 9px;font-size:12.5px;line-height:1.35}
+.obj:hover{border-color:var(--gold)}
+.obj .ot{font-weight:900;font-size:10.5px;letter-spacing:.03em;display:block;color:var(--gold)}
+.obj em{font-style:normal;color:var(--dim);font-size:11px;float:right;margin-left:6px}
+.obj.local{border-left-color:#9fe6ff}.obj.local .ot{color:#9fe6ff}
+.obj.region{border-left-color:#c8913a}.obj.region .ot{color:#e0b070}
+.obj.event{border-left-color:var(--bad)}.obj.event .ot{color:var(--bad)}
+.obj.trk{box-shadow:0 0 0 1px #9fe6ff inset,0 0 10px rgba(159,230,255,.35)}
+#radio{position:absolute;left:50%;bottom:184px;transform:translateX(-50%);width:min(620px,70vw);display:none;pointer-events:auto;background:rgba(10,12,14,.92);border:1px solid #7fe0ff;border-left-width:4px;border-radius:5px;padding:7px 12px;font-size:13.5px;cursor:pointer}
+#radio.show{display:block}
+#radio .rw{font-weight:900;margin-right:8px}#radio .rn{float:right;color:var(--dim);font-size:11px}
+#secbio{font-size:11px;color:#cbbba8}
 .note{background:rgba(18,13,10,.88);border-left:3px solid var(--brass);padding:5px 9px;font-size:13px;border-radius:0 4px 4px 0;transition:opacity 1s,transform 1s}
 .note.good{border-color:var(--good)}.note.bad{border-color:var(--bad);color:#ffd0c4}.note.warn{border-color:var(--ember);color:#ffe0c0}
 .note.fade{opacity:0;transform:translateX(-10px)}
@@ -72,7 +87,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .ab.ready{border-color:var(--gold);box-shadow:0 0 14px rgba(255,211,106,.7)}
 .ab.on{border-color:var(--ice)}
 #buildbar{display:flex;gap:5px;padding:5px;flex-wrap:wrap;justify-content:center}
-.bslot{position:relative;width:70px;height:66px;background:#1f1712;border:1px solid var(--line);border-radius:6px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.bslot{position:relative;width:64px;height:66px;background:#1f1712;border:1px solid var(--line);border-radius:6px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
 .bslot .ic canvas{width:36px;height:36px;display:block}
 .bslot .nm{font-size:11px;white-space:nowrap}
 .bslot .ct{font-size:10px;color:var(--gold);position:absolute;top:2px;right:4px;font-weight:700}
@@ -83,7 +98,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .bslot.locked .ct::after{content:" 잠김"}
 .bslot:hover{border-color:var(--gold)}
 #fieldc{font-size:11px;color:var(--dim)}
-#prompt{position:absolute;left:50%;bottom:205px;transform:translateX(-50%);display:none;background:rgba(18,13,10,.9);border:1px solid var(--gold);border-radius:5px;padding:5px 12px;font-weight:700;color:var(--gold);white-space:nowrap}
+#prompt{position:absolute;left:50%;bottom:250px;transform:translateX(-50%);display:none;background:rgba(18,13,10,.9);border:1px solid var(--gold);border-radius:5px;padding:5px 12px;font-weight:700;color:var(--gold);white-space:nowrap}
 .chan{display:inline-block;width:110px;height:8px;background:#2a1f18;border-radius:4px;overflow:hidden;vertical-align:middle;margin-left:6px}
 .chan i{display:block;height:100%;background:var(--gold)}
 #fort{margin-top:8px}
@@ -128,7 +143,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #map .inner{width:min(1100px,100%);max-height:100%;overflow:auto;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;padding:16px;position:relative}
 #map h2{grid-column:1/3;margin:0;font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:26px;color:var(--gold)}
 #map h2 small{font-family:"Noto Sans KR";font-size:13px;color:var(--dim);margin-left:8px}
-#mapgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-content:start}
+#mapcv{width:100%;aspect-ratio:1;display:block;border:1px solid var(--line);border-radius:6px;background:#0c0908;cursor:pointer!important;image-rendering:auto}
 .sec{aspect-ratio:1;border:2px solid #3a2c22;border-radius:6px;padding:8px;text-align:left;display:flex;flex-direction:column;gap:4px;position:relative}
 .sec b{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:16px}
 .sec .o{font-size:11px;color:var(--dim)}
@@ -153,6 +168,38 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #maplog time{color:var(--dim);margin-right:8px;font-variant-numeric:tabular-nums}
 #maplog .good{color:#cfeecb}#maplog .bad{color:#ffc4b8}
 #mclose{position:absolute;top:12px;right:14px}
+.acts .danger-zone{margin-top:18px;padding-top:10px;border-top:1px dashed #6a2a20;display:flex;flex-direction:column;gap:6px}
+.acts .danger-zone small,.danger-zone small{color:#c08070;font-size:11px}
+.acts button.armed{background:#5a1a12;border-color:var(--bad);color:#fff}
+.btn.sm{padding:5px 10px;min-height:30px;font-size:12px}
+/* 일지 · 주민 · 선택 */
+#journal .inner,#colony .inner{width:min(900px,100%);max-height:100%;overflow:auto;padding:18px;position:relative}
+#journal h2,#colony h2,#choice h2{margin:0 0 10px;font-family:"Black Han Sans",sans-serif;font-weight:400;color:var(--gold)}
+#jclose,#cclose{position:absolute;top:12px;right:14px}
+#jtabs,#ctabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#jtabs button,#ctabs button{background:#2a1f18;border:1px solid var(--line);border-radius:5px;padding:6px 12px;font-size:13px}
+#jtabs button.on,#ctabs button.on{border-color:var(--gold);background:#3a2a14;color:var(--gold)}
+.jent{border-bottom:1px solid #2c221a;padding:7px 0;font-size:13px}
+.jent time{color:var(--dim);margin-right:8px;font-size:11.5px;font-variant-numeric:tabular-nums}
+.jent p{margin:3px 0;color:#d9ccb8}.jent .q{color:#bfe8ff;font-style:italic}
+.jent.unk,.unk{color:#6a5c50}.jent.good p{color:#cfeecb}.jent.bad p{color:#ffc4b8}
+.jcur{background:#241a10;border:1px solid var(--brass);border-radius:6px;padding:8px 10px;margin-bottom:8px}
+.jrel{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.jrel span{font-size:12px;padding:2px 8px;border-radius:10px;background:#2a1f18;border:1px solid var(--line)}
+.jrel .done{border-color:var(--ice);color:var(--ice)}.jrel .ready{border-color:var(--gold);color:var(--gold)}.jrel .guardian{border-color:var(--bad);color:#ffc4b8}
+table.ctab{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.ctab th{text-align:left;color:var(--brass);font-weight:700;border-bottom:1px solid var(--line);padding:4px}
+.ctab td{border-bottom:1px solid #2c221a;padding:4px}
+select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:3px 4px;font:inherit;font-size:12.5px}
+.tog{display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:6px}
+#choice .inner{width:min(640px,100%);padding:22px}
+#choice p{color:#d9ccb8;font-size:14px;white-space:pre-line}
+.copts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.copt{text-align:left;display:flex;flex-direction:column;gap:3px}.copt small{font-weight:400;color:var(--dim);font-size:12.5px}
+.copt:disabled{opacity:.45}
+#settings{display:flex;flex-direction:column;gap:6px;margin:6px 0;padding:8px;border:1px solid #3a2c22;border-radius:6px}
+.srow{display:flex;align-items:center;gap:6px;font-size:13px}.srow span{flex:1}
+.sbtn{background:#2a1f18;border:1px solid var(--line);border-radius:4px;padding:4px 9px;font-size:12px}
+.sbtn.on{border-color:var(--gold);color:var(--gold)}
 /* 메뉴/도움말/타이틀 */
 #pause .inner,#help .inner{padding:22px;width:min(560px,100%);max-height:100%;overflow:auto}
 #pause .inner{display:flex;flex-direction:column;gap:8px;width:min(340px,100%)}
@@ -173,7 +220,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #backbtn{margin-top:16px}
 .ver{position:fixed;bottom:10px;right:14px;color:#6a5a4a;font-size:11px}
 @media (max-width:760px){
-  #stat{width:220px;padding:7px}#feed{width:240px;top:170px}#mmwrap{transform:scale(.75);transform-origin:top right}
+  #leftcol{width:230px}#stat{padding:7px}#mmwrap{transform:scale(.75);transform-origin:top right}
   .bslot{width:52px;height:56px}.bslot .nm{font-size:9.5px}.ab{width:46px;height:46px}
   #map .inner{grid-template-columns:minmax(0,1fr)}#map h2,.logwrap{grid-column:1}
   #panel{left:8px;right:8px;width:auto;top:auto;bottom:150px;max-height:50vh}
@@ -185,6 +232,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 <canvas id="game"></canvas>
 
 <div id="hud">
+  <div id="leftcol">
   <div id="stat" class="box">
     <div class="lvrow"><span class="lv">Lv <span id="lvl">1</span></span><span class="scrap" id="scrap">0</span></div>
     <div class="bar" id="hpbar"><i id="hpfill"></i><span id="hptxt"></span></div>
@@ -193,20 +241,24 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
     <div class="bar" id="fbar"><i id="ffill"></i><span id="ftxt"></span></div>
     <div id="weps"></div>
   </div>
+  <div id="objbox"></div>
+  <div id="feed"></div>
+  </div>
   <div id="sector" class="box">
     <span id="secname"></span><span id="secown" class="own"></span>
+    <div id="secbio"></div>
     <div class="bar" id="thbar"><i id="thfill"></i></div>
     <div id="thtxt"></div>
     <div id="raidwarn"></div>
   </div>
-  <div id="bossbar" class="box"><b>파쇄자</b><span id="bossstate"></span><div class="bar"><i id="bossfill"></i></div></div>
+  <div id="bossbar" class="box"><b id="bossname">파쇄자</b><span id="bossstate"></span><div class="bar"><i id="bossfill"></i></div></div>
   <div id="mmwrap" class="box">
     <canvas id="minimap" width="360" height="360"></canvas>
-    <div class="mmbtns"><button id="mapbtn">지도 M</button><button id="menubtn">메뉴 Esc</button></div>
+    <div class="mmbtns"><button id="mapbtn">지도 M</button><button id="jbtn">일지 J</button><button id="cbtn">주민 C</button><button id="menubtn">메뉴</button></div>
     <div id="fps"></div>
   </div>
   <div id="savedot">● 자동 저장됨</div>
-  <div id="feed"></div>
+  <div id="radio" title="클릭 또는 V: 다음 무전"></div>
   <div id="prompt"></div>
   <div id="bottom">
     <div id="abil">
@@ -214,6 +266,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
       <button class="ab" id="ab_q"><b>Q</b>충격파<span class="cd"></span></button>
       <button class="ab" id="ab_e"><b>E</b>비콘<span class="cd"></span></button>
       <button class="ab" id="ab_r"><b>R</b>일제포격<span class="cd"></span></button>
+      <button class="ab" id="ab_b"><b>B</b>귀환<span class="cd"></span></button>
     </div>
     <div id="buildbar" class="box"></div>
     <div id="fieldc"></div>
@@ -229,9 +282,9 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 </div></div>
 
 <div id="map" class="modal"><div class="inner box">
-  <h2>잿빛 화산지대 <small>세계 지도 · 영토 현황</small></h2>
+  <h2>잿빛 대륙 <small>세계 지도 · 영토를 클릭해 정보 보기 / 추적 / 요새 이동</small></h2>
   <button id="mclose" class="btn">닫기 (M)</button>
-  <div id="mapgrid"></div>
+  <canvas id="mapcv" width="800" height="800"></canvas>
   <div id="mapside"></div>
   <div class="logwrap"><h4 style="color:var(--brass);margin:4px 0">세계 기록 — 영구적인 변화</h4><ul id="maplog"></ul></div>
 </div></div>
@@ -240,7 +293,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   <h2>일시 정지</h2>
   <button class="btn" id="resume">계속하기</button>
   <button class="btn" id="savebtn">지금 저장</button>
-  <button class="btn" id="sndbtn">소리: 켜짐</button>
+  <div id="settings"></div>
   <button class="btn" id="helpbtn">조작법 · 규칙</button>
   <button class="btn" id="titlebtn">타이틀로 (저장 후)</button>
   <button class="btn" id="newgame">새 세계 시작</button>
@@ -248,29 +301,49 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
     <div><button class="btn" id="newyes">삭제하고 시작</button><button class="btn" id="newno">취소</button></div></div>
 </div></div>
 
+<div id="journal" class="modal"><div class="inner box">
+  <h2>지휘관 일지</h2><button id="jclose" class="btn">닫기 (J)</button>
+  <div id="jtabs"></div><div id="jbody"></div>
+</div></div>
+
+<div id="colony" class="modal"><div class="inner box">
+  <h2>주민 · 원정</h2><button id="cclose" class="btn">닫기 (C)</button>
+  <div id="ctabs"></div><div id="cbody"></div>
+</div></div>
+
+<div id="choice" class="modal"><div class="inner box">
+  <h2></h2><p></p><div class="copts"></div>
+</div></div>
+
 <div id="help" class="modal"><div class="inner box">
   <h2>싸우고, 건설하고, 확장하고, 살아남아라</h2>
   <div class="keys">
-    <kbd>WASD</kbd><span>이동 — 무기는 자동으로 공격한다 (산탄총은 마우스 방향)</span>
+    <kbd>WASD</kbd><span>이동 — 무기는 자동으로 공격한다 (산탄총·저격은 마우스 방향)</span>
     <kbd>Space</kbd><span>대시 (짧은 무적)</span>
     <kbd>Q</kbd><span>충격파 — 주 무기 속성의 광역 공격</span>
-    <kbd>E / 우클릭</kbd><span>지휘 비콘 설치 — 주변 시설이 비콘 지역을 우선 공격하고, 피해 증가 + 주 무기 속성 부여</span>
+    <kbd>E / 우클릭</kbd><span>지휘 비콘 — 주변 시설이 비콘 지역을 우선 공격, 피해 증가 + 주 무기 속성 부여</span>
     <kbd>R</kbd><span>요새 일제 포격 (처치로 충전)</span>
-    <kbd>1 – 7</kbd><span>시설 선택 → 좌클릭 설치 (Shift 연속 설치, 우클릭/X 취소). 요새의 빈 장착 지점에 놓으면 요새에 장착</span>
-    <kbd>F</kbd><span>상호작용 — 요새 관리, 시설 수리·강화, 폐허 탐색, 생존자 구조, 거점 건설</span>
-    <kbd>M / Tab</kbd><span>세계 지도 — 영토, 위협, 요새 이동 명령, 세계 기록, 도감</span>
+    <kbd>1 – 0, -, =</kbd><span>시설 선택 → 좌클릭 설치 (우클릭/X 취소). 요새의 빈 장착 지점에 놓으면 요새에 장착. 아군 영역 밖은 임시 구조물</span>
+    <kbd>Z</kbd><span>방벽 종류 전환 (일반 · 재생 · 전도 · 게이트). 좌클릭 드래그로 줄지어 설치, 자동 연결</span>
+    <kbd>F</kbd><span>상호작용 — 시설·요새 관리, 폐허 탐색, 생존자 구조, 기록·중계 장치, 지하 통로</span>
+    <kbd>B</kbd><span>귀환 신호 — 3초 송신 후 요새로 복귀 (90초 재충전)</span>
+    <kbd>M / Tab</kbd><span>세계 지도 — 영토 정보, 추적 경로, 요새 이동</span>
+    <kbd>J</kbd><span>지휘관 일지 — 메인·지역 이야기, 인물, 기록, 선택</span>
+    <kbd>C</kbd><span>주민 — 직업·기지 배치, 정찰 파견</span>
+    <kbd>V</kbd><span>무전 넘기기</span>
     <kbd>휠</kbd><span>확대/축소</span>
   </div>
-  <p><b>속성 조합</b> — 빙결된 적에게 화염 = 열충격(2.5배), 빙결된 적에게 물리 = 파쇄. 번개는 금속 방벽을 통해 전도된다. 불타는 블로터가 죽으면 독성 폭발.</p>
-  <p><b>영토</b> — 지역의 네스트를 모두 파괴하면 거점 부지가 열린다. 거점을 지으면 아군 영토가 되어 고철을 생산한다. 방치된 적 지역의 위협이 높아지면 군락이 인접 지역으로 퍼지고, 거점을 습격한다.</p>
-  <p><b>패배는 세계에 남는다</b> — 전투 불능 시 고철 일부를 잃고 군락이 강해진다. 거점이 함락되면 폐허가 되고 영토를 잃는다. 요새가 대파되면 장착 시설이 고장 난다. 그래도 설계도·무기·유물은 사라지지 않는다.</p>
-  <p><b>보스 파쇄자</b> — 북쪽 중앙 지역. 전면 장갑은 피해를 70% 막는다. 돌진을 방벽이나 시설에 부딪히게 하면 기절하며 약점이 드러난다.</p>
+  <p><b>목표</b> — 화면 왼쪽 목표를 클릭하면 추적한다. 화면과 지도에 경로가 표시되고, 화면 밖 목표는 가장자리 화살표로 안내된다.</p>
+  <p><b>중계 장치</b> — 주변 군락을 약화시키면 수호자가 나타난다. 수호자를 쓰러뜨리고 중계 장치를 가동하라. 셋을 모두 복구하면 핵으로 가는 길이 열린다.</p>
+  <p><b>방벽과 적</b> — 적은 방벽을 돌아서 길을 찾는다. 길이 완전히 막히면 방벽을 부순다. 브루트는 방벽 파괴를 선호하고, 버로우어는 땅속으로, 비행체는 위로 넘어온다.</p>
+  <p><b>속성 조합</b> — 빙결된 적에게 화염 = 열충격, 빙결된 적에게 물리 = 파쇄. 번개는 금속·전도 방벽을 통해 전도된다. 생물군계마다 속성 효율이 다르다.</p>
+  <p><b>패배는 세계에 남는다</b> — 전투 불능 시 고철 일부를 잃는다. 거점이 함락되면 폐허가 되고, 그곳 주민은 부상을 입고 요새로 돌아온다. 설계도·무기·유물은 사라지지 않는다.</p>
   <button class="btn" id="helpclose">시작하기</button>
 </div></div>
 
 <div id="title" class="modal show">
   <div class="logo">BASTION ZERO</div>
-  <div class="tag2">액션 서바이벌 × 실시간 타워 디펜스 × 영토 개척 — 잿빛 화산지대</div>
+  <div class="tag2">액션 서바이벌 × 실시간 타워 디펜스 × 오픈월드 개척 — 침묵한 공명망을 되살려라</div>
   <div id="tmain">
     <button class="btn" id="contbtn">세계 이어하기</button>
     <button class="btn" id="newbtn">새 개척 시작</button>
@@ -280,13 +353,17 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
     <div class="cards" id="wcards"></div>
     <button class="btn" id="backbtn">뒤로</button>
   </div>
-  <div class="ver">MVP 빌드 · 진행 상황은 이 브라우저에 자동 저장됩니다</div>
+  <div class="ver">월드 확장 빌드 v2 · 진행 상황은 이 브라우저에 자동 저장됩니다</div>
 </div>
 
 <script src="js/data.js"></script>
 <script src="js/util.js"></script>
+<script src="js/nav.js"></script>
 <script src="js/art.js"></script>
+<script src="js/art2.js"></script>
 <script src="js/world.js"></script>
+<script src="js/story.js"></script>
+<script src="js/colony.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
