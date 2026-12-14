@@ -22,6 +22,7 @@ function refreshStats() {
     chain: R('stormcell') ? 1 : 0,
     frostMul: R('frostcore') ? 1.3 : 1,
   };
+  if (typeof applyResearchStats === 'function') applyResearchStats(G.ps);
 }
 const mainElem = () => WEAPONS[S.player.weapons[0].id].elem;
 const hasStruct = t => S.structs.some(s => s.type === t && !s.wreck);
@@ -64,6 +65,8 @@ function hurtEnemy(e, dmg, elem, src, o) {
   if (o && o.oc) m *= 1.25;
   if (src === 'p') m *= G.ps.dmg;
   if (src === 's') m *= G.ps.sdmg;
+  if (RS('elitebane') && (e.elite || e.type === 'brute' || e.type === 'guardian' || e.type === 'boss')) m *= 1.18;
+  if (RS('abyss') && (e.type === 'core' || e.type === 'pylon')) m *= 1.4;
   // 얼음 + 화염 = 열충격, 얼음 + 물리 = 파쇄
   if (e.frozen > 0) {
     if (elem === 'fire') { m *= 2.5; e.frozen = 0; addText(e.x, e.y - e.r - 10, '열충격!', '#ffb36a', 1.1); }
@@ -110,6 +113,7 @@ function killEnemy(e, elem, src, o) {
   const d = ENEMIES[e.type];
   S.stats.kills++;
   S.codex[e.type] = S.codex[e.type] || { seen: 0, kills: 0 }; S.codex[e.type].kills++;
+  industryOnKill(e);
   S.ult = Math.min(100, S.ult + (e.type === 'nest' ? 15 : e.elite ? 4 : 1));
   // 드롭
   const xp = d.xp * (e.elite ? 5 : 1);
@@ -449,7 +453,7 @@ function damageStruct(s, d, attacker) {
   const def = STRUCTS[s.type];
   d = shieldAbsorb(s.x, s.y, d, attacker);
   if (d <= 0) return;
-  if (def.armor) d *= 1 - def.armor;
+  const arm = (def.armor || 0) + (def.cat === 'wall' && RS('wallres') ? 0.1 : 0); if (arm) d *= 1 - arm;
   s.hp -= d; s._hit = 0.15;
   // 전기 방벽 반격
   if (s.type === 'wallE' && s._pw && attacker && attacker.type && !attacker.dead && (s._zap || 0) <= G.t) {
@@ -478,11 +482,11 @@ function computePower() {
   const gens = live.filter(s => s.type === 'gen');
   G.powerUse = 0; G.powerCap = 0;
   for (const g of gens) {
-    let cap = (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2; G.powerCap += cap;
+    let cap = (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0); G.powerCap += cap;
     const r = STRUCTS.gen.range * (g.mod === 'amp' ? 1.25 : 1);
-    const want = live.filter(s => !s._pw && s !== g && STRUCTS[s.type].energy > 0 && d2(g.x, g.y, s.x, s.y) < r * r).sort((a, b) => d2(g.x, g.y, a.x, a.y) - d2(g.x, g.y, b.x, b.y));
+    const want = live.filter(s => !s._pw && !s.off && s !== g && STRUCTS[s.type].energy > 0 && d2(g.x, g.y, s.x, s.y) < r * r).sort((a, b) => d2(g.x, g.y, a.x, a.y) - d2(g.x, g.y, b.x, b.y));
     for (const s of want) { const e = STRUCTS[s.type].energy; if (cap < e) continue; cap -= e; s._pw = 1; s._oc = g.mod === 'overcharge'; s._gen = g; G.powerUse += e; }
-    g._load = (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 - cap;
+    g._load = (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0) - cap;
   }
   // 보루형 강화 방벽: 인접 포탑 피해 +20%
   for (const w of live) if (w.type === 'wallR' && w.mod === 'bulwark') for (const s of live) if (STRUCTS[s.type].cat === 'atk' && d2(w.x, w.y, s.x, s.y) < 120 * 120) s._bw = true;

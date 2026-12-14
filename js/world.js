@@ -78,7 +78,7 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony();
+  initStory(true); initColony(); industryNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
@@ -91,7 +91,7 @@ function structMaxHp(s) {
   const d = STRUCTS[s.type];
   let h = d.hp * (1 + 0.35 * (s.lv - 1)) * (G.ps ? G.ps.shp : 1);
   if (s.mod === 'reinforce') h *= 2;
-  if (d.cat === 'wall') h *= 1 + 0.2 * (S.fortress.up.wallwork || 0);
+  if (d.cat === 'wall') h *= (1 + 0.2 * (S.fortress.up.wallwork || 0)) * (RS('wallres') ? 1.25 : 1);
   return h;
 }
 
@@ -293,7 +293,7 @@ function revealCircle(x, y, r) {
 }
 function revealSector(i) { const o = sectorOrigin(i); for (let y = 0; y < SECT; y += FOGC) for (let x = 0; x < SECT; x += FOGC) revealCircle(o.x + x + FOGC / 2, o.y + y + FOGC / 2, 10); S.sectors[i].seen = true; }
 const fogged = (x, y) => !G.fog[clamp((y / FOGC) | 0, 0, FOGN - 1) * FOGN + clamp((x / FOGC) | 0, 0, FOGN - 1)];
-function scanRadius() { return 900 + 250 * ((S.story && S.story.scan) || 0); }
+function scanRadius() { return (900 + 250 * ((S.story && S.story.scan) || 0)) * (RS('deepscan') ? 1.5 : 1); }
 function updateFog(dt) {
   G.fogT = (G.fogT || 0) - dt; if (G.fogT > 0) return; G.fogT = 0.3;
   const P = S.player;
@@ -379,14 +379,14 @@ function normalizeSave() {
   S.recallT = S.recallT || 0;
   if (!S.story) initStory(false);
   if (!S.colony) initColony();
-  storyNormalize(); colonyNormalize();
+  storyNormalize(); colonyNormalize(); industryNormalize();
 }
 
 // ---------- 플레이어 전력 평가 / 동적 난이도 ----------
 function playerPower() {
   const p = S.player;
   const w = p.weapons.reduce((a, x) => a + x.lv + (x.evo ? 4 : 0), 0);
-  const st = S.structs.filter(s => !s.wreck).reduce((a, s) => a + (STRUCTS[s.type].cat === 'wall' ? 0.15 : s.lv), 0);
+  const st = S.structs.filter(s => !s.wreck).reduce((a, s) => a + (STRUCTS[s.type].cat === 'wall' ? 0.15 : STRUCTS[s.type].cat === 'prod' ? 0.3 : s.lv), 0);
   return p.lv * 0.6 + w + st * 0.45 + S.relics.length;
 }
 function analyzePlayer() {
@@ -624,7 +624,7 @@ function fortressDown() {
   logEvent(`이동 요새 심각한 피해! 장착 시설 ${n}기 작동 불능, 120초간 기능 저하. 수리가 필요하다.`, 'bad');
   saveGame(true);
 }
-function fortMaxHp() { return FORT_BASE_HP + 800 * (S.fortress.up.armor || 0) + (S.relics.includes('ancientplate') ? 500 : 0); }
+function fortMaxHp() { return Math.round((FORT_BASE_HP + 800 * (S.fortress.up.armor || 0) + (S.relics.includes('ancientplate') ? 500 : 0)) * (RS('fortdrive') ? 1.15 : 1)); }
 function fortSlotCount() { return 6 + (S.fortress.up.slots ? 2 : 0); }
 function activeOutposts() { let n = 0; for (const s of S.sectors) if (s.outpost && s.outpost.state === 'active') n++; return n; }
 function fieldLimit() { return Infinity; } // 야전 시설(포탑) 개수 제한 없음 — 고철과 동력이 실질적 제한
@@ -646,7 +646,7 @@ const fortDocked = () => !S.fortress.route.length;
 function updateFortress(dt) {
   const f = S.fortress;
   if (f.route.length) {
-    const sp = 48 * (1 + 0.35 * (f.up.engine || 0)) * (f.crippled > 0 ? 0.5 : 1);
+    const sp = 48 * (1 + 0.35 * (f.up.engine || 0)) * (f.crippled > 0 ? 0.5 : 1) * (RS('fortdrive') ? 1.3 : 1);
     const t = f.route[0], dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy);
     if (l < 6) { f.route.shift(); if (!f.route.length) { f.tx = f.ty = null; notify(`요새가 ${SECTORS[sectorAt(f.x, f.y)].name}에 정박했다.`, 'good'); G.navDirty = true; storyHook('fortArrive', sectorAt(f.x, f.y)); saveGame(true); } }
     else {

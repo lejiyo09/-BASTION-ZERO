@@ -198,6 +198,7 @@ function startChapter1() {
   jMain('1장 · 세 개의 신호', '해린을 구조했다. LUMEN 이 해독한 명령: 세 개의 중계 장치(잔향탑·생태 관측소·중앙 관측소)를 복구하고 중앙 공명핵을 확인하라. 순서는 자유다.');
   meet('harin');
   st.flags.harin = true;
+  industryUnlock();
   for (const k of RELAY_ORDER) { const R = RELAYS[k]; if (S.sectors[R.sector].seen && st.relays[k].st === 'unknown') st.relays[k].st = 'found'; }
   logEvent('주 목표 갱신: 세 개의 중계 장치 복구 (순서 자유). 지도(M)에서 위치를 확인하라.', 'good');
 }

@@ -34,11 +34,12 @@ function buildHud() {
     b.innerHTML = `<span class="hk">${key}</span><span class="ic"></span><span class="nm">${d.name}</span><span class="ct">${d.cost}</span>`;
     b.querySelector('.ic').appendChild(iconCanvas(k, 36));
     b.title = `${d.name} — ${d.role}\n${d.desc}`;
-    b.onclick = () => label ? cycleWall() : selectBuild(k);
+    b.onclick = () => label === 'prodslot' ? cycleProd() : label ? cycleWall() : selectBuild(k);
     bar.appendChild(b);
   };
   STRUCT_ORDER.forEach(k => slot(k, KEY_LABEL[k]));
   slot(G.wallType || 'wall', 'Z', 'wallslot');
+  slot(G.prodType || 'refinery', 'P', 'prodslot');
   refreshWeaponHud();
 }
 function refreshWallSlot() {
@@ -46,6 +47,18 @@ function refreshWallSlot() {
   b.dataset.k = k; const d = STRUCTS[k];
   b.querySelector('.ic').innerHTML = ''; b.querySelector('.ic').appendChild(iconCanvas(k, 36));
   b.querySelector('.nm').textContent = d.name; b.querySelector('.ct').textContent = d.cost; b.title = `${d.name} — ${d.role}\n${d.desc}\nZ: 방벽 종류 전환 · 드래그로 연속 설치`;
+}
+function refreshProdSlot() {
+  const k = G.prodType || 'refinery', b = $('b_prodslot'); if (!b || b.dataset.k === k) return;
+  b.dataset.k = k; const d = STRUCTS[k];
+  b.querySelector('.ic').innerHTML = ''; b.querySelector('.ic').appendChild(iconCanvas(k, 36));
+  b.querySelector('.nm').textContent = d.name; b.querySelector('.ct').textContent = d.cost; b.title = `${d.name} — ${d.role}\n${d.desc}\nP: 생산 시설 종류 전환`;
+}
+function cycleProd() {
+  if (!S.unlocks.refinery) { notify(`생산 시설 설계도가 필요하다 — ${lockedWhy('refinery')}`, 'warn'); return; }
+  if (G.build && STRUCTS[G.build.k].cat === 'prod') { const i = PROD_ORDER.indexOf(G.build.k); G.prodType = PROD_ORDER[(i + 1) % PROD_ORDER.length]; G.build = null; }
+  else G.prodType = G.prodType || 'refinery';
+  selectBuild(G.prodType); refreshProdSlot();
 }
 function refreshWeaponHud() {
   const w = $('weps'); w.innerHTML = '';
@@ -96,7 +109,8 @@ function updateHud(dt) {
     b.classList.toggle('locked', !un); b.classList.toggle('sel', !!G.build && G.build.k === k);
     b.classList.toggle('poor', un && S.scrap < STRUCTS[k].cost);
   }
-  refreshWallSlot();
+  refreshWallSlot(); refreshProdSlot();
+  $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.research.cur ? `<span class="rs" title="진행 중인 연구">연구 ${Math.floor(S.research.prog / RESEARCH[S.research.cur].rp * 100)}%${G.resRate ? '' : ' · 정지'}</span>` : '');
   $('savedot').style.opacity = G.savedFlash > 0 ? 1 : 0;
   // 목표
   renderObjectives();
@@ -275,6 +289,7 @@ function lockedWhy(k) {
   if (d.boss) return '파쇄자 처치 보상';
   for (const r in RELAYS) if (RELAYS[r].unlock.includes(k)) return `${RELAYS[r].name} 복구 보상`;
   if (k === 'wallR' || k === 'wallE') return '레벨업 설계도 또는 지역 이야기 「마지막 실험」';
+  if (STRUCTS[k].cat === 'prod') return '해린 구조 후 (1장) 해금';
   return '레벨업 선택지 또는 폐허 탐색';
 }
 function selectBuild(k) {
@@ -317,6 +332,7 @@ function buildCheck(k, x, y) {
   if (d2(x, y, P.x, P.y) > 450 * 450) return { ok: false, why: '플레이어와 너무 멀다' };
   if (x < 40 || y < 40 || x > WORLD - 40 || y > WORLD - 40) return { ok: false, why: '범위 밖' };
   const temp = !friendlyAt(x, y);
+  if (temp && d.cat === 'prod') return { ok: false, why: '생산 시설은 아군 영역(요새·거점 주변)에만' };
   if (temp && tempCount() >= TEMP_LIMIT) return { ok: false, why: `아군 영역 밖 — 임시 구조물 한도 ${TEMP_LIMIT}` };
   if (hazAt(x, y, 10)) return { ok: false, why: '위험 지대 위에는 지을 수 없다' };
   if (Math.abs(x - S.fortress.x) < FORT_HW + 20 && Math.abs(y - S.fortress.y) < FORT_HH + 20) return { ok: false, why: '요새와 겹친다' };
@@ -401,6 +417,7 @@ function structPanelHtml(s) {
   ${d.energy ? `<div class="row"><span>동력 (소모 ${d.energy})</span><b>${pw ? (pw === 2 ? '강화 동력' : '공급 중' + (s._oc ? ' · 과충전' : '')) : '없음 — 발전기 범위 밖 또는 용량 초과'}</b></div>` : ''}
   ${s.type === 'gen' ? `<div class="row"><span>동력 사용</span><b>${s._load || 0} / ${(s.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (s.lv - 1) * 2}</b></div>` : ''}
   ${s.type === 'shield' ? `<div class="row"><span>방어막</span><b>${Math.round(s._sp || 0)} / ${Math.round(s._cap || 0)}</b></div>` : ''}
+  ${d.cat === 'prod' ? prodRowsHtml(s) : ''}
   <div class="acts">`;
   const rc = repairCost(s);
   if (s.wreck || s.hp < mh - 1) h += `<button data-act="repair" ${S.scrap < rc ? 'disabled' : ''}>${s.wreck ? '복구' : '수리'} <i>${rc}</i></button>`;
@@ -413,6 +430,18 @@ function structPanelHtml(s) {
   // 회수: 강화 버튼과 멀리 떨어진 별도 영역 + 두 번 눌러야 실행
   const armed = G.recycleArm === s.id && G.t - G.recycleT < 3;
   h += `<div class="danger-zone"><button data-act="recycle" class="danger${armed ? ' armed' : ''}">${armed ? '정말 회수할까요? 한 번 더 클릭' : '시설 회수 (해체)'} <i>+${Math.floor(invested(s) * (s.wreck ? 0.25 : 0.6))}</i></button></div>`;
+  return h;
+}
+function prodRowsHtml(s) {
+  let st = s.wreck ? '파괴됨' : s.off ? '정지 (수동)' : !s._pw ? '동력 없음 — 발전기 범위 안에 지어라' : s._work ? '가동 중' : '대기';
+  if (s.type === 'refinery' && !s.off && s._pw && S.scrap < 60 + (s.mod === 'eff' ? 3 : 5)) st = '고철 예비량(60) 부족 — 대기';
+  let out = '';
+  if (s.type === 'refinery') out = `합금 1 / ${(12 / ((s.mod === 'bulk' ? 1.6 : 1) * (RS('refine2') ? 1.5 : 1) * (1 + 0.25 * (s.lv - 1)))).toFixed(1)}초 (고철 ${s.mod === 'eff' ? 3 : 5})`;
+  if (s.type === 'extractor') out = `결정 ${(bioMul(s) * (s.mod === 'deep' ? 1.5 : s.mod === 'sonar' ? 1.15 : 1) * (RS('harvest') ? 1.5 : 1)).toFixed(2)} / ${(20 / (1 + 0.25 * (s.lv - 1))).toFixed(1)}초 · 지형 ×${bioMul(s)}`;
+  if (s.type === 'vat') out = `처치 시 채취 · 범위 ${Math.round(STRUCTS.vat.range * (s.mod === 'wide' ? 1.5 : 1) * (1 + 0.15 * (s.lv - 1)))}${s.mod === 'cult' ? ' · 30초마다 배양 1' : ''}`;
+  if (s.type === 'lab') out = `연구 속도 기여 ${((1 + 0.3 * (s.lv - 1)) * (s.mod === 'focus' ? 1.4 : 1)).toFixed(2)}/초 · 전체 ${researchRate().toFixed(2)}/초`;
+  let h = `<div class="row"><span>상태</span><b>${st}</b></div><div class="row"><span>생산</span><b>${out}</b></div>`;
+  h += `<div class="acts"><button data-act="ptoggle">${s.off ? '가동 재개' : '가동 정지'} <i>${s.off ? '▶' : 'Ⅱ'}</i><em>정지하면 동력을 쓰지 않는다</em></button>${s.type === 'lab' ? '<button data-act="research" class="up">연구 화면 열기 (T)</button>' : ''}</div>`;
   return h;
 }
 function fortPanelHtml() {
@@ -483,6 +512,8 @@ function panelAct(act, v) {
     if (G.recycleArm !== s.id || G.t - G.recycleT > 3) { G.recycleArm = s.id; G.recycleT = G.t; renderPanel(); return; }
     S.scrap += Math.floor(invested(s) * (s.wreck ? 0.25 : 0.6)); S.structs.splice(S.structs.indexOf(s), 1); G.navDirty = true; G.recycleArm = null; closePanel(); saveGame(true); return;
   }
+  else if (act === 'ptoggle') { const s = p.data; s.off = !s.off; notify(`${STRUCTS[s.type].name} ${s.off ? '정지' : '가동'}`, 'info'); }
+  else if (act === 'research') { closePanel(); openResearch(); return; }
   else if (act === 'arm') { for (const s of S.structs) if (s.home === 'f') s.offline = false; S.story.flags.arm = true; SFX.play('level'); closePanel(); advancePrologue('clear'); return; }
   else if (act === 'frepair') { if (S.scrap < 60) return; S.scrap -= 60; S.fortress.hp = Math.min(fortMaxHp(), S.fortress.hp + 700); SFX.play('build'); }
   else if (act === 'fwreck') { for (const s of S.structs) if (s.home === 'f' && s.wreck) { const c = repairCost(s); if (S.scrap >= c) { S.scrap -= c; s.wreck = false; s.hp = structMaxHp(s); } } SFX.play('build'); }

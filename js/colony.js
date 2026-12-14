@@ -58,7 +58,7 @@ function giveXp(r, v) { r.xp += v; const need = 70 * r.lv; if (r.lv < 5 && r.xp 
 function colonyRepairBonus() { let n = 0; for (const r of S.colony.residents) if (r.home === 'f' && r.job === 'engineer' && (r.state === 'idle' || r.state === 'work')) n += 1.5 * skillMul(r); return n; }
 
 // ---------- 정찰 원정 ----------
-function scoutTime(r, sec) { const h = homePos(r.home), c = sectorCenter(sec); return (25 + dist(h.x, h.y, c.x, c.y) / 110) * (r.special === 'taeo' ? 0.6 : 1) / (1 + 0.1 * (r.lv - 1)); }
+function scoutTime(r, sec) { const h = homePos(r.home), c = sectorCenter(sec); return (25 + dist(h.x, h.y, c.x, c.y) / 110) * (r.special === 'taeo' ? 0.6 : 1) * (RS('deepscan') ? 0.7 : 1) / (1 + 0.1 * (r.lv - 1)); }
 function dispatchScout(r, sec) {
   if (r.job !== 'scout' || r.state === 'expedition' || r.state === 'injured') return;
   const t = scoutTime(r, sec);
@@ -97,7 +97,7 @@ function updateColony(dt) {
     if (r.state === 'injured' || r.state === 'healing') {
       const m = medics[r.home] || 0;
       r.state = m > 0 ? 'healing' : 'injured';
-      r.injT -= dt * (m > 0 ? 3 * m : 1);
+      r.injT -= dt * (m > 0 ? 3 * m : 1) * (RS('medicine') ? 2 : 1);
       moveTo(r, h.x, h.y, dt, 60);
       if (r.injT <= 0) { r.state = 'idle'; r.hp = 100; notify(`${r.name}이(가) 회복했다.`, 'good'); }
       continue;

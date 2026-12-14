@@ -19,7 +19,7 @@ function viewRect() {
 function screenToWorld(sx, sy) { return { x: G.cam.x + (sx - VW / 2) / G.cam.z, y: G.cam.y + (sy - VH / 2) / G.cam.z }; }
 
 // ---------- 입력 ----------
-const anyModal = () => G.mapOpen || G.pauseOpen || G.journalOpen || G.colonyOpen || G.choiceOpen || $('help').classList.contains('show');
+const anyModal = () => G.mapOpen || G.researchOpen || G.pauseOpen || G.journalOpen || G.colonyOpen || G.choiceOpen || $('help').classList.contains('show');
 window.addEventListener('keydown', e => {
   SFX.init();
   if (e.code === 'Tab') e.preventDefault();
@@ -33,6 +33,7 @@ window.addEventListener('keydown', e => {
     if (G.mapOpen) return closeMap();
     if (G.journalOpen) return closeJournal();
     if (G.colonyOpen) return closeColony();
+    if (G.researchOpen) return closeResearch();
     if (G.build) { G.build = null; return; }
     if (G.panel) return closePanel();
     return G.pauseOpen ? closePause() : openPause();
@@ -41,6 +42,8 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyM' || e.code === 'Tab') { if (G.journalOpen) closeJournal(); if (G.colonyOpen) closeColony(); G.mapOpen ? closeMap() : openMap(); return; }
   if (e.code === 'KeyJ') { if (G.mapOpen) closeMap(); if (G.colonyOpen) closeColony(); G.journalOpen ? closeJournal() : openJournal(); return; }
   if (e.code === 'KeyC') { if (G.mapOpen) closeMap(); if (G.journalOpen) closeJournal(); G.colonyOpen ? closeColony() : openColony(); return; }
+  if (e.code === 'KeyT') { if (G.mapOpen) closeMap(); if (G.journalOpen) closeJournal(); if (G.colonyOpen) closeColony(); G.researchOpen ? closeResearch() : openResearch(); return; }
+  if (e.code === 'KeyP') { cycleProd(); return; }
   if (e.code === 'KeyH') { toggleHelp(!$('help').classList.contains('show')); return; }
   if (anyModal()) return;
   if (e.code === 'Space') { e.preventDefault(); doDash(); }
@@ -86,7 +89,7 @@ function doRecall() {
   const P = S.player;
   if (P._down || G.channel) return;
   if (S.recallT > 0) { notify(`귀환 신호 재충전 중 (${Math.ceil(S.recallT)}초)`, 'warn'); return; }
-  startChannel(3, '귀환 신호 송신 중… (이동하면 취소)', () => { S.recallT = 90; travelTo(safeNodes()[0]); });
+  startChannel(3, '귀환 신호 송신 중… (이동하면 취소)', () => { S.recallT = RS('recall2') ? 45 : 90; travelTo(safeNodes()[0]); });
 }
 
 // ---------- 시작 ----------
@@ -150,6 +153,7 @@ function update(dt, rdt) {
   updateStructs(dt);
   updateEnemies(dt);
   updateColony(dt);
+  updateIndustry(dt);
   updateProjs(dt);
   updatePickups(dt);
   updateTimers(dt);
@@ -171,6 +175,7 @@ const HEAD = {
   tesla: { s: 'tesla', px: 28, py: 46 }, frost: { s: 'frost', px: 28, py: 38 }, gen: { s: 'gen', px: 30, py: 30 }, wall: { s: 'wall', px: 25, py: 25, nobase: true },
   sniper: { s: 'h_sniper', px: 24, py: 18, rot: true }, flak: { s: 'h_flak', px: 24, py: 25, rot: true }, mine: { s: 'mineLayer', px: 30, py: 30 },
   decoy: { s: 'decoy', px: 28, py: 50 }, shield: { s: 'shieldGen', px: 30, py: 44 }, repair: { s: 'repairBay', px: 32, py: 32 },
+  refinery: { s: 'p_refinery', nobase: true }, extractor: { s: 'p_extractor', nobase: true }, vat: { s: 'p_vat', nobase: true }, lab: { s: 'p_lab', nobase: true },
 };
 const SUP = { gen: 1, frost: 1, shield: 1, repair: 1, mine: 1, decoy: 1 };
 function drawWall(c, s) {
@@ -186,6 +191,18 @@ function drawWall(c, s) {
   for (let i = 0; i < s.lv - 1; i++) { c.fillStyle = '#ffd36a'; c.fillRect(s.x - 6 + i * 8, s.y + 12, 5, 3); }
   if (s._hit > 0) { c.fillStyle = 'rgba(255,80,60,0.35)'; c.fillRect(s.x - 25, s.y - 25, 50, 50); }
   if (s.temp) drawTempRing(c, s);
+}
+function drawProdState(c, s) {
+  if (s.wreck) return;
+  if (s._work) {
+    c.globalCompositeOperation = 'lighter';
+    const col = s.type === 'refinery' ? 'rgba(255,140,40,0.45)' : s.type === 'extractor' ? 'rgba(194,122,255,0.45)' : s.type === 'vat' ? 'rgba(155,225,93,0.4)' : 'rgba(127,224,255,0.45)';
+    glow(c, s.x, s.y - 4, 20 + Math.sin(G.t * 4 + s.id) * 4, col); c.globalCompositeOperation = 'source-over';
+    if (s.type === 'refinery' && Math.random() < 0.05) addFx('smoke', s.x + 12, s.y - 30, 7, 'rgba(110,100,90,0.45)');
+    if (s.type === 'vat') { const R = STRUCTS.vat.range * (s.mod === 'wide' ? 1.5 : 1) * (1 + 0.15 * (s.lv - 1)); c.strokeStyle = 'rgba(155,225,93,0.15)'; c.lineWidth = 2; c.setLineDash([6, 10]); c.beginPath(); c.arc(s.x, s.y, R, 0, TAU); c.stroke(); c.setLineDash([]); }
+    const prog = s.type === 'refinery' ? (s.pt || 0) / 12 : s.type === 'extractor' ? (s.pt || 0) / 20 : s.type === 'vat' && s.mod === 'cult' ? (s.pt || 0) / 30 : s.type === 'lab' && S.research.cur ? S.research.prog / RESEARCH[S.research.cur].rp : -1;
+    if (prog >= 0) { c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 4; c.beginPath(); c.arc(s.x, s.y, 27, 0, TAU); c.stroke(); c.strokeStyle = '#ffd36a'; c.lineWidth = 2.5; c.beginPath(); c.arc(s.x, s.y, 27, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(prog, 0, 1)); c.stroke(); }
+  } else if (!s._pw || s.off) { c.fillStyle = s.off ? '#aaa' : '#ff6a50'; c.font = 'bold 11px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(s.off ? '정지' : '동력 없음', s.x, s.y + 38); }
 }
 function drawTempRing(c, s) { c.strokeStyle = 'rgba(255,211,106,0.8)'; c.lineWidth = 2; c.beginPath(); c.arc(s.x, s.y, 30, -Math.PI / 2, -Math.PI / 2 + TAU * s.tempT / TEMP_LIFE); c.stroke(); }
 function spr(c, s, x, y, rot, sc, px, py) {
@@ -219,6 +236,7 @@ function drawStruct(c, s) {
   if (s._hit > 0) { c.fillStyle = 'rgba(255,80,60,0.35)'; c.beginPath(); c.arc(s.x, s.y, STRUCTS[s.type].r, 0, TAU); c.fill(); }
   for (let i = 0; i < s.lv - 1; i++) { c.fillStyle = '#ffd36a'; c.fillRect(s.x - 6 + i * 8, s.y + 22, 5, 3); }
   const mh = structMaxHp(s); if (s.hp < mh - 1) hpBar(c, s.x, s.y - 30, 34, s.hp / mh, s.hp / mh > 0.4 ? '#7cd67c' : '#e05a3a');
+  if (STRUCTS[s.type].cat === 'prod') drawProdState(c, s);
   if (s.temp) drawTempRing(c, s);
   if (s.offline) { c.fillStyle = 'rgba(0,0,0,0.45)'; c.beginPath(); c.arc(s.x, s.y, 16, 0, TAU); c.fill(); }
 }
@@ -623,7 +641,7 @@ function frame(ts) {
 // ---------- 부트 ----------
 function boot() {
   resize();
-  buildAllArt(); buildAllArt2(); buildHumanSprites(); buildPickSprites(); buildFortressSprite({});
+  buildAllArt(); buildAllArt2(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildPickSprites(); buildFortressSprite({});
   applyCursorSettings(); SFX.on = SETTINGS.sound;
   $('newbtn').onclick = () => { SFX.init(); showWeaponPick(); };
   $('contbtn').onclick = () => { SFX.init(); if (loadGame()) startGame(true); else notify('저장 데이터를 읽을 수 없다.', 'bad'); };
@@ -647,6 +665,7 @@ function boot() {
   $('jbtn').onclick = () => G.journalOpen ? closeJournal() : openJournal();
   $('cbtn').onclick = () => G.colonyOpen ? closeColony() : openColony();
   $('radio').onclick = skipRadio;
+  $('rclose').onclick = closeResearch; $('rbtn').onclick = () => G.researchOpen ? closeResearch() : openResearch();
   $('mapcv').onclick = e => { const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * WORLD, y = (e.clientY - r.top) / r.height * WORLD; G.mapSel = sectorAt(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1)); renderMap(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden && S && !G.title) saveGame(true); });
   window.addEventListener('beforeunload', () => { if (S && !G.title) saveGame(true); });
