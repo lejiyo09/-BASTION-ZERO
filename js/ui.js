@@ -201,6 +201,7 @@ function mapBase() {
   for (const h of G.haz) { g.fillStyle = h.k === 'lava' ? 'rgba(255,100,30,0.7)' : h.k === 'ice' ? 'rgba(220,245,255,0.6)' : 'rgba(150,200,60,0.5)'; g.beginPath(); g.arc(h.x * sc, h.y * sc, Math.max(1.2, h.r * sc), 0, TAU); g.fill(); }
   for (const c of OBST.circles) { if (c.off) continue; g.fillStyle = c.kind === 'chasm' ? '#0a0410' : c.kind === 'tree' ? 'rgba(20,30,10,0.8)' : 'rgba(15,12,10,0.75)'; g.beginPath(); g.arc(c.x * sc, c.y * sc, Math.max(1, c.r * sc), 0, TAU); g.fill(); }
   g.fillStyle = 'rgba(20,20,22,0.85)'; for (const r of OBST.rects) g.fillRect((r.x - r.w / 2) * sc, (r.y - r.h / 2) * sc, r.w * sc, r.h * sc);
+  drawLinksOnMap(g, sc);
   if (typeof drawBuildingsOnMap === 'function') drawBuildingsOnMap(g, sc);
   return (G.mapBase = cv);
 }
@@ -237,6 +238,7 @@ function drawWorldMapTo(g, W, opt) {
   }
   for (const p of G.poi) if (p.k === 'dungeon' && S.dungeon.found[p.id]) { const dd = DG[p.id]; g.fillStyle = '#120c08'; g.beginPath(); g.arc(p.x * sc, p.y * sc, 4.5 * R, 0, TAU); g.fill(); g.strokeStyle = dd.trim; g.lineWidth = 2; g.stroke(); g.lineWidth = 1; if (big) { g.fillStyle = dd.trim; g.fillText(dd.name + (S.dungeon.clear[p.id] ? ' ✓' : ''), p.x * sc, p.y * sc - 9); } }
   if (S.merchant.state === 'here') { const M = S.merchant; g.fillStyle = '#e0b070'; g.beginPath(); g.moveTo(M.x * sc, M.y * sc - 5 * R); g.lineTo(M.x * sc + 5 * R, M.y * sc); g.lineTo(M.x * sc, M.y * sc + 5 * R); g.lineTo(M.x * sc - 5 * R, M.y * sc); g.closePath(); g.fill(); g.strokeStyle = '#000'; g.stroke(); if (big) { g.fillStyle = '#e0b070'; g.fillText('떠돌이 상단', M.x * sc, M.y * sc - 9); } }
+  drawRailsOnMapLive(g, sc, R, big, vis);
   drawWorldEventsOnMap(g, sc, R, big, vis);
   if (S.story.ch >= 2 || S.story.flags.leap) { g.fillStyle = S.story.coreHp > 0 ? '#ff5a7a' : '#666'; g.beginPath(); g.arc(CORE_C.x * sc, CORE_C.y * sc, 6 * R, 0, TAU); g.fill(); g.strokeStyle = '#000'; g.stroke(); }
   if (!S.boss.dead && S.sectors[LAIR_SECTOR].seen) { const c2 = sectorCenter(LAIR_SECTOR); g.fillStyle = '#ff7a2a'; g.fillText('☠', c2.x * sc, c2.y * sc + 4); }
@@ -655,6 +657,7 @@ function findInteract() {
   dungeonWorldInteracts(cand);
   buildingWorldInteracts(cand);
   wevInteracts(cand);
+  linkInteracts(cand);
   if (S.merchant.state === 'here') cand(S.merchant.x, S.merchant.y, 130, '[F] 떠돌이 상단과 거래', openShop);
   for (const b of S.lootBags || []) cand(b.x, b.y, 90, `[F] 전리품 가방 회수 (${b.items.length}개)`, () => startChannel(1, '전리품 회수 중…', () => recoverBag(b)), true);
   for (const s of G.sGrid.query(P.x, P.y, 60, G.tmp2)) cand(s.x, s.y, 55, `[F] ${STRUCTS[s.type].name} ${CRAFT_ORDER.includes(s.type) && !s.wreck ? '제작 · 관리' : '관리'}${s.wreck ? ' (파괴됨)' : ''}`, () => CRAFT_ORDER.includes(s.type) && !s.wreck ? openCraft(s) : openPanel('struct', s));

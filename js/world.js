@@ -80,7 +80,7 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony(); industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); dungeonNormalize(); invNormalize(); craftNormalize();
+  initStory(true); initColony(); industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize(); invNormalize(); craftNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
@@ -128,6 +128,7 @@ function genPOI() {
     poi.push({ k: 'record', id: ls.id + ':' + j, story: ls.id, idx: j, sec: rec.sec, x: o.x + 350 + rng() * 1300, y: o.y + 350 + rng() * 1300, r: 70 });
   });
   genDungeonPOI(poi);
+  genLinkPOI(poi);
   SECTORS.forEach((m, i) => { if (m.outer) secPOI(m, i, mulberry32((S.seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0)); });
   G.poi = poi;
 }
@@ -235,6 +236,7 @@ function genTerrain() {
     return true;
   };
   const m_coreChasm = (x, y, R) => d2(x, y, CORE_C.x, CORE_C.y) < (CHASM_R + 260 + R) ** 2;
+  genLinksTerrain({ avoid: (x, y, r) => av(x, y, r, false), blocked, circ });
   genBuildings({ free: freeAt, rect, avoid: (x, y, r) => av(x, y, r, false) });
   SECTORS.forEach((m, i) => { if (m.outer) biomeSector(m, i, mulberry32((S.seed ^ Math.imul(i + 7, 0x85ebca6b)) >>> 0), blocked); });
   // 4) 랜드마크 (거대한 실루엣 + 충돌)
@@ -476,7 +478,7 @@ function migrateV2(d) {
 }
 // 누락 필드 보정 (구버전·부분 저장 대비)
 function normalizeSave() {
-  merchantNormalize(); wevNormalize(); dungeonNormalize();
+  merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize();
   S.fortress.route = S.fortress.route || [];
   S.tunnels = S.tunnels || {}; S.landmarksSeen = S.landmarksSeen || {};
   S.recallT = S.recallT || 0;
@@ -765,7 +767,7 @@ const fortDocked = () => !S.fortress.route.length;
 function updateFortress(dt) {
   const f = S.fortress;
   if (f.route.length) {
-    const sp = 48 * (1 + 0.35 * (f.up.engine || 0)) * (f.crippled > 0 ? 0.5 : 1) * (RS('fortdrive') ? 1.3 : 1);
+    const sp = 48 * (onRoad(f.x, f.y) ? 1.3 : 1) * (1 + 0.35 * (f.up.engine || 0)) * (f.crippled > 0 ? 0.5 : 1) * (RS('fortdrive') ? 1.3 : 1);
     const t = f.route[0], dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy);
     if (l < 6) { f.route.shift(); if (!f.route.length) { f.tx = f.ty = null; notify(`요새가 ${SECTORS[sectorAt(f.x, f.y)].name}에 정박했다.`, 'good'); G.navDirty = true; storyHook('fortArrive', sectorAt(f.x, f.y)); saveGame(true); } }
     else {

@@ -195,7 +195,7 @@ function update(dt, rdt) {
     updateRaids(dt);
     updateBossSpawn(); checkBossLeash();
     updateStory(dt);
-    updateMerchant(dt); updateDungeonWorld(dt); updateWorldEvents(dt);
+    updateMerchant(dt); updateDungeonWorld(dt); updateWorldEvents(dt); updateLinks(dt);
     G.simT += dt; if (G.simT >= 5) { G.simT = 0; worldTick(); updateLootBags(); }
   } else { updateRadio(dt); if (G.dg) updateDungeon(dt); }
   if (G.dgExitReq) exitDungeon(G.dgExitReq);
@@ -363,6 +363,7 @@ function render(rdt) {
   c.strokeStyle = 'rgba(255,211,106,0.055)'; c.lineWidth = 3; c.setLineDash([24, 28]);
   for (let i = 1; i < GW; i++) { const p = i * SECT; if (p > v.x0 && p < v.x1) { c.beginPath(); c.moveTo(p, Math.max(0, v.y0)); c.lineTo(p, Math.min(WORLD, v.y1)); c.stroke(); } if (p > v.y0 && p < v.y1) { c.beginPath(); c.moveTo(Math.max(0, v.x0), p); c.lineTo(Math.min(WORLD, v.x1), p); c.stroke(); } }
   c.setLineDash([]);
+  drawLinks(c, v);
   // 위험 지대 (스프라이트는 가까울 때만 만들고 멀어지면 버린다)
   for (const h of G.haz) {
     const far = h.x + h.r < v.x0 - 400 || h.x - h.r > v.x1 + 400 || h.y + h.r < v.y0 - 400 || h.y - h.r > v.y1 + 400;
@@ -388,6 +389,7 @@ function render(rdt) {
     c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(o.x - o.w / 2 + 10, o.y - o.h / 2 + 14, o.w, o.h);
     c.drawImage(lo ? SPR.ob.bldg[o.v].lo : SPR.ob.bldg[o.v], o.x - o.w / 2, o.y - o.h / 2, o.w, o.h);
   }
+  drawBridges(c, v);
   // 지역 오브젝트
   S.sectors.forEach((s, i) => {
     const o = s.outpost;
