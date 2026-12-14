@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>BASTION ZERO</title>
+<meta name="claude:search" content="BASTION ZERO is a playable browser action-survival and real-time tower defense game set in a dark steampunk volcanic wasteland. The player fights hordes of monsters with auto-firing weapons, builds turrets, walls, and generators on a mobile fortress and on outposts, levels up with three-choice upgrades, clears monster nests to claim territory, and fights a giant armored boss. The world, its territory, and every loss are saved persistently. Similar to Vampire Survivors–style horde shooters combined with tower defense and base building.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0908;--panel:rgba(20,15,12,.93);--line:#5c4a35;--brass:#c8913a;--gold:#ffd36a;--ember:#ff7a2a;--ice:#7fe0ff;--ink:#efe4d2;--dim:#a8998a;--bad:#ff6a50;--good:#8fe08a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.h{font-family:"Black Han Sans","Noto Sans KR",sans-serif;font-weight:400;letter-spacing:.01em}
+#hud{position:fixed;inset:0;pointer-events:none;display:none}
+#hud.show{display:block}
+#hud button{pointer-events:auto}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+/* 좌상단 */
+#stat{position:absolute;left:12px;top:12px;width:300px;padding:10px 12px}
+.bar{position:relative;height:16px;background:#1a1311;border:1px solid #3a2c22;border-radius:3px;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;display:block;transition:width .12s}
+.bar span{position:absolute;inset:0;font-size:11px;line-height:15px;text-align:center;text-shadow:0 1px 2px #000;font-weight:700}
+#hpbar i{background:linear-gradient(#ff7a5a,#b8301a)}
+#xpbar{height:7px;margin-top:5px}#xpbar i{background:linear-gradient(#9ff0ff,#2a8ab8)}
+#fbar i{background:linear-gradient(#ffd98a,#a8681a)}
+.lvrow{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.lv{font-family:"Black Han Sans",sans-serif;font-size:22px;color:var(--gold);line-height:1}
+.scrap{margin-left:auto;color:var(--gold);font-weight:900;display:flex;align-items:center;gap:5px}
+.scrap::before{content:"";width:13px;height:13px;border-radius:50%;background:radial-gradient(circle,#3a2a1a 30%,var(--brass) 32%);border:2px dotted #e0b060}
+.flabel{font-size:11px;color:var(--dim);margin:8px 0 3px}
+#weps{display:flex;gap:6px;margin-top:8px}
+.wep{position:relative;width:40px;height:40px;border:1px solid var(--line);border-radius:5px;background:#1a1310;display:grid;place-items:center}
+.wep span{position:absolute;bottom:-2px;right:1px;font-size:10px;font-weight:900;color:var(--gold);text-shadow:0 1px 2px #000}
+.wep.evo{border-color:var(--gold);box-shadow:0 0 10px rgba(255,211,106,.5)}
+.wep canvas{width:34px;height:34px}
+/* 상단 중앙 */
+#sector{position:absolute;left:50%;top:12px;transform:translateX(-50%);min-width:260px;padding:7px 16px;text-align:center}
+#secname{font-family:"Black Han Sans",sans-serif;font-size:19px;color:var(--ink)}
+.own{font-size:11px;padding:1px 7px;border-radius:9px;margin-left:6px;vertical-align:3px}
+.own.player{background:#1f4a6a;color:#bfe8ff}.own.neutral{background:#5a4a1a;color:#ffe7a0}.own.enemy{background:#5a1a14;color:#ffc0b0}
+#thbar{height:6px;margin-top:5px}#thbar i{background:linear-gradient(90deg,#d9a12a,#ff3a1a)}
+#thtxt{font-size:11px;color:var(--dim)}
+#raidwarn{display:none;margin-top:6px;color:#fff;background:#8a1a10;border-radius:4px;padding:3px 8px;font-weight:700;font-size:13px;animation:blink 1s infinite}
+@keyframes blink{50%{background:#c0281a}}
+#bossbar{display:none;position:absolute;left:50%;top:104px;transform:translateX(-50%);width:min(520px,80vw);padding:6px 12px;text-align:center}
+#bossbar b{font-family:"Black Han Sans",sans-serif;color:#ff8a5a;font-size:16px;font-weight:400}
+#bossbar .bar{height:12px;margin-top:4px}#bossfill{background:linear-gradient(#ff5a3a,#8a1a10)}
+#bossstate{font-size:11px;color:var(--gold);margin-left:8px}
+/* 우상단 */
+#mmwrap{position:absolute;right:12px;top:12px;padding:6px}
+#minimap{width:180px;height:180px;display:block;border-radius:3px;background:#120d0b}
+.mmbtns{display:flex;gap:6px;margin-top:6px}
+.mmbtns button{flex:1;background:#2a1f18;border:1px solid var(--line);border-radius:4px;padding:6px 4px;font-size:12px;min-height:32px}
+.mmbtns button:hover{border-color:var(--gold)}
+#fps{font-size:10px;color:#776a5c;text-align:right;margin-top:3px}
+#savedot{position:absolute;right:16px;top:224px;font-size:11px;color:var(--good);transition:opacity .4s;opacity:0}
+/* 알림 */
+#feed{position:absolute;left:12px;top:210px;width:340px;display:flex;flex-direction:column;gap:5px}
+.note{background:rgba(18,13,10,.88);border-left:3px solid var(--brass);padding:5px 9px;font-size:13px;border-radius:0 4px 4px 0;transition:opacity 1s,transform 1s}
+.note.good{border-color:var(--good)}.note.bad{border-color:var(--bad);color:#ffd0c4}.note.warn{border-color:var(--ember);color:#ffe0c0}
+.note.fade{opacity:0;transform:translateX(-10px)}
+/* 하단 */
+#bottom{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:7px;width:max-content;max-width:98vw}
+#abil{display:flex;gap:8px}
+.ab{position:relative;width:54px;height:54px;border-radius:8px;background:#1f1712;border:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;line-height:1.1}
+.ab b{font-family:"Black Han Sans",sans-serif;font-size:15px;color:var(--gold);font-weight:400}
+.ab .cd{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);height:0}
+.ab.ready{border-color:var(--gold);box-shadow:0 0 14px rgba(255,211,106,.7)}
+.ab.on{border-color:var(--ice)}
+#buildbar{display:flex;gap:5px;padding:5px;flex-wrap:wrap;justify-content:center}
+.bslot{position:relative;width:70px;height:66px;background:#1f1712;border:1px solid var(--line);border-radius:6px;padding:2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.bslot .ic canvas{width:36px;height:36px;display:block}
+.bslot .nm{font-size:11px;white-space:nowrap}
+.bslot .ct{font-size:10px;color:var(--gold);position:absolute;top:2px;right:4px;font-weight:700}
+.bslot .hk{position:absolute;top:2px;left:4px;font-size:10px;color:var(--dim)}
+.bslot.sel{border-color:var(--gold);background:#3a2a14;box-shadow:0 0 10px rgba(255,211,106,.5)}
+.bslot.poor .ct{color:var(--bad)}
+.bslot.locked{opacity:.38;filter:grayscale(1)}
+.bslot.locked .ct::after{content:" 잠김"}
+.bslot:hover{border-color:var(--gold)}
+#fieldc{font-size:11px;color:var(--dim)}
+#prompt{position:absolute;left:50%;bottom:205px;transform:translateX(-50%);display:none;background:rgba(18,13,10,.9);border:1px solid var(--gold);border-radius:5px;padding:5px 12px;font-weight:700;color:var(--gold);white-space:nowrap}
+.chan{display:inline-block;width:110px;height:8px;background:#2a1f18;border-radius:4px;overflow:hidden;vertical-align:middle;margin-left:6px}
+.chan i{display:block;height:100%;background:var(--gold)}
+#fort{margin-top:8px}
+/* 모달 공통 */
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,3,2,.55);z-index:10;padding:16px}
+.modal.show{display:flex}
+.btn{background:linear-gradient(#3a2a1a,#241a12);border:1px solid var(--brass);border-radius:6px;padding:11px 18px;font-weight:700;min-height:44px}
+.btn:hover{background:linear-gradient(#4f3a22,#2e2116);border-color:var(--gold)}
+/* 레벨업 */
+#levelup{background:rgba(5,3,2,.35)}
+#levelup .inner{text-align:center}
+#lvtitle{font-family:"Black Han Sans",sans-serif;font-size:30px;color:var(--gold);text-shadow:0 2px 10px #000;margin-bottom:6px}
+.sub{color:var(--dim);font-size:13px;margin-bottom:14px}
+.cards{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.card{position:relative;width:230px;min-height:250px;text-align:left;background:linear-gradient(#2a1e16,#16100c);border:2px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px;transition:transform .12s,border-color .12s}
+.card:hover{transform:translateY(-4px);border-color:var(--gold)}
+.card b{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:20px;color:var(--ink)}
+.card p{margin:0;font-size:13px;color:#d9ccb8}
+.card .tag{font-size:11px;font-weight:700;color:#1a1008;background:var(--brass);align-self:flex-start;padding:1px 8px;border-radius:9px}
+.card .key{position:absolute;top:10px;right:12px;color:var(--dim);font-weight:900}
+.card .cic canvas{width:48px;height:48px}
+.card .hint{font-size:12px;color:var(--ice);margin-top:6px}
+.card.evo{border-color:var(--gold);box-shadow:0 0 22px rgba(255,211,106,.45)}.card.evo .tag{background:var(--gold)}
+.card.bp .tag{background:#7fc0e0}.card.rare .tag{background:#c08aff}.card.passive .tag{background:#9ab08a}
+/* 패널 */
+#panel{position:fixed;right:12px;top:276px;width:330px;max-height:calc(100vh - 296px);overflow:auto;padding:14px;display:none;z-index:5}
+#panel.show{display:block}
+#panel h3{margin:0 0 6px;font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:21px;color:var(--gold)}
+#panel h3 small{font-family:"Noto Sans KR";font-size:12px;color:var(--dim)}
+#panel h4{margin:12px 0 6px;color:var(--brass);font-size:13px}
+.dsc{font-size:12.5px;color:var(--dim);margin:4px 0 8px}
+.row{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;border-bottom:1px solid #2c221a}
+.acts{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.acts button{background:#2a1f18;border:1px solid var(--line);border-radius:5px;padding:8px 10px;text-align:left;display:grid;grid-template-columns:1fr auto;gap:2px 8px;min-height:40px}
+.acts button i{font-style:normal;color:var(--gold);font-weight:700}
+.acts button em{grid-column:1/3;font-style:normal;font-size:11.5px;color:var(--dim)}
+.acts button:hover:not(:disabled){border-color:var(--gold)}
+.acts button:disabled{opacity:.45;cursor:default}
+.acts button.danger{border-color:#6a2a20}
+#pclose{position:absolute;top:8px;right:10px;background:none;border:0;font-size:20px;color:var(--dim);width:32px;height:32px}
+/* 지도 */
+#map .inner{width:min(1100px,100%);max-height:100%;overflow:auto;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;padding:16px;position:relative}
+#map h2{grid-column:1/3;margin:0;font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:26px;color:var(--gold)}
+#map h2 small{font-family:"Noto Sans KR";font-size:13px;color:var(--dim);margin-left:8px}
+#mapgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-content:start}
+.sec{aspect-ratio:1;border:2px solid #3a2c22;border-radius:6px;padding:8px;text-align:left;display:flex;flex-direction:column;gap:4px;position:relative}
+.sec b{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:16px}
+.sec .o{font-size:11px;color:var(--dim)}
+.sec small{font-size:11px;color:#cbbba8;margin-top:auto}
+.sec.player{background:linear-gradient(135deg,#1a3346,#101c26)}.sec.neutral{background:linear-gradient(135deg,#3e3418,#1f1a0e)}.sec.enemy{background:linear-gradient(135deg,#3d1510,#1a0a08)}
+.sec.fog{filter:brightness(.55)}
+.sec.sel{border-color:var(--gold)}
+.sec .th{height:5px;background:#1a1210;border-radius:3px;overflow:hidden}.sec .th i{display:block;height:100%;background:linear-gradient(90deg,#d9a12a,#ff3a1a)}
+.marks{position:absolute;top:6px;right:6px;display:flex;flex-direction:column;gap:3px;align-items:flex-end}
+.marks em{font-style:normal;font-size:10px;padding:1px 6px;border-radius:8px}
+.mf{background:var(--gold);color:#1a1008}.mp{background:#fff;color:#000}
+#mapside h3{margin:0;font-family:"Black Han Sans",sans-serif;font-weight:400;color:var(--gold);font-size:20px}
+#mapside h4{margin:12px 0 4px;color:var(--brass);font-size:13px}
+#mapside ul{margin:0;padding-left:18px;font-size:12.5px;color:#d9ccb8}
+#mapside .unk{color:#6a5c50}
+#mvbtn{margin-top:6px;width:100%}
+#mapside button{background:linear-gradient(#3a2a1a,#241a12);border:1px solid var(--brass);border-radius:6px;padding:9px;font-weight:700}
+#mapside button:disabled{opacity:.4}
+.logwrap{grid-column:1/3}
+#maplog{list-style:none;margin:0;padding:0;max-height:180px;overflow:auto;font-size:12.5px}
+#maplog li{padding:3px 0;border-bottom:1px solid #2a2018}
+#maplog time{color:var(--dim);margin-right:8px;font-variant-numeric:tabular-nums}
+#maplog .good{color:#cfeecb}#maplog .bad{color:#ffc4b8}
+#mclose{position:absolute;top:12px;right:14px}
+/* 메뉴/도움말/타이틀 */
+#pause .inner,#help .inner{padding:22px;width:min(560px,100%);max-height:100%;overflow:auto}
+#pause .inner{display:flex;flex-direction:column;gap:8px;width:min(340px,100%)}
+#pause h2,#help h2{margin:0 0 8px;font-family:"Black Han Sans",sans-serif;font-weight:400;color:var(--gold)}
+#confirmnew{display:none;font-size:13px;color:#ffd0c4;background:#2a120e;border:1px solid #6a2a20;padding:10px;border-radius:6px}
+#confirmnew div{display:flex;gap:8px;margin-top:8px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13.5px}
+.keys kbd{background:#2a1f18;border:1px solid var(--line);border-bottom-width:3px;border-radius:4px;padding:1px 7px;font:700 12px "Noto Sans KR";white-space:nowrap;color:var(--gold)}
+#help p{font-size:13px;color:#d9ccb8}
+#title{background:transparent;flex-direction:column}
+#title .logo{font-family:"Black Han Sans",sans-serif;font-size:clamp(46px,9vw,96px);line-height:1;color:var(--gold);text-shadow:0 0 30px rgba(255,120,40,.5),0 4px 0 #5a2a08;text-align:center}
+#title .tag2{color:#e8c9a0;text-align:center;margin:10px 0 28px;font-size:15px}
+#tmain{display:flex;flex-direction:column;gap:10px;align-items:center}
+#tmain .btn{width:300px;font-size:17px}
+#tmain .btn small{display:block;font-size:12px;color:var(--dim);font-weight:400}
+#wpick{text-align:center}
+#wpick h3{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:24px;color:var(--ink);margin:0 0 14px}
+#backbtn{margin-top:16px}
+.ver{position:fixed;bottom:10px;right:14px;color:#6a5a4a;font-size:11px}
+@media (max-width:760px){
+  #stat{width:220px;padding:7px}#feed{width:240px;top:170px}#mmwrap{transform:scale(.75);transform-origin:top right}
+  .bslot{width:52px;height:56px}.bslot .nm{font-size:9.5px}.ab{width:46px;height:46px}
+  #map .inner{grid-template-columns:minmax(0,1fr)}#map h2,.logwrap{grid-column:1}
+  #panel{left:8px;right:8px;width:auto;top:auto;bottom:150px;max-height:50vh}
+}
+@media (prefers-reduced-motion:reduce){#raidwarn{animation:none}.card{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="stat" class="box">
+    <div class="lvrow"><span class="lv">Lv <span id="lvl">1</span></span><span class="scrap" id="scrap">0</span></div>
+    <div class="bar" id="hpbar"><i id="hpfill"></i><span id="hptxt"></span></div>
+    <div class="bar" id="xpbar"><i id="xpfill"></i></div>
+    <div class="flabel">이동 요새 바스티온</div>
+    <div class="bar" id="fbar"><i id="ffill"></i><span id="ftxt"></span></div>
+    <div id="weps"></div>
+  </div>
+  <div id="sector" class="box">
+    <span id="secname"></span><span id="secown" class="own"></span>
+    <div class="bar" id="thbar"><i id="thfill"></i></div>
+    <div id="thtxt"></div>
+    <div id="raidwarn"></div>
+  </div>
+  <div id="bossbar" class="box"><b>파쇄자</b><span id="bossstate"></span><div class="bar"><i id="bossfill"></i></div></div>
+  <div id="mmwrap" class="box">
+    <canvas id="minimap" width="360" height="360"></canvas>
+    <div class="mmbtns"><button id="mapbtn">지도 M</button><button id="menubtn">메뉴 Esc</button></div>
+    <div id="fps"></div>
+  </div>
+  <div id="savedot">● 자동 저장됨</div>
+  <div id="feed"></div>
+  <div id="prompt"></div>
+  <div id="bottom">
+    <div id="abil">
+      <button class="ab" id="ab_dash"><b>Space</b>대시<span class="cd"></span></button>
+      <button class="ab" id="ab_q"><b>Q</b>충격파<span class="cd"></span></button>
+      <button class="ab" id="ab_e"><b>E</b>비콘<span class="cd"></span></button>
+      <button class="ab" id="ab_r"><b>R</b>일제포격<span class="cd"></span></button>
+    </div>
+    <div id="buildbar" class="box"></div>
+    <div id="fieldc"></div>
+  </div>
+</div>
+
+<div id="panel" class="box"><button id="pclose" aria-label="닫기">×</button><div id="pbody"></div></div>
+
+<div id="levelup" class="modal"><div class="inner">
+  <div id="lvtitle"></div>
+  <div class="sub">전투가 느려진 동안 선택하세요 · 1 / 2 / 3</div>
+  <div class="cards" id="lvcards"></div>
+</div></div>
+
+<div id="map" class="modal"><div class="inner box">
+  <h2>잿빛 화산지대 <small>세계 지도 · 영토 현황</small></h2>
+  <button id="mclose" class="btn">닫기 (M)</button>
+  <div id="mapgrid"></div>
+  <div id="mapside"></div>
+  <div class="logwrap"><h4 style="color:var(--brass);margin:4px 0">세계 기록 — 영구적인 변화</h4><ul id="maplog"></ul></div>
+</div></div>
+
+<div id="pause" class="modal"><div class="inner box">
+  <h2>일시 정지</h2>
+  <button class="btn" id="resume">계속하기</button>
+  <button class="btn" id="savebtn">지금 저장</button>
+  <button class="btn" id="sndbtn">소리: 켜짐</button>
+  <button class="btn" id="helpbtn">조작법 · 규칙</button>
+  <button class="btn" id="titlebtn">타이틀로 (저장 후)</button>
+  <button class="btn" id="newgame">새 세계 시작</button>
+  <div id="confirmnew">현재 세계가 영구히 삭제됩니다. 정말 새 세계를 시작할까요?
+    <div><button class="btn" id="newyes">삭제하고 시작</button><button class="btn" id="newno">취소</button></div></div>
+</div></div>
+
+<div id="help" class="modal"><div class="inner box">
+  <h2>싸우고, 건설하고, 확장하고, 살아남아라</h2>
+  <div class="keys">
+    <kbd>WASD</kbd><span>이동 — 무기는 자동으로 공격한다 (산탄총은 마우스 방향)</span>
+    <kbd>Space</kbd><span>대시 (짧은 무적)</span>
+    <kbd>Q</kbd><span>충격파 — 주 무기 속성의 광역 공격</span>
+    <kbd>E / 우클릭</kbd><span>지휘 비콘 설치 — 주변 시설이 비콘 지역을 우선 공격하고, 피해 증가 + 주 무기 속성 부여</span>
+    <kbd>R</kbd><span>요새 일제 포격 (처치로 충전)</span>
+    <kbd>1 – 7</kbd><span>시설 선택 → 좌클릭 설치 (Shift 연속 설치, 우클릭/X 취소). 요새의 빈 장착 지점에 놓으면 요새에 장착</span>
+    <kbd>F</kbd><span>상호작용 — 요새 관리, 시설 수리·강화, 폐허 탐색, 생존자 구조, 거점 건설</span>
+    <kbd>M / Tab</kbd><span>세계 지도 — 영토, 위협, 요새 이동 명령, 세계 기록, 도감</span>
+    <kbd>휠</kbd><span>확대/축소</span>
+  </div>
+  <p><b>속성 조합</b> — 빙결된 적에게 화염 = 열충격(2.5배), 빙결된 적에게 물리 = 파쇄. 번개는 금속 방벽을 통해 전도된다. 불타는 블로터가 죽으면 독성 폭발.</p>
+  <p><b>영토</b> — 지역의 네스트를 모두 파괴하면 거점 부지가 열린다. 거점을 지으면 아군 영토가 되어 고철을 생산한다. 방치된 적 지역의 위협이 높아지면 군락이 인접 지역으로 퍼지고, 거점을 습격한다.</p>
+  <p><b>패배는 세계에 남는다</b> — 전투 불능 시 고철 일부를 잃고 군락이 강해진다. 거점이 함락되면 폐허가 되고 영토를 잃는다. 요새가 대파되면 장착 시설이 고장 난다. 그래도 설계도·무기·유물은 사라지지 않는다.</p>
+  <p><b>보스 파쇄자</b> — 북쪽 중앙 지역. 전면 장갑은 피해를 70% 막는다. 돌진을 방벽이나 시설에 부딪히게 하면 기절하며 약점이 드러난다.</p>
+  <button class="btn" id="helpclose">시작하기</button>
+</div></div>
+
+<div id="title" class="modal show">
+  <div class="logo">BASTION ZERO</div>
+  <div class="tag2">액션 서바이벌 × 실시간 타워 디펜스 × 영토 개척 — 잿빛 화산지대</div>
+  <div id="tmain">
+    <button class="btn" id="contbtn">세계 이어하기</button>
+    <button class="btn" id="newbtn">새 개척 시작</button>
+  </div>
+  <div id="wpick" style="display:none">
+    <h3>시작 무기를 선택하라</h3>
+    <div class="cards" id="wcards"></div>
+    <button class="btn" id="backbtn">뒤로</button>
+  </div>
+  <div class="ver">MVP 빌드 · 진행 상황은 이 브라우저에 자동 저장됩니다</div>
+</div>
+
+<script src="js/data.js"></script>
+<script src="js/util.js"></script>
+<script src="js/art.js"></script>
+<script src="js/world.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
