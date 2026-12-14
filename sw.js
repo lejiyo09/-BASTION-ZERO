@@ -1,0 +1,29 @@
+// BASTION ZERO 서비스 워커 — 오프라인 실행용 캐시
+// 배포할 때마다 VERSION 을 올리면 새 파일로 교체된다 (저장 데이터는 localStorage 라 영향 없음)
+const VERSION = 'bz-2026-12-14a';
+const CORE = [
+  './', './index.html', './manifest.webmanifest',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
+  './js/data.js', './js/util.js', './js/nav.js', './js/art.js', './js/art2.js', './js/art3.js', './js/human.js',
+  './js/world.js', './js/ground.js', './js/story.js', './js/colony.js', './js/entities.js', './js/industry.js',
+  './js/command.js', './js/merchant.js', './js/dungeon.js', './js/ui.js', './js/main.js',
+];
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== 'bz-fonts').map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const req = e.request; if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  // 웹 글꼴: 한 번 받으면 캐시에서
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open('bz-fonts').then(c => c.match(req).then(hit => hit || fetch(req).then(r => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }).catch(() => hit))));
+    return;
+  }
+  if (url.origin !== location.origin) return;
+  // 게임 파일: 네트워크 우선(최신 배포 반영), 오프라인이면 캐시
+  e.respondWith(fetch(req).then(r => { if (r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(req, cp)); } return r; })
+    .catch(() => caches.match(req, { ignoreSearch: true }).then(hit => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined))));
+});

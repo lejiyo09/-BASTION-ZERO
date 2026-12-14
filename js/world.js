@@ -97,9 +97,8 @@ function structMaxHp(s) {
 
 // ---------- 세계 지형 생성: 산맥 · 균열 · 생물군계 장애물 · 위험 지대 · 랜드마크 ----------
 function biomeAt(x, y) {
-  // 경계를 자연스럽게 하려고 좌표를 흔들어 영토를 고른다
-  const wx = x + (hash2((x / 256) | 0, (y / 256) | 0 + 7) - 0.5) * 180, wy = y + (hash2((x / 256) | 0 + 3, (y / 256) | 0) - 0.5) * 180;
-  return SECTORS[sectorAt(clamp(wx, 0, WORLD - 1), clamp(wy, 0, WORLD - 1))].biome;
+  // 시각용 경계(바닥 청크와 동일한 노이즈 굴곡)
+  return groundBiome(x, y);
 }
 function ridgeInfo(a, b) { for (const r of RIDGES) if ((r[0] === a && r[1] === b) || (r[0] === b && r[1] === a)) return r; return null; }
 // 두 이웃 영토 경계 위의 점 (t: 경계 중앙 기준 오프셋)
@@ -206,7 +205,7 @@ function genTerrain() {
   for (const p of G.poi) if (p.k === 'landmark') { G.landmarks.push(p); addCircleObs(p.x, p.y, 70, 'landmark'); }
   // 5) 비충돌 장식
   for (let gx = 0; gx < WORLD; gx += 210) for (let gy = 0; gy < WORLD; gy += 210) {
-    if (hash2(gx * 7 + S.seed % 1000, gy * 13) > 0.24) continue;
+    if (hash2(gx * 7 + S.seed % 1000, gy * 13) > 0.3) continue;
     const x = gx + hash2(gx, gy + 1) * 190, y = gy + hash2(gx + 1, gy) * 190;
     if (blocked(x, y, -40)) continue;
     G.decor.push({ x, y, b: biomeAt(x, y), k: Math.floor(hash2(gx + 3, gy + 5) * 4), rot: hash2(gx, gy) * TAU });

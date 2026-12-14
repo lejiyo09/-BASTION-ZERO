@@ -70,31 +70,6 @@ function treeSprite(seed, dead) {
     g.fillStyle = 'rgba(170,230,80,0.35)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc((rng() - 0.5) * 40, (rng() - 0.5) * 40, 2 + rng() * 2, 0, TAU); g.fill(); }
   });
 }
-function spireSprite(seed) {
-  return mk(100, 120, (g) => {
-    const rng = mulberry32(seed); g.translate(50, 80);
-    g.fillStyle = 'rgba(30,50,70,0.35)'; ell(g, 10, 6, 36, 16); g.fill();
-    for (let i = 0; i < 5; i++) {
-      const x = (rng() - 0.5) * 40, h = 30 + rng() * 45, w = 7 + rng() * 7;
-      g.fillStyle = lg(g, x - w, 0, x + w, 0, [[0, '#e9fbff'], [0.5, '#9fd6ee'], [1, '#3a7090']]); poly(g, [[x - w, 4], [x - w * 0.2, -h], [x + w, 4]]); g.fill();
-      g.strokeStyle = '#2a5a78'; g.lineWidth = 1.4; g.stroke();
-      g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x - w * 0.2, -h); g.lineTo(x - w * 0.5, 0); g.stroke();
-    }
-  });
-}
-function crystalSprite(seed) {
-  return mk(100, 110, (g) => {
-    const rng = mulberry32(seed); g.translate(50, 70);
-    g.fillStyle = 'rgba(0,0,0,0.45)'; ell(g, 6, 6, 34, 14); g.fill();
-    for (let i = 0; i < 5; i++) {
-      const x = (rng() - 0.5) * 40, h = 26 + rng() * 40, w = 6 + rng() * 6, a = (rng() - 0.5) * 0.5;
-      g.save(); g.translate(x, 0); g.rotate(a);
-      g.fillStyle = lg(g, -w, 0, w, 0, [[0, '#2a1838'], [0.5, '#a05ae0'], [1, '#160c20']]); poly(g, [[-w, 0], [0, -h], [w, 0], [0, 6]]); g.fill();
-      g.strokeStyle = '#e0b0ff'; g.globalAlpha = 0.6; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -h); g.lineTo(0, 4); g.stroke(); g.globalAlpha = 1;
-      g.restore();
-    }
-  });
-}
 function buildingSprite(seed) {
   return mk(200, 200, (g) => {
     const rng = mulberry32(seed);
@@ -123,12 +98,23 @@ function hazSprite(k, seed, r) {
     const rng = mulberry32(seed); g.translate(r + 15, r + 15);
     const sh = noisy(rng, 22, r, 0.3);
     if (k === 'ice') {
+      g.fillStyle = 'rgba(60,90,120,0.25)'; poly(g, sh.map(([x, y]) => [x * 1.08 + 3, y * 1.08 + 5])); g.fill();
+      g.fillStyle = 'rgba(245,250,255,0.9)'; poly(g, sh.map(([x, y]) => [x * 1.1, y * 1.1])); g.fill();
       g.fillStyle = rg(g, -r * 0.2, -r * 0.2, 2, r, [[0, 'rgba(235,250,255,0.85)'], [0.7, 'rgba(160,215,240,0.7)'], [1, 'rgba(120,180,215,0.55)']]); poly(g, sh); g.fill();
       g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 1.2;
       for (let i = 0; i < 8; i++) { let x = (rng() - 0.5) * r, y = (rng() - 0.5) * r; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 3; j++) { x += (rng() - 0.5) * r * 0.5; y += (rng() - 0.5) * r * 0.5; g.lineTo(x, y); } g.stroke(); }
+      g.save(); poly(g, sh); g.clip(); g.fillStyle = 'rgba(255,255,255,0.22)'; for (let i = 0; i < 5; i++) { ell(g, (rng() - 0.5) * r, (rng() - 0.5) * r, r * (0.2 + rng() * 0.3), r * 0.05, -0.5); g.fill(); } g.restore();
+      g.strokeStyle = 'rgba(120,170,205,0.55)'; g.lineWidth = 2; poly(g, sh); g.stroke();
     } else {
+      g.fillStyle = 'rgba(40,30,16,0.75)'; poly(g, sh.map(([x, y]) => [x * 1.12, y * 1.12])); g.fill();
+      g.fillStyle = 'rgba(70,54,30,0.6)'; poly(g, sh.map(([x, y]) => [x * 1.05, y * 1.05])); g.fill();
       g.fillStyle = rg(g, 0, 0, 2, r, [[0, 'rgba(90,120,30,0.9)'], [0.7, 'rgba(60,80,20,0.85)'], [1, 'rgba(30,40,10,0.6)']]); poly(g, sh); g.fill();
+      g.save(); poly(g, sh); g.clip();
       for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(190,240,90,${0.2 + rng() * 0.3})`; g.beginPath(); g.arc((rng() - 0.5) * r * 1.4, (rng() - 0.5) * r * 1.4, 2 + rng() * 5, 0, TAU); g.fill(); }
+      for (let i = 0; i < 6; i++) { const x = (rng() - 0.5) * r * 1.2, y = (rng() - 0.5) * r * 1.2, s = 3 + rng() * 4; g.strokeStyle = 'rgba(210,250,140,0.55)'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, s, 0, TAU); g.stroke(); g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.arc(x - s * 0.4, y - s * 0.4, 1, 0, TAU); g.fill(); }
+      g.restore();
+      // 가장자리 갈대
+      for (let i = 0; i < 22; i++) { const [px, py] = sh[(rng() * sh.length) | 0], f = 0.95 + rng() * 0.15, x = px * f, y = py * f; g.strokeStyle = rng() < 0.5 ? '#5a7a2a' : '#7a8a3a'; g.lineWidth = 1.4; for (let k = 0; k < 3; k++) { const a = -Math.PI / 2 + (rng() - 0.5) * 1.2, l = 6 + rng() * 9; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } }
     }
   });
 }
@@ -161,13 +147,6 @@ function buildLandmarkSprites() {
     g.strokeStyle = '#2a1f18'; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + rng() * 0.3, l = 70 + rng() * 50; g.lineWidth = 14 - i * 0.6; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(Math.cos(a + 0.5) * l * 0.4, Math.sin(a + 0.5) * l * 0.4, Math.cos(a - 0.3) * l * 0.7, Math.sin(a - 0.3) * l * 0.7, Math.cos(a) * l, Math.sin(a) * l); g.stroke(); }
     g.fillStyle = rg(g, 0, 0, 4, 40, [[0, '#5a4030'], [1, '#1a120c']]); g.beginPath(); g.arc(0, 0, 36, 0, TAU); g.fill();
     g.fillStyle = 'rgba(170,230,80,0.5)'; for (let i = 0; i < 12; i++) { g.beginPath(); g.arc((rng() - 0.5) * 200, (rng() - 0.5) * 200, 3, 0, TAU); g.fill(); } });
-  SPR.lm.monolith = mk(160, 220, (g) => { g.translate(80, 170); g.fillStyle = 'rgba(0,0,0,0.5)'; ell(g, 16, 6, 60, 20); g.fill();
-    g.fillStyle = lg(g, -40, 0, 40, 0, [[0, '#1a1420'], [0.5, '#3a2e48'], [1, '#0c0810']]); poly(g, [[-36, 0], [-28, -150], [26, -158], [36, 0]]); g.fill(); g.strokeStyle = '#c27aff'; g.lineWidth = 2; g.stroke();
-    g.strokeStyle = 'rgba(194,122,255,0.8)'; g.lineWidth = 2; for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(-14, -130 + i * 24); g.lineTo(12, -126 + i * 24); g.stroke(); } });
-  SPR.lm.tower = mk(220, 240, (g) => { g.translate(110, 200); g.fillStyle = 'rgba(0,0,0,0.45)'; ell(g, 30, 0, 90, 30); g.fill();
-    g.strokeStyle = '#4a4a4e'; g.lineWidth = 6; g.beginPath(); g.moveTo(-50, 0); g.lineTo(-6, -170); g.lineTo(50, 0); g.moveTo(-36, -50); g.lineTo(36, -50); g.moveTo(-24, -100); g.lineTo(24, -100); g.stroke();
-    g.lineWidth = 3; g.strokeStyle = '#2a2a2e'; g.beginPath(); g.moveTo(-36, -50); g.lineTo(24, -100); g.moveTo(36, -50); g.lineTo(-24, -100); g.stroke();
-    g.fillStyle = '#c8913a'; g.beginPath(); g.arc(-6, -172, 10, 0, TAU); g.fill(); g.fillStyle = '#3a3a3e'; poly(g, [[-60, 10], [-20, -30], [10, 6]]); g.fill(); });
   SPR.lm.skull = mk(240, 200, (g) => { g.translate(120, 100); g.fillStyle = 'rgba(0,0,0,0.4)'; ell(g, 10, 14, 100, 66); g.fill();
     g.fillStyle = lg(g, -90, -60, 90, 60, [[0, '#e6dcc4'], [1, '#8a7c62']]); ell(g, 0, 0, 92, 62); g.fill(); g.strokeStyle = '#3a3020'; g.lineWidth = 3; g.stroke();
     g.fillStyle = '#1a120c'; ell(g, -34, -10, 20, 16); g.fill(); ell(g, 34, -10, 20, 16); g.fill(); ell(g, 0, 28, 10, 14); g.fill();
@@ -181,19 +160,6 @@ function buildLandmarkSprites() {
     g.fillStyle = lg(g, -120, -40, 120, 40, [[0, '#6a6e72'], [1, '#2a2c2e']]); poly(g, [[-120, -10], [-80, -38], [90, -30], [124, 0], [90, 30], [-80, 36]]); g.fill(); g.strokeStyle = '#141516'; g.lineWidth = 3; g.stroke();
     g.fillStyle = '#1a1a1a'; poly(g, [[10, -30], [40, -10], [20, 30], [-10, 20]]); g.fill(); g.fillStyle = 'rgba(255,120,40,0.5)'; g.beginPath(); g.arc(20, 0, 10, 0, TAU); g.fill();
     g.fillStyle = '#c8913a'; g.fillRect(-90, -6, 40, 12); });
-  // 중계 장치 (3종)
-  const relay = (cols, top) => mk(220, 260, (g) => { g.translate(110, 190);
-    g.fillStyle = 'rgba(0,0,0,0.45)'; ell(g, 14, 8, 90, 34); g.fill();
-    const hex = []; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; hex.push([Math.cos(a) * 80, Math.sin(a) * 30]); }
-    g.fillStyle = cols[0]; poly(g, hex); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 3; g.stroke();
-    g.fillStyle = lg(g, -24, 0, 24, 0, [[0, cols[1]], [0.5, cols[2]], [1, cols[1]]]); poly(g, [[-24, 0], [-14, -140], [14, -140], [24, 0]]); g.fill(); g.stroke();
-    for (let i = 0; i < 5; i++) { g.fillStyle = '#c8913a'; g.fillRect(-20 + i * 1.5, -20 - i * 26, 40 - i * 3, 5); }
-    top(g); });
-  SPR.relay = {
-    city: relay(['#3a3a3e', '#4a4a50', '#8a8a92'], g => { g.strokeStyle = '#9aa2a8'; g.lineWidth = 3; g.beginPath(); g.arc(0, -150, 26, Math.PI, 0); g.stroke(); g.beginPath(); g.arc(0, -150, 40, Math.PI * 1.1, -0.1); g.stroke(); g.fillStyle = '#ffd36a'; g.beginPath(); g.arc(0, -150, 9, 0, TAU); g.fill(); }),
-    forest: relay(['#2a3420', '#3a4a2a', '#7a9a4a'], g => { g.fillStyle = rg(g, 0, -156, 4, 30, [[0, '#e8ffb0'], [0.5, '#9be15d'], [1, '#2a4a10']]); g.beginPath(); g.arc(0, -156, 28, 0, TAU); g.fill(); g.strokeStyle = '#1a2a0a'; g.lineWidth = 2; g.stroke(); }),
-    snow: relay(['#4a5a68', '#6a7a88', '#c8d8e4'], g => { g.fillStyle = '#e8f6ff'; g.beginPath(); g.arc(0, -150, 30, Math.PI, 0); g.closePath(); g.fill(); g.strokeStyle = '#34424e'; g.lineWidth = 3; g.stroke(); g.strokeStyle = '#7fe0ff'; g.beginPath(); g.moveTo(0, -150); g.lineTo(26, -186); g.stroke(); }),
-  };
   SPR.record = mk(50, 50, (g) => { g.translate(25, 25); g.fillStyle = 'rgba(0,0,0,0.4)'; ell(g, 3, 5, 16, 10); g.fill();
     g.fillStyle = lg(g, -14, -10, 14, 10, [[0, '#8a7a5a'], [1, '#3a2e1c']]); g.fillRect(-14, -10, 28, 20); g.strokeStyle = '#1a120a'; g.lineWidth = 2; g.strokeRect(-14, -10, 28, 20);
     g.fillStyle = '#132a33'; g.fillRect(-9, -6, 18, 9); g.fillStyle = '#7fe0ff'; g.fillRect(-7, -4, 10, 2); g.fillRect(-7, 0, 6, 2); g.strokeStyle = '#9aa2a8'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(10, -10); g.lineTo(14, -22); g.stroke(); });
@@ -348,4 +314,4 @@ function buildCursors(size, hc) {
   }
 }
 
-function buildAllArt2() { buildBiomeTiles(); buildObstacleSprites(); buildLandmarkSprites(); buildStructSprites2(); buildWallSprites(); buildBossSprites2(); }
+function buildAllArt2() { buildObstacleSprites(); buildLandmarkSprites(); buildStructSprites2(); buildWallSprites(); buildBossSprites2(); }

@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>BASTION ZERO</title>
 <meta name="claude:search" content="BASTION ZERO is a playable browser action-survival, real-time tower defense and open-world base-building game. The player commands a mobile fortress across a huge continuous world of volcano, snow, forest, ruined city and abyss regions, fights hordes with auto-firing weapons, builds 16 kinds of turrets and drag-placed modular walls that enemies must path around or break, restores three relays guarded by bosses, rescues survivors who become colony residents with jobs, and follows a story with faction choices and three endings. Progress is saved persistently.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0908">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BASTION ZERO">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
@@ -409,8 +417,10 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/nav.js"></script>
 <script src="js/art.js"></script>
 <script src="js/art2.js"></script>
+<script src="js/art3.js"></script>
 <script src="js/human.js"></script>
 <script src="js/world.js"></script>
+<script src="js/ground.js"></script>
 <script src="js/story.js"></script>
 <script src="js/colony.js"></script>
 <script src="js/entities.js"></script>
@@ -420,5 +430,9 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/dungeon.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
+<script>
+// PWA: 오프라인 실행 · 설치 (http/https 에서만)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
 </body>
 </html>

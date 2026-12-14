@@ -331,20 +331,10 @@ function render(rdt) {
   else {
   // 생물군계 지형 타일
   const lo = z * DPR <= 1.3;
-  const tx0 = Math.max(0, Math.floor(v.x0 / TILE)), tx1 = Math.min(WORLD / TILE - 1, Math.floor(v.x1 / TILE));
-  const ty0 = Math.max(0, Math.floor(v.y0 / TILE)), ty1 = Math.min(WORLD / TILE - 1, Math.floor(v.y1 / TILE));
-  for (let ty_ = ty0; ty_ <= ty1; ty_++) for (let tx_ = tx0; tx_ <= tx1; tx_++) {
-    const b = tileBiome(tx_, ty_), ti = SPR.btiles[b][Math.floor(hash2(tx_, ty_) * 3)];
-    c.drawImage(ti, tx_ * TILE, ty_ * TILE, TILE + 0.5, TILE + 0.5);
-  }
+  drawGround(c, v);
   // 영토 색조 / 경계
-  S.sectors.forEach((s, i) => {
-    const o = sectorOrigin(i);
-    if (o.x > v.x1 || o.y > v.y1 || o.x + SECT < v.x0 || o.y + SECT < v.y0) return;
-    if (s.owner === 'player') { c.fillStyle = 'rgba(80,150,230,0.05)'; c.fillRect(o.x, o.y, SECT, SECT); }
-    else if (s.owner === 'enemy') { c.fillStyle = `rgba(120,10,0,${0.02 + s.threat / 1600})`; c.fillRect(o.x, o.y, SECT, SECT); }
-  });
-  c.strokeStyle = 'rgba(255,211,106,0.10)'; c.lineWidth = 4; c.setLineDash([30, 20]);
+  drawTerritoryTint(c);
+  c.strokeStyle = 'rgba(255,211,106,0.055)'; c.lineWidth = 3; c.setLineDash([24, 28]);
   for (let i = 1; i < GW; i++) { const p = i * SECT; if (p > v.x0 && p < v.x1) { c.beginPath(); c.moveTo(p, Math.max(0, v.y0)); c.lineTo(p, Math.min(WORLD, v.y1)); c.stroke(); } if (p > v.y0 && p < v.y1) { c.beginPath(); c.moveTo(Math.max(0, v.x0), p); c.lineTo(Math.min(WORLD, v.x1), p); c.stroke(); } }
   c.setLineDash([]);
   // 위험 지대 (스프라이트는 가까울 때만 만들고 멀어지면 버린다)
@@ -357,7 +347,7 @@ function render(rdt) {
     if (h.k === 'lava') { c.globalCompositeOperation = 'lighter'; glow(c, h.x, h.y, h.r * 1.4, `rgba(255,110,30,${0.18 + Math.sin(G.t * 1.5 + h.ph) * 0.08})`); c.globalCompositeOperation = 'source-over'; }
     else if (h.k === 'bog' && Math.random() < 0.02) addFx('smoke', h.x + rand(-h.r, h.r) * 0.6, h.y + rand(-h.r, h.r) * 0.6, 10, 'rgba(150,200,60,0.4)');
   }
-  for (const d of G.decor) { if (d.x < v.x0 - 60 || d.x > v.x1 + 60 || d.y < v.y0 - 60 || d.y > v.y1 + 60) continue; spr(c, SPR.decor[DECOR_BY_BIOME[d.b][d.k]], d.x, d.y, d.rot); }
+  for (const d of G.decor) { if (d.x < v.x0 - 60 || d.x > v.x1 + 60 || d.y < v.y0 - 60 || d.y > v.y1 + 60) continue; spr(c, SPR.decorB[d.b][d.k], d.x, d.y, d.rot); }
   // 지면 효과
   for (const p of G.patches) { c.globalCompositeOperation = 'lighter'; glow(c, p.x, p.y, p.r, `rgba(255,100,20,${Math.min(0.55, p.t * 0.3)})`); c.globalCompositeOperation = 'source-over'; }
   for (const cl of G.clouds) { c.fillStyle = `rgba(140,200,60,${Math.min(0.3, cl.t * 0.1)})`; c.beginPath(); c.arc(cl.x, cl.y, cl.r * (1 + Math.sin(G.t * 2) * 0.05), 0, TAU); c.fill(); }
@@ -385,10 +375,10 @@ function render(rdt) {
     if (p.x < v.x0 - 200 || p.x > v.x1 + 200 || p.y < v.y0 - 260 || p.y > v.y1 + 200) continue;
     if (p.k === 'relay') {
       const st = S.story.relays[p.id].st;
-      spr(c, SPR.relay[p.id], p.x, p.y - 70);
+      spr(c, SPR.relay[p.id], p.x, p.y - 85);
       c.globalCompositeOperation = 'lighter';
       const on = st === 'done', col = on ? 'rgba(127,224,255,0.7)' : st === 'ready' ? 'rgba(255,211,106,0.7)' : 'rgba(255,90,60,0.35)';
-      glow(c, p.x, p.y - 150, (on ? 46 : 26) + Math.sin(G.t * 3) * 5, col);
+      glow(c, p.x, p.y - 178, (on ? 46 : 26) + Math.sin(G.t * 3) * 5, col);
       if (on) { c.strokeStyle = 'rgba(127,224,255,0.25)'; c.lineWidth = 2; c.beginPath(); c.arc(p.x, p.y, 120 + (G.t * 60) % 200, 0, TAU); c.stroke(); }
       c.globalCompositeOperation = 'source-over';
     } else if (p.k === 'record') { if (S.story.got[p.id]) continue; spr(c, SPR.record, p.x, p.y); c.globalCompositeOperation = 'lighter'; glow(c, p.x, p.y, 26 + Math.sin(G.t * 4) * 4, 'rgba(127,224,255,0.45)'); c.globalCompositeOperation = 'source-over'; }
@@ -453,7 +443,7 @@ function render(rdt) {
       case 'crystal': spr(c, SPR.ob.crystal[sd % 2], o.x, o.y - o.r * 0.4, 0, o.r / 34); break;
     }
   }
-  if (!G.dg) for (const p of G.landmarks) { if (p.x < v.x0 - 200 || p.x > v.x1 + 200 || p.y < v.y0 - 260 || p.y > v.y1 + 200) continue; const sp = SPR.lm[p.id]; if (sp) spr(c, sp, p.x, p.y - (p.id === 'monolith' || p.id === 'tower' || p.id === 'spires' ? 50 : 0), 0, p.id === 'spires' ? 1.6 : 1); }
+  if (!G.dg) for (const p of G.landmarks) { if (p.x < v.x0 - 200 || p.x > v.x1 + 200 || p.y < v.y0 - 260 || p.y > v.y1 + 200) continue; const sp = SPR.lm[p.id]; if (sp) spr(c, sp, p.x, p.y - (p.id === 'monolith' || p.id === 'tower' || p.id === 'spires' ? 50 : 0), 0, p.id === 'spires' ? 1.25 : 1); }
   // 투사체
   for (const b of G.projs) drawProj(c, b);
   // 공중 적
@@ -514,9 +504,6 @@ function hoverClickable() {
   return false;
 }
 // 생물군계 타일 경계를 섞어 영토 경계가 격자처럼 보이지 않게
-function tileBiome(tx, ty) { const k = ty * 64 + tx; let b = TB_CACHE[k]; if (!b) b = TB_CACHE[k] = biomeAt(tx * TILE + TILE / 2, ty * TILE + TILE / 2); return b; }
-const TB_CACHE = {};
-const DECOR_BY_BIOME = { volcano: [0, 4, 3, 1], snow: [0, 2, 5, 1], forest: [1, 0, 5, 2], city: [2, 3, 5, 0], abyss: [4, 1, 4, 0] };
 function drawProj(c, b) {
   if (b.kind === 'shell') {
     if (b.t < 0) return;
@@ -669,7 +656,7 @@ function frame(ts) {
 // ---------- 부트 ----------
 function boot() {
   resize();
-  buildAllArt(); buildAllArt2(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildFortressSprite({});
+  buildAllArt(); buildAllArt2(); buildArt3(); buildGroundTextures(); buildBiomeDecor(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildFortressSprite({});
   applyCursorSettings(); SFX.on = SETTINGS.sound;
   $('newbtn').onclick = () => { SFX.init(); showWeaponPick(); };
   $('contbtn').onclick = () => { SFX.init(); if (loadGame()) startGame(true); else notify('저장 데이터를 읽을 수 없다.', 'bad'); };

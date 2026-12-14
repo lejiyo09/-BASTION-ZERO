@@ -430,41 +430,6 @@ function buildOutpostSprites() {
 // ---------------- 지형 ----------------
 const TILE = 256;
 function buildTerrain() {
-  SPR.tiles = [];
-  for (let v = 0; v < 6; v++) {
-    SPR.tiles.push(mk(TILE, TILE, (g) => {
-      const rng = mulberry32(1000 + v * 77);
-      g.fillStyle = '#2e2520'; g.fillRect(0, 0, TILE, TILE);
-      for (let i = 0; i < 26; i++) {
-        const x = rng() * TILE, y = rng() * TILE, r = 20 + rng() * 60;
-        const col = rng() < 0.5 ? 'rgba(78,62,50,0.2)' : 'rgba(18,14,12,0.2)';
-        for (const ox of [-TILE, 0, TILE]) for (const oy of [-TILE, 0, TILE]) {
-          g.fillStyle = rg(g, x + ox, y + oy, 0, r, [[0, col], [1, 'rgba(0,0,0,0)']]);
-          g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
-        }
-      }
-      for (let i = 0; i < 900; i++) {
-        const x = rng() * TILE, y = rng() * TILE, c = rng();
-        g.fillStyle = c < 0.5 ? 'rgba(120,105,92,0.18)' : c < 0.9 ? 'rgba(10,8,6,0.25)' : 'rgba(255,120,40,0.18)';
-        g.fillRect(x, y, 1 + rng() * 1.5, 1 + rng() * 1.5);
-      }
-      // 균열
-      const nc = 1 + Math.floor(rng() * 3);
-      for (let c = 0; c < nc; c++) {
-        let x = rng() * TILE, y = rng() * TILE, a = rng() * TAU; const pts = [[x, y]];
-        for (let k = 0; k < 9; k++) { a += (rng() - 0.5) * 1.2; x += Math.cos(a) * 14; y += Math.sin(a) * 14; pts.push([x, y]); }
-        g.strokeStyle = 'rgba(8,5,4,0.75)'; g.lineWidth = 2.4; g.beginPath(); pts.forEach(([px, py], i) => i ? g.lineTo(px, py) : g.moveTo(px, py)); g.stroke();
-        if (v % 2 === 0) { g.strokeStyle = 'rgba(255,100,30,0.35)'; g.lineWidth = 0.9; g.stroke(); }
-      }
-      // 자갈
-      for (let i = 0; i < 18; i++) {
-        const x = rng() * TILE, y = rng() * TILE, r = 1.5 + rng() * 3.5;
-        g.fillStyle = '#1a1512'; ell(g, x + 0.8, y + 1, r, r * 0.75); g.fill();
-        g.fillStyle = '#5a4e45'; ell(g, x, y, r, r * 0.75); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.12)'; ell(g, x - r * 0.3, y - r * 0.3, r * 0.4, r * 0.3); g.fill();
-      }
-    }));
-  }
   // 장식물
   SPR.decor = [];
   SPR.decor.push(mk(70, 60, (g) => { // 바위 무더기
