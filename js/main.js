@@ -123,7 +123,7 @@ function startGame(fromSave, weapon) {
   G.enemies = []; G.projs = []; G.pickups = []; G.fx = []; G.bolts = []; G.texts = []; G.patches = []; G.clouds = []; G.tele = []; G.mines = []; G.events = []; G.radio = []; G.radioCur = null;
   G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
   if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0 }); S.ground = []; }
-  G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false;
+  G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null;
   G.raid = null; G.boss = null; G.guardian = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
   timers.length = 0;
   refreshStats();
@@ -178,7 +178,7 @@ function update(dt, rdt) {
   const dg = !!G.dg; // 던전 안: 지상 세계(요새·시설·생산·습격·이야기·세계 시간)는 멈춘다
   if (!dg) updateFortress(dt);
   updatePlayer(dt);
-  if (!dg) { updateFog(dt); updateStructs(dt); }
+  if (!dg) { updateFog(dt); updateStructs(dt); streamNests(dt); }
   updateEnemies(dt);
   updateColony(dt);
   if (!dg) updateIndustry(dt);
@@ -188,6 +188,7 @@ function update(dt, rdt) {
   updateTimers(dt);
   updateFx(dt);
   updateChannel(dt);
+  if (G.ib) updateInterior(dt);
   S.recallT = Math.max(0, S.recallT - dt);
   if (G.beacon) { G.beacon.t += dt; if (P.traits.beaconpulse) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
   if (!dg) {
@@ -198,6 +199,7 @@ function update(dt, rdt) {
     G.simT += dt; if (G.simT >= 5) { G.simT = 0; worldTick(); updateLootBags(); }
   } else { updateRadio(dt); if (G.dg) updateDungeon(dt); }
   if (G.dgExitReq) exitDungeon(G.dgExitReq);
+  if (G.ibExitReq) { G.ibExitReq = null; leaveBuilding(true); }
   G.interact = findInteract();
   if (G.pendingLv > 0 && !G.levelOpen && !P._down) openLevelUp();
 }
@@ -349,6 +351,7 @@ function render(rdt) {
   c.translate(VW / 2 + shx, VH / 2 + shy); c.scale(z, z); c.translate(-G.cam.x, -G.cam.y);
   let obs = G.tmp3 || (G.tmp3 = []); obs.length = 0;
   if (G.dg) { drawDungeonFloor(c, v); drawResidents(c, v); }
+  else if (G.ib) { drawInteriorFloor(c, v); drawResidents(c, v); }
   else {
   // 생물군계 지형 타일
   const lo = z * DPR <= 1.3;
@@ -378,6 +381,7 @@ function render(rdt) {
   obs = OBST.grid.query((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, Math.max(v.x1 - v.x0, v.y1 - v.y0) / 2 + 260, G.tmp3 || (G.tmp3 = []));
   for (const o of obs) {
     if (o.c) { if (o.kind !== 'chasm' || o.x + o.r * 1.3 < v.x0 || o.x - o.r * 1.3 > v.x1 || o.y + o.r * 1.3 < v.y0 || o.y - o.r * 1.3 > v.y1) continue; spr(c, SPR.ob.chasm[o.seed % 3], o.x, o.y, (o.seed % 628) / 100, o.r / 80); if (o.seal) { c.strokeStyle = `rgba(194,122,255,${0.4 + Math.sin(G.t * 3 + o.x) * 0.2})`; c.lineWidth = 3; c.beginPath(); c.arc(o.x, o.y, o.r * 0.7, 0, TAU); c.stroke(); } continue; }
+    if (o.kind !== 'bldg') continue; // 진입 가능한 건물 · 실내 벽은 따로 그린다
     if (o.x + o.w / 2 < v.x0 || o.x - o.w / 2 > v.x1 || o.y + o.h / 2 < v.y0 || o.y - o.h / 2 > v.y1) continue;
     c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(o.x - o.w / 2 + 10, o.y - o.h / 2 + 14, o.w, o.h);
     c.drawImage(lo ? SPR.ob.bldg[o.v].lo : SPR.ob.bldg[o.v], o.x - o.w / 2, o.y - o.h / 2, o.w, o.h);
@@ -451,6 +455,7 @@ function render(rdt) {
   }
   // 입체 장애물(바위·나무·첨탑·결정·산맥·랜드마크): 유닛 위에 그려 깊이감
   if (G.dg) drawDungeonWalls(c, v);
+  if (!G.dg && !G.ib) drawBuildings(c, v);
   for (const o of obs) {
     if (!o.c || o.kind === 'chasm') continue;
     const R = o.r * 1.35; if (o.x + R < v.x0 || o.x - R > v.x1 || o.y + R < v.y0 - 60 || o.y - R > v.y1) continue;
@@ -472,6 +477,7 @@ function render(rdt) {
   for (const e of G.enemies) { if (!e.air || e.dead || e.x < v.x0 - 80 || e.x > v.x1 + 80 || e.y < v.y0 - 80 || e.y > v.y1 + 80) continue; drawEnemy(c, e); }
   // 효과
   drawFx(c, v);
+  if (G.ib) drawInteriorOverlay(c, v);
   // 보스 예고
   for (const t of G.tele) {
     const k = 1 - t.t / t.t0;
@@ -488,10 +494,10 @@ function render(rdt) {
   drawCommandWorld(c);
   drawCrosshair(c);
   // 탐사 안개 (40×40 저해상도 → 확대하면 부드러운 경계)
-  if (!G.dg) { c.imageSmoothingEnabled = true; c.drawImage(fogCanvas(), 0, 0, WORLD, WORLD); }
+  if (!G.dg && !G.ib) { c.imageSmoothingEnabled = true; c.drawImage(fogCanvas(), 0, 0, WORLD, WORLD); }
   // 추적 경로 표시
   const tr = S.track || mainGoal();
-  if (tr && tr.x !== undefined && !(P._down > 0) && !G.dg) {
+  if (tr && tr.x !== undefined && !(P._down > 0) && !G.dg && !G.ib) {
     G.trRouteT = (G.trRouteT || 0) - rdt;
     if (G.trRouteT <= 0 || !G.trRoute) { G.trRouteT = 0.7; G.trRoute = routeBetween(P.x, P.y, tr.x, tr.y) || [tr]; }
     c.strokeStyle = 'rgba(159,230,255,0.35)'; c.lineWidth = 6; c.setLineDash([2, 22]); c.lineDashOffset = -G.t * 40; c.lineCap = 'round';
@@ -618,6 +624,7 @@ function drawBuildGhost(c) {
 function drawIndicators(c) {
   const z = G.cam.z, items = [];
   if (G.dg) { if (G.dgBoss && !G.dgBoss.dead) items.push({ x: G.dgBoss.x, y: G.dgBoss.y, col: '#ff5a3a', label: G.dgBoss.wname }); if (G.dg.chest && !G.dg.chest.open) items.push({ x: G.dg.chest.x, y: G.dg.chest.y, col: '#ffd36a', label: '보관함' }); }
+  else if (G.ib) { if (G.ibBoss && !G.ibBoss.dead && !G.ibBoss.dorm) items.push({ x: G.ibBoss.x, y: G.ibBoss.y, col: '#ff5a3a', label: G.ibBoss.wname }); }
   else {
   const f = S.fortress; items.push({ x: f.x, y: f.y, col: '#ffd36a', label: '요새' });
   if (G.boss && !G.boss.dead) items.push({ x: G.boss.x, y: G.boss.y, col: '#ff5a3a', label: '파쇄자' });
@@ -706,7 +713,12 @@ function boot() {
   $('radio').onclick = skipRadio;
   $('sclose').onclick = closeShop;
   $('rclose').onclick = closeResearch; $('rbtn').onclick = () => G.researchOpen ? closeResearch() : openResearch();
-  $('mapcv').onclick = e => { const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * WORLD, y = (e.clientY - r.top) / r.height * WORLD; G.mapSel = sectorAt(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1)); renderMap(); };
+  // 큰 지도: 클릭 = 영토 선택, 끌기 = 이동, 휠 = 확대/축소
+  const mcv = $('mapcv'), mapPt = e => { const r = mcv.getBoundingClientRect(), w = G.mapWinCur || { x0: 0, y0: 0, s: WORLD }; return { x: w.x0 + (e.clientX - r.left) / r.width * w.s, y: w.y0 + (e.clientY - r.top) / r.height * w.s, r }; };
+  mcv.onmousedown = e => { G.mapDrag = { x: e.clientX, y: e.clientY, cx: G.mapCx, cy: G.mapCy, moved: false }; };
+  mcv.onmousemove = e => { const d = G.mapDrag; if (!d || !(e.buttons & 1)) return; const r = mcv.getBoundingClientRect(), w = G.mapWinCur, k = w.s / r.width; if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 5) d.moved = true; if (d.moved) { G.mapCx = d.cx - (e.clientX - d.x) * k; G.mapCy = d.cy - (e.clientY - d.y) * k; renderMap(); } };
+  mcv.onclick = e => { if (G.mapDrag && G.mapDrag.moved) { G.mapDrag = null; return; } G.mapDrag = null; const p = mapPt(e); G.mapSel = sectorAt(clamp(p.x, 0, WORLD - 1), clamp(p.y, 0, WORLD - 1)); renderMap(); };
+  mcv.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); const p = mapPt(e); const z = clamp((G.mapZ ?? 1) + (e.deltaY < 0 ? 1 : -1), 0, MAP_ZOOMS.length - 1); if (z === G.mapZ) return; const w0 = G.mapWinCur, fx = (p.x - w0.x0) / w0.s, fy = (p.y - w0.y0) / w0.s; G.mapZ = z; const s = MAP_ZOOMS[z]; G.mapCx = p.x - fx * s + s / 2; G.mapCy = p.y - fy * s + s / 2; renderMap(); }, { passive: false });
   document.addEventListener('visibilitychange', () => { if (document.hidden && S && !G.title) saveGame(true); });
   window.addEventListener('beforeunload', () => { if (S && !G.title) saveGame(true); });
   showTitle();

@@ -5,11 +5,16 @@
 // ============================================================
 
 // ---------- 하나의 연속 세계 ----------
-// 5×5 영토 단위(각 2000px)로 나뉜 10000×10000 연속 월드. 영토는 전략 단위일 뿐 실제 공간은 이어져 있다.
-const SECT = 2000, GW = 5, GH = 5, WORLD = SECT * GW;
+// 15×15 영토 단위(각 2000px)로 나뉜 30000×30000 연속 월드. 영토는 전략 단위일 뿐 실제 공간은 이어져 있다.
+// 이전 세계(5×5)는 그대로 중앙 5×5 에 놓인다: 이전 영토 k → SI(k)
+const SECT = 2000, GW = 15, GH = 15, WORLD = SECT * GW;
+const CORE_N = 5, CORE_OFF = 5, CORE_OX = CORE_OFF * SECT; // 중앙 영역의 시작 칸 / 좌표 오프셋(10000)
+// 건물 내부 공간: 플레이 가능한 세계(WORLD) 동쪽 바깥의 별도 띠(x 30000~32000). 바깥 세계와 같은 좌표계라 실내에 있어도 바깥은 계속 돌아간다
+const PHYS = WORLD + 2000, IPLANE_X = WORLD + 1000;
+const SI = k => (((k / CORE_N) | 0) + CORE_OFF) * GW + (k % CORE_N) + CORE_OFF;
 const GRID = GW; // 이전 코드 호환
 const SAVE_KEY = 'bastion_zero_save_v1'; // 키는 유지: 기존 저장을 그대로 읽고 v2 로 변환
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const SETTINGS_KEY = 'bastion_zero_settings';
 
 const ELEM = {
@@ -35,10 +40,10 @@ const BIOMES = {
              enemy: { flyer: 1.3, brute: 1.3 } },
 };
 
-// ---------- 영토 (index = gy*5 + gx) ----------
+// ---------- 중앙 영토 (이전 세계, index = gy*5 + gx) ----------
 // region: center(중앙 영역: 초기 활동) / outer(외곽) / core(핵심 위험)
 // old: 이전 버전(3×3) 구역 번호 — 저장 데이터 변환에 사용
-const SECTORS = [
+const CORE25 = [
   // 0행 — 북부 설원
   { name: '망각의 설원 서부', biome: 'snow', region: 'outer', owner: 'enemy', threat: 40, nests: 2, landmark: 'colossus' },
   { name: '서리 이빨 고개',   biome: 'snow', region: 'outer', owner: 'enemy', threat: 45, nests: 2, landmark: 'spires' },
@@ -70,29 +75,65 @@ const SECTORS = [
   { name: '그을린 폐허',     biome: 'volcano', region: 'center', owner: 'enemy', threat: 16, nests: 1, landmark: 'forge', old: 8 },
   { name: '고철 하치장',     biome: 'city', region: 'outer', owner: 'enemy', threat: 35, nests: 2, landmark: 'tower', tunnel: 'b' },
 ];
-const OLD_SECTOR_TO_NEW = [11, 19, 13, 16, 17, 18, 21, 22, 23];
-const START_SECTOR = 22, CORE_SECTOR = 12, SIGNAL_SECTOR = 17;
+const OLD_SECTOR_TO_NEW = [11, 19, 13, 16, 17, 18, 21, 22, 23]; // v1(3×3) → v2(5×5) 영토 번호
+
+// ---------- 바깥 영토 200개 (고정 데이터: 저장 시드와 무관하게 이름·생물군계가 항상 같다) ----------
+// 방향으로 큰 생물군계 띠를 정하고 해시로 섞는다: 북 설원 · 서 숲 · 동 도시 · 남 화산
+const OUTER_NAMES = {
+  snow:    { a: ['서리', '빙결', '눈꽃', '백야', '얼음송곳', '침묵의', '푸른 서리', '창백한', '극야', '설맹'], b: ['평원', '능선', '계곡', '고원', '분지', '빙하', '폐촌', '관측 기지', '협곡', '호수', '설원', '고개'] },
+  forest:  { a: ['포자', '독안개', '썩은', '이끼', '가시', '균사', '검은 잎', '안개', '덩굴', '늪지'], b: ['숲', '습지', '골짜기', '덤불', '수림', '연못', '마을 터', '동굴 입구', '강변', '농장 터', '언덕', '벌목장'] },
+  city:    { a: ['녹슨', '무너진', '버려진', '침묵한', '폐쇄된', '검게 탄', '잿빛', '부서진', '침수된', '정전된'], b: ['주택가', '산업단지', '역사', '항만', '병원 구역', '상가', '물류 기지', '연구 단지', '아파트 단지', '발전소', '정비창', '교차로'] },
+  volcano: { a: ['잿불', '유황', '용암', '그을린', '흑요석', '불씨', '열기', '화산재', '붉은', '타오르는'], b: ['평원', '협곡', '광산', '분화구', '고개', '제련소', '채석장', '열수 지대', '단층', '폐광촌', '강줄기', '능선'] },
+};
+const OUTER_LANDMARK = { snow: ['colossus', 'spires', 'observatory'], forest: ['deadtree'], city: ['tower'], volcano: ['skull', 'forge', 'wreck'] };
+function sectorHash(i, k) { let h = (i * 374761393 + k * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+function outerSector(i) {
+  const gx = i % GW, gy = (i / GW) | 0, cx = gx - 7, cy = gy - 7, ring = Math.max(Math.abs(cx), Math.abs(cy)) - 2; // 1~5
+  const ang = Math.atan2(cy, cx);
+  // 방향 가중치 + 해시 흔들림
+  const w = { city: Math.cos(ang), volcano: Math.sin(ang), forest: -Math.cos(ang), snow: -Math.sin(ang) };
+  for (const k in w) w[k] += (sectorHash(i, k.length) - 0.5) * 0.9;
+  let biome = 'volcano', best = -9; for (const k in w) if (w[k] > best) { best = w[k]; biome = k; }
+  const N = OUTER_NAMES[biome], a = N.a[(sectorHash(i, 11) * N.a.length) | 0], b = N.b[(sectorHash(i, 12) * N.b.length) | 0];
+  const lm = sectorHash(i, 13) < 0.45 ? OUTER_LANDMARK[biome][(sectorHash(i, 14) * OUTER_LANDMARK[biome].length) | 0] : 'none';
+  const threat = Math.round(22 + ring * 9 + sectorHash(i, 15) * 10);
+  return { name: a + ' ' + b, biome, region: ring >= 4 ? 'far' : 'outer', owner: 'enemy', threat, nests: 1 + ((sectorHash(i, 16) * (ring >= 3 ? 3 : 2)) | 0) + (ring >= 5 ? 1 : 0), landmark: lm, ring, outer: true };
+}
+const SECTORS = (() => {
+  const a = new Array(GW * GH);
+  CORE25.forEach((m, k) => { a[SI(k)] = Object.assign({ c25: k, ring: 0 }, m); });
+  const used = new Set(CORE25.map(m => m.name));
+  for (let i = 0; i < a.length; i++) if (!a[i]) {
+    const m = outerSector(i);
+    if (used.has(m.name)) { const gx = i % GW, gy = (i / GW) | 0; m.name += ' ' + (gy < 7 ? '북' : gy > 7 ? '남' : '') + (gx < 7 ? '서' : gx > 7 ? '동' : '') + '부'; let n = 2; const b = m.name; while (used.has(m.name)) m.name = b + ' ' + n++; }
+    used.add(m.name); a[i] = m;
+  }
+  return a;
+})();
+const CORE_IDX = CORE25.map((m, k) => SI(k)); // 이전 세계 영토 순서(지형 생성 순서 보존용)
+const START_SECTOR = SI(22), CORE_SECTOR = SI(12), SIGNAL_SECTOR = SI(17);
 const LAIR_SECTOR = SECTORS.findIndex(s => s.lair);
 const REGION_NAME = '잿빛 화산지대'; // 이전 코드 호환
 
 // 산맥(통과 불가) — 영토 경계를 따라 놓이고, passes 위치(경계 중앙 기준 오프셋)에 고개가 열려 있다.
 // [a, b, passes] : 영토 a 와 b 사이 경계. passes 가 빈 배열이면 완전히 막힌 경계.
-const RIDGES = [
+const RIDGES25 = [
   [10, 11, [0]], [15, 16, null], [20, 21, [0]], [5, 6, null],          // 숲 ↔ 화산/설원 (서쪽 산맥)
   [6, 11, [-300]], [8, 13, [300]],                                      // 북쪽 산맥 (설원 ↔ 화산)
   [13, 14, [0]], [18, 19, [0]], [23, 24, [100]], [8, 9, null], [9, 14, [0]], // 동쪽 산맥 (도시)
   [0, 5, [250]], [1, 6, null], [3, 8, [-200]],                          // 설원 내부 능선
 ];
+const RIDGES = RIDGES25.map(([a, b, p]) => [SI(a), SI(b), p]);
 // 숨겨진 지하 통로(폐광): 같은 문자끼리 연결된다
 const TUNNEL_NAME = { a: '버려진 폐광 갱도', b: '지하 화물 터널' };
 
 // ---------- 주 목표: 심연의 근원 추적 ----------
 const RELAYS = {
-  city:   { name: '잔향탑',       sector: 14, guardian: 'echo',   unlock: ['sniper', 'repair'], reward: '요새 스캔 범위 확장 · 숨겨진 폐허 위치 공개',
+  city:   { name: '잔향탑',       sector: SI(14), guardian: 'echo',   unlock: ['sniper', 'repair'], reward: '요새 스캔 범위 확장 · 숨겨진 폐허 위치 공개',
             lore: '잔향탑 기록 #77: "파동의 첫 진원지는 균열이 아니라 우리 공명망의 제어 신호였다. 인간이 만든 시스템이 심연을 깨웠다."' },
-  forest: { name: '생태 관측소', sector: 10, guardian: 'plague', unlock: ['mine', 'decoy'],    reward: '몬스터 도감 전체 해독 · 적응 분석 정밀화 · 독성 늪 피해 감소',
+  forest: { name: '생태 관측소', sector: SI(10), guardian: 'plague', unlock: ['mine', 'decoy'],    reward: '몬스터 도감 전체 해독 · 적응 분석 정밀화 · 독성 늪 피해 감소',
             lore: '생태 관측소 기록: "군락들은 서로 신호를 주고받는다. 네스트는 생물학적 중계기다. 우리가 그들의 망 위에 우리의 망을 덮어씌웠다."' },
-  snow:   { name: '중앙 관측소', sector: 2,  guardian: 'iron',   unlock: ['flak', 'shield'],   reward: '핵의 위치와 접근 경로 확보 · 요새 공명 도약 기능',
+  snow:   { name: '중앙 관측소', sector: SI(2),  guardian: 'iron',   unlock: ['flak', 'shield'],   reward: '핵의 위치와 접근 경로 확보 · 요새 공명 도약 기능',
             lore: '중앙 관측소 보안 로그: "ORPHEUS 가 접속을 승인함. 인간 변수 1 명 감지. 중계 복구 진행 시 공명핵 재가동 확률 94%."' },
 };
 const RELAY_ORDER = ['city', 'forest', 'snow'];

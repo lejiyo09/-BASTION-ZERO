@@ -3,11 +3,11 @@
 // 길찾기 · 충돌 — 정적 지형 장애물, 방벽 격자, A* 경로 탐색
 // 격자 셀 = NAV(50px). 방벽은 이 격자에 정렬되어 자동 연결된다.
 // ============================================================
-const NAVN = WORLD / NAV;                    // 200
+const NAVN = PHYS / NAV;                     // 640 (실내 공간 포함)
 const NAVS = new Uint8Array(NAVN * NAVN);    // 정적: 1 = 통과 불가 지형
 const NAVD = new Uint8Array(NAVN * NAVN);    // 결합: 0 빈칸, 1 지형, 2 시설/방벽(파괴 가능), 3 게이트(적만 막힘)
 const WALLMAP = new Map();                   // 셀 → 방벽 시설
-const OBST = { circles: [], rects: [], grid: new Grid(WORLD, 250) };
+const OBST = { circles: [], rects: [], grid: new Grid(PHYS, 250) };
 const cellX = x => clamp((x / NAV) | 0, 0, NAVN - 1);
 const cellC = c => c * NAV + NAV / 2;
 

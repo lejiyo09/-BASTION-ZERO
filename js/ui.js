@@ -106,7 +106,8 @@ function updateHud(dt) {
     $('secname').textContent = dd.name; $('secbio').textContent = '숨겨진 던전 — 지상 세계는 멈춰 있다';
     $('secown').textContent = '던전'; $('secown').className = 'own enemy';
     $('thfill').style.width = G.dg.tier + '%'; $('thtxt').textContent = `위협 ${Math.round(G.dg.tier)} · 방 ${G.dg.room}/3`;
-  } else {
+  } else if (G.ib) interiorHud();
+  else {
   const si = sectorAt(P.x, P.y), sec = S.sectors[si];
   $('secname').textContent = SECTORS[si].name;
   $('secbio').textContent = BIOMES[SECTORS[si].biome].name + ' — ' + BIOMES[SECTORS[si].biome].fx;
@@ -122,13 +123,13 @@ function updateHud(dt) {
   setCd('ab_b', S.recallT / 90);
   $('ab_e').classList.toggle('on', !!G.beacon);
   // 보스/수호자 바
-  const boss = G.dgBoss && !G.dgBoss.dead ? G.dgBoss : G.boss && !G.boss.dead ? G.boss : G.guardian && !G.guardian.dead ? G.guardian : G.core && !G.core.dead ? G.core : null;
+  const boss = G.dgBoss && !G.dgBoss.dead ? G.dgBoss : G.ibBoss && !G.ibBoss.dead && !G.ibBoss.dorm ? G.ibBoss : G.boss && !G.boss.dead ? G.boss : G.guardian && !G.guardian.dead ? G.guardian : G.core && !G.core.dead ? G.core : null;
   const bb = $('bossbar');
   if (boss) {
     bb.style.display = 'block';
     $('bossname').textContent = boss.warden ? boss.wname : boss.type === 'boss' ? '파쇄자' : boss.type === 'guardian' ? boss.gd.name : 'ORPHEUS 방어기';
     $('bossfill').style.width = (boss.hp / boss.maxhp * 100) + '%';
-    $('bossstate').textContent = boss.warden ? (boss.enr ? '격노 — 충격파가 연달아 떨어진다' : '붉은 원을 피하라 · 하수인 소환') : boss.type === 'boss' ? (boss.stun > 0 ? '약점 노출!' : '전면 장갑') : boss.type === 'core' ? (boss.shielded ? '방어막 — 첨탑을 먼저 파괴' : '방어막 해제!') : '경고 구역을 피하라';
+    $('bossstate').textContent = boss.ibBoss ? '실내 수호 개체 — 좁은 통로를 이용하라' : boss.warden ? (boss.enr ? '격노 — 충격파가 연달아 떨어진다' : '붉은 원을 피하라 · 하수인 소환') : boss.type === 'boss' ? (boss.stun > 0 ? '약점 노출!' : '전면 장갑') : boss.type === 'core' ? (boss.shielded ? '방어막 — 첨탑을 먼저 파괴' : '방어막 해제!') : '경고 구역을 피하라';
   } else bb.style.display = 'none';
   // 건설 바
   for (const b of $('buildbar').children) {
@@ -162,7 +163,7 @@ function currentObjectives() {
   return out;
 }
 function renderObjectives() {
-  const list = currentObjectives(), P = S.player, box = $('objbox');
+  const list = currentObjectives(), P = pWorld(), box = $('objbox');
   G.objs = list;
   const tagName = { MAIN: 'MAIN STORY', LOCAL: 'LOCAL STORY', REGION: 'REGION', EVENT: 'WORLD EVENT', DUNGEON: 'DUNGEON' };
   const html = list.map((o, i) => {
@@ -190,17 +191,34 @@ function fogCanvas() {
   return G.fogCv;
 }
 const BIOME_MAPCOL = { volcano: '#4a2e22', snow: '#7a8894', forest: '#2e3c22', city: '#4a4a4e', abyss: '#2a1838' };
-function drawWorldMapTo(g, W, opt) {
-  const sc = W / WORLD;
-  g.clearRect(0, 0, W, W);
+// 지도 지형층: 1px = 25 월드 단위로 한 번만 구워 둔다 (지형이 바뀔 때만 다시)
+const MAPB = 25;
+function mapBase() {
+  if (G.mapBase) return G.mapBase;
+  const n = WORLD / MAPB, cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d'), sc = 1 / MAPB;
   SECTORS.forEach((m, i) => { const o = sectorOrigin(i); g.fillStyle = BIOME_MAPCOL[m.biome]; g.fillRect(o.x * sc, o.y * sc, SECT * sc, SECT * sc); });
-  S.sectors.forEach((s, i) => { const o = sectorOrigin(i); g.fillStyle = s.owner === 'player' ? 'rgba(70,150,230,0.25)' : s.owner === 'enemy' ? `rgba(200,30,20,${0.05 + s.threat / 600})` : 'rgba(220,180,80,0.12)'; g.fillRect(o.x * sc, o.y * sc, SECT * sc, SECT * sc); });
   for (const h of G.haz) { g.fillStyle = h.k === 'lava' ? 'rgba(255,100,30,0.7)' : h.k === 'ice' ? 'rgba(220,245,255,0.6)' : 'rgba(150,200,60,0.5)'; g.beginPath(); g.arc(h.x * sc, h.y * sc, Math.max(1.2, h.r * sc), 0, TAU); g.fill(); }
   for (const c of OBST.circles) { if (c.off) continue; g.fillStyle = c.kind === 'chasm' ? '#0a0410' : c.kind === 'tree' ? 'rgba(20,30,10,0.8)' : 'rgba(15,12,10,0.75)'; g.beginPath(); g.arc(c.x * sc, c.y * sc, Math.max(1, c.r * sc), 0, TAU); g.fill(); }
   g.fillStyle = 'rgba(20,20,22,0.85)'; for (const r of OBST.rects) g.fillRect((r.x - r.w / 2) * sc, (r.y - r.h / 2) * sc, r.w * sc, r.h * sc);
-  g.drawImage(fogCanvas(), 0, 0, W, W);
-  g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1; for (let i = 1; i < GW; i++) { g.beginPath(); g.moveTo(i * SECT * sc, 0); g.lineTo(i * SECT * sc, W); g.moveTo(0, i * SECT * sc); g.lineTo(W, i * SECT * sc); g.stroke(); }
+  if (typeof drawBuildingsOnMap === 'function') drawBuildingsOnMap(g, sc);
+  return (G.mapBase = cv);
+}
+// win: { x0, y0, s } 보여줄 월드 영역(정사각형). 없으면 세계 전체
+function drawWorldMapTo(g, W, opt) {
+  const win = (opt && opt.win) || { x0: 0, y0: 0, s: WORLD };
+  const sc = W / win.s;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(mapBase(), win.x0 / MAPB, win.y0 / MAPB, win.s / MAPB, win.s / MAPB, 0, 0, W, W);
+  g.save(); g.translate(-win.x0 * sc, -win.y0 * sc);
+  S.sectors.forEach((s, i) => { const o = sectorOrigin(i); g.fillStyle = s.owner === 'player' ? 'rgba(70,150,230,0.25)' : s.owner === 'enemy' ? `rgba(200,30,20,${0.05 + s.threat / 600})` : 'rgba(220,180,80,0.12)'; g.fillRect(o.x * sc, o.y * sc, SECT * sc, SECT * sc); });
+  g.drawImage(fogCanvas(), 0, 0, WORLD * sc, WORLD * sc);
+  g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1; for (let i = 1; i < GW; i++) { g.beginPath(); g.moveTo(i * SECT * sc, 0); g.lineTo(i * SECT * sc, WORLD * sc); g.moveTo(0, i * SECT * sc); g.lineTo(WORLD * sc, i * SECT * sc); g.stroke(); }
+  // 이전 세계(중앙 5×5) 경계
+  g.strokeStyle = 'rgba(255,211,106,0.35)'; g.setLineDash([4, 4]); g.strokeRect(CORE_OX * sc, CORE_OX * sc, CORE_N * SECT * sc, CORE_N * SECT * sc); g.setLineDash([]);
   const big = W > 400, R = big ? 1.6 : 1;
+  if (big && sc * SECT > 70) { g.textAlign = 'center'; g.font = `${Math.min(13, sc * SECT / 9) | 0}px "Noto Sans KR",sans-serif`; SECTORS.forEach((m, i) => { if (!S.sectors[i].seen) return; const c = sectorCenter(i); g.fillStyle = 'rgba(255,240,210,0.55)'; g.fillText(m.name, c.x * sc, (c.y + SECT * 0.42) * sc); }); }
   const vis = (x, y) => !fogged(x, y);
   S.sectors.forEach((s, i) => {
     for (const n of s.nests) if (n.alive && vis(n.x, n.y)) { g.fillStyle = '#ff3a2a'; g.beginPath(); g.arc(n.x * sc, n.y * sc, 3.5 * R, 0, TAU); g.fill(); g.strokeStyle = '#200'; g.stroke(); }
@@ -237,10 +255,22 @@ function drawWorldMapTo(g, W, opt) {
   g.fillStyle = '#fff'; g.beginPath(); g.arc(P.x * sc, P.y * sc, 3 * R, 0, TAU); g.fill(); g.strokeStyle = '#000'; g.stroke();
   if (!big) { const v = viewRect(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.strokeRect(v.x0 * sc, v.y0 * sc, (v.x1 - v.x0) * sc, (v.y1 - v.y0) * sc); }
   if (opt && opt.sel !== undefined) { const o = sectorOrigin(opt.sel); g.strokeStyle = '#ffd36a'; g.lineWidth = 3; g.strokeRect(o.x * sc + 1.5, o.y * sc + 1.5, SECT * sc - 3, SECT * sc - 3); }
+  g.restore();
 }
+// 미니맵: 플레이어 주변 7000×7000 영역
+const MINI_WIN = 7000;
 function drawMinimap(dt) {
   mmT -= dt; if (mmT > 0) return; mmT = 0.25;
-  const c = $('minimap'); if (G.dg) return drawDungeonMap(c.getContext('2d'), c.width); drawWorldMapTo(c.getContext('2d'), c.width);
+  const c = $('minimap'); if (G.dg) return drawDungeonMap(c.getContext('2d'), c.width); if (G.ib) return drawInteriorMap(c.getContext('2d'), c.width);
+  const P = S.player, s = MINI_WIN;
+  drawWorldMapTo(c.getContext('2d'), c.width, { win: { x0: clamp(P.x - s / 2, 0, WORLD - s), y0: clamp(P.y - s / 2, 0, WORLD - s), s } });
+}
+// 큰 지도: 확대(휠) · 끌어서 이동 · 클릭으로 영토 선택
+const MAP_ZOOMS = [WORLD, 18000, 10000, 6000];
+function mapWin() {
+  const s = MAP_ZOOMS[G.mapZ ?? 1];
+  G.mapCx = clamp(G.mapCx ?? S.player.x, s / 2, WORLD - s / 2); G.mapCy = clamp(G.mapCy ?? S.player.y, s / 2, WORLD - s / 2);
+  return { x0: G.mapCx - s / 2, y0: G.mapCy - s / 2, s };
 }
 
 // ---------- 레벨업 ----------
@@ -605,6 +635,7 @@ function panelAct(act, v) {
 function findInteract() {
   const P = S.player; if (P._down) return null;
   if (G.dg) return dungeonInteract();
+  if (G.ib) return interiorInteract();
   let best = null, bd = 1e12;
   const cand = (x, y, r, label, act, hold) => { const dd = d2(x, y, P.x, P.y); if (dd < r * r && dd < bd) { bd = dd; best = { x, y, label, act, hold }; } };
   const f = S.fortress;
@@ -621,6 +652,7 @@ function findInteract() {
   });
   storyInteracts(cand);
   dungeonWorldInteracts(cand);
+  buildingWorldInteracts(cand);
   if (S.merchant.state === 'here') cand(S.merchant.x, S.merchant.y, 130, '[F] 떠돌이 상단과 거래', openShop);
   for (const b of S.lootBags || []) cand(b.x, b.y, 90, `[F] 전리품 가방 회수 (${b.items.length}개)`, () => startChannel(1, '전리품 회수 중…', () => recoverBag(b)), true);
   for (const s of G.sGrid.query(P.x, P.y, 60, G.tmp2)) cand(s.x, s.y, 55, `[F] ${STRUCTS[s.type].name} ${CRAFT_ORDER.includes(s.type) && !s.wreck ? '제작 · 관리' : '관리'}${s.wreck ? ' (파괴됨)' : ''}`, () => CRAFT_ORDER.includes(s.type) && !s.wreck ? openCraft(s) : openPanel('struct', s));
@@ -658,11 +690,14 @@ function rescue(s, i) {
 // ---------- 세계 지도 ----------
 function openMap(sel) {
   if (G.dg) { notify('지하에서는 세계 지도를 볼 수 없다 — 미니맵에 던전 구조가 표시된다.', 'info'); return; }
-  G.mapOpen = true; G.mapSel = sel ?? sectorAt(S.player.x, S.player.y); renderMap(); $('map').classList.add('show');
+  G.mapOpen = true; G.mapSel = sel ?? sectorAt(S.player.x, S.player.y);
+  if (G.mapZ === undefined) G.mapZ = 1;
+  const c = sectorCenter(G.mapSel); G.mapCx = c.x; G.mapCy = c.y;
+  renderMap(); $('map').classList.add('show');
 }
 function closeMap() { G.mapOpen = false; $('map').classList.remove('show'); }
 function renderMap() {
-  const c = $('mapcv'); drawWorldMapTo(c.getContext('2d'), c.width, { sel: G.mapSel });
+  const c = $('mapcv'); G.mapWinCur = mapWin(); drawWorldMapTo(c.getContext('2d'), c.width, { sel: G.mapSel, win: G.mapWinCur });
   const i = G.mapSel, s = S.sectors[i], m = SECTORS[i], P = S.player;
   const fs = sectorAt(S.fortress.x, S.fortress.y);
   const known = s.seen;
@@ -673,7 +708,7 @@ function renderMap() {
   const relay = m.relay ? `<div class="row"><span>중계 장치</span><b>${RELAYS[m.relay].name} — ${{ unknown: '미발견', found: '발견', weak: '군락 약화', guardian: '수호자', ready: '가동 대기', done: '복구 완료' }[S.story.relays[m.relay].st]}</b></div>` : '';
   const pts = proute ? proute.filter(p => !p.tunnelExit) : null;
   $('mapside').innerHTML = `<h3>${m.name}</h3>
-    <p class="dsc">${BIOMES[m.biome].name} · ${m.region === 'center' ? '중앙 영역' : m.region === 'core' ? '핵심 위험 영역' : '외곽 영역'} — ${BIOMES[m.biome].fx}</p>
+    <p class="dsc">${BIOMES[m.biome].name} · ${m.region === 'center' ? '중앙 영역' : m.region === 'core' ? '핵심 위험 영역' : m.region === 'far' ? '변경 오지' : '외곽 영역'} — ${BIOMES[m.biome].fx}</p>
     <div class="row"><span>상태</span><b>${known ? ow : '미탐사'}</b></div>
     <div class="row"><span>위협</span><b>${known ? Math.round(s.threat) : '?'}</b></div>
     ${known ? `<div class="row"><span>군락 · 폐허</span><b>${alive} · ${s.caches.filter(c => !c.done).length}</b></div>` : ''}

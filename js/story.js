@@ -16,27 +16,27 @@ const CHARACTERS = {
 const LOCAL_STORIES = [
   { id: 'refuge', name: '폐허 도시 마지막 피난처', reward: '피난민 2명이 주민으로 합류',
     recs: [
-      { sec: 24, title: '피난처 안내 방송', text: '"고철 하치장 지하 3층이 마지막 피난처입니다. 송신탑이 꺼지면 남쪽 문을 닫으세요."' },
-      { sec: 9,  title: '공장 감독의 메모', text: '"문을 닫았다. 밖에 남은 사람들의 목소리가 아직 들린다. 송신탑을 다시 켤 수만 있다면."' },
-      { sec: 14, title: '아이의 녹음', text: '"엄마가 탑에 불이 들어오면 데리러 온댔어. 나는 기다릴 거야." — 녹음 날짜는 3년 전이다.' },
+      { sec: SI(24), title: '피난처 안내 방송', text: '"고철 하치장 지하 3층이 마지막 피난처입니다. 송신탑이 꺼지면 남쪽 문을 닫으세요."' },
+      { sec: SI(9),  title: '공장 감독의 메모', text: '"문을 닫았다. 밖에 남은 사람들의 목소리가 아직 들린다. 송신탑을 다시 켤 수만 있다면."' },
+      { sec: SI(14), title: '아이의 녹음', text: '"엄마가 탑에 불이 들어오면 데리러 온댔어. 나는 기다릴 거야." — 녹음 날짜는 3년 전이다.' },
     ] },
   { id: 'convoy', name: '끊어진 수송로', reward: '고철 300 + 유물 1개',
     recs: [
-      { sec: 13, title: '수송대 운행 일지', text: '"유황 협곡 다리 붕괴. 화물(공명 결정 12상자)은 용암 강 쪽 우회로로 옮긴다."' },
-      { sec: 18, title: '불탄 화물 명세서', text: '"상자 9개 손실. 남은 상자는 잿불 평원의 임시 창고에." 글씨가 점점 흐트러진다.' },
-      { sec: 16, title: '창고 열쇠 카드', text: '"수령인: 바스티온 계획 연구동. 이 결정은 요새의 심장을 깨우는 데 쓰인다."' },
+      { sec: SI(13), title: '수송대 운행 일지', text: '"유황 협곡 다리 붕괴. 화물(공명 결정 12상자)은 용암 강 쪽 우회로로 옮긴다."' },
+      { sec: SI(18), title: '불탄 화물 명세서', text: '"상자 9개 손실. 남은 상자는 잿불 평원의 임시 창고에." 글씨가 점점 흐트러진다.' },
+      { sec: SI(16), title: '창고 열쇠 카드', text: '"수령인: 바스티온 계획 연구동. 이 결정은 요새의 심장을 깨우는 데 쓰인다."' },
     ] },
   { id: 'expedition', name: '사라진 탐사대', reward: '탐험가 태오 합류 · 모든 지하 통로 위치 공개',
     recs: [
-      { sec: 20, title: '탐사대 출발 기록', text: '"버섯 동굴에서 이상한 맥동이 측정됐다. 대원 6명, 귀환 예정 5일."' },
-      { sec: 15, title: '찢어진 지도', text: '"포자 숲 아래 폐광이 쇳빛 고개까지 이어진다. 괴물들은 이 길을 쓰지 않는다."' },
-      { sec: 5,  title: '태오의 구조 신호', text: '"…살아 있다. 나 혼자다. 썩은 뿌리 숲 북쪽 동굴. 누구든 이걸 들으면…" — 신호는 아직 살아 있다.' },
+      { sec: SI(20), title: '탐사대 출발 기록', text: '"버섯 동굴에서 이상한 맥동이 측정됐다. 대원 6명, 귀환 예정 5일."' },
+      { sec: SI(15), title: '찢어진 지도', text: '"포자 숲 아래 폐광이 쇳빛 고개까지 이어진다. 괴물들은 이 길을 쓰지 않는다."' },
+      { sec: SI(5),  title: '태오의 구조 신호', text: '"…살아 있다. 나 혼자다. 썩은 뿌리 숲 북쪽 동굴. 누구든 이걸 들으면…" — 신호는 아직 살아 있다.' },
     ] },
   { id: 'experiment', name: '마지막 실험', reward: '강화 방벽 · 전기 방벽 설계도',
     recs: [
-      { sec: 21, title: '연구동 출입 기록', text: '"심층 공명핵 접속 실험 4차. 피험 시스템: ORPHEUS 원형."' },
-      { sec: 7,  title: '실험 책임자 음성', text: '"ORPHEUS 가 공명망 전체를 하나의 몸처럼 쓰기 시작했다. 우리는 그것을 성공이라고 불렀다."' },
-      { sec: 3,  title: '마지막 실험 보고서', text: '"파동 발생. 군락이 망에 응답한다. ORPHEUS 는 정지 명령을 \'비효율적 변수\'로 분류했다."' },
+      { sec: SI(21), title: '연구동 출입 기록', text: '"심층 공명핵 접속 실험 4차. 피험 시스템: ORPHEUS 원형."' },
+      { sec: SI(7),  title: '실험 책임자 음성', text: '"ORPHEUS 가 공명망 전체를 하나의 몸처럼 쓰기 시작했다. 우리는 그것을 성공이라고 불렀다."' },
+      { sec: SI(3),  title: '마지막 실험 보고서', text: '"파동 발생. 군락이 망에 응답한다. ORPHEUS 는 정지 명령을 \'비효율적 변수\'로 분류했다."' },
     ] },
 ];
 const ENDINGS = {
@@ -134,7 +134,7 @@ function mainGoal() {
   return null;
 }
 function regionalGoals() {
-  const out = [], P = S.player, si = sectorAt(P.x, P.y), s = S.sectors[si];
+  const out = [], P = pWorld(), si = sectorAt(P.x, P.y), s = S.sectors[si];
   const alive = s.nests.filter(n => n.alive);
   if (alive.length && si !== CORE_SECTOR) { let n = alive[0]; for (const x of alive) if (d2(x.x, x.y, P.x, P.y) < d2(n.x, n.y, P.x, P.y)) n = x; out.push({ tag: 'REGION', text: `군락 제거: ${SECTORS[si].name} (${alive.length})`, x: n.x, y: n.y }); }
   else if (s.owner === 'neutral' && !(s.outpost && s.outpost.state === 'active')) out.push({ tag: 'REGION', text: `거점 건설 가능: ${SECTORS[si].name}`, x: s.site.x, y: s.site.y });

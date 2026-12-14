@@ -46,13 +46,35 @@ function spawnEnemy(type, x, y, threat, elite) {
   S.codex[type] = S.codex[type] || { seen: 0, kills: 0 }; S.codex[type].seen++;
   return e;
 }
-function spawnNestEntity(n, sec) {
+// 군락은 플레이어·요새·거점 근처 영토에서만 실체(적 개체)로 존재한다 (스트리밍). 먼 군락은 데이터로만 남는다.
+const NEST_ON = 3000, NEST_OFF = 3800;
+function nestFocus() {
+  const P = S.player, f = S.fortress, a = [P.x, P.y, f.x, f.y];
+  for (const s of S.sectors) if (s.outpost && s.outpost.state === 'active') a.push(s.outpost.x, s.outpost.y);
+  return a;
+}
+function nearFocus(x, y, R, foc) { for (let k = 0; k < foc.length; k += 2) if (Math.abs(x - foc[k]) < R && Math.abs(y - foc[k + 1]) < R) return true; return false; }
+function spawnNestEntity(n, sec, force) {
+  if (n._e && !n._e.dead && G.enemies.includes(n._e)) return n._e;
+  if (!force && !G.dg && !nearFocus(n.x, n.y, NEST_ON, nestFocus())) return null; // 멀면 나중에 다가갈 때 생긴다
   const e = spawnEnemy('nest', n.x, n.y, S.sectors[sec].threat, false);
   e.ref = n; e.sec = sec; e.maxhp = ENEMIES.nest.hp * (1 + (n.lvl || 0) * 0.25); e.hp = Math.min(n.hp, e.maxhp); e.spawnT = rand(1, 3); e.burstT = 0;
+  n._e = e;
   return e;
 }
-function spawnAllNests() {
-  S.sectors.forEach((s, i) => s.nests.forEach(n => { if (n.alive) spawnNestEntity(n, i); }));
+function spawnAllNests() { G.nestStreamT = 0; streamNests(0, true); }
+function streamNests(dt, now) {
+  if (G.dg) return;
+  G.nestStreamT = (G.nestStreamT || 0) - dt; if (G.nestStreamT > 0 && !now) return; G.nestStreamT = 1;
+  const foc = nestFocus();
+  // 멀어진 군락 개체는 상태(체력)를 데이터에 돌려주고 내린다
+  for (let i = G.enemies.length - 1; i >= 0; i--) {
+    const e = G.enemies[i];
+    if (e.type !== 'nest' || e.dead || !e.ref || nearFocus(e.x, e.y, NEST_OFF, foc)) continue;
+    e.ref.hp = e.hp; e.ref._e = null; G.enemies.splice(i, 1);
+  }
+  // 가까워진 군락은 실체화
+  S.sectors.forEach((s, i) => { for (const n of s.nests) if (n.alive && !(n._e && G.enemies.includes(n._e)) && nearFocus(n.x, n.y, NEST_ON, foc)) spawnNestEntity(n, i, true); });
 }
 
 // ---------- 피해 / 속성 상호작용 ----------
@@ -141,6 +163,7 @@ function killEnemy(e, elem, src, o) {
   }
   if (o && o.chainKill && S.player.traits.chainreact) chainLightning(e.x, e.y, 2, 20, 'p', null);
   if (e.type === 'nest') nestKilled(e);
+  if (e.ib) ibOnKill(e);
   if (e.type === 'boss') bossKilled(e);
   if (e.type === 'guardian') guardianKilled(e);
   if (e.type === 'core') coreKilled(e);
@@ -295,6 +318,7 @@ function updateProjs(dt) {
         else { remove = true; break; }
       }
       if (!remove && b.src === 'p' && b.kind !== 'spear' && navAt(b.x, b.y) === 1) remove = true; // 지형에 막힘
+      if (!remove && G.ib && b.src === 'p' && ibProjHit(b)) remove = true; // 실내 폭발 드럼통
     }
     if (remove) G.projs.splice(i, 1);
   }
@@ -395,7 +419,7 @@ function updatePlayer(dt) {
   sp *= ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
   P._hasteT = Math.max(0, (P._hasteT || 0) - dt);
   if (P._dash > 0) { P._dash -= dt; sp = 820; mx = P._dx; my = P._dy; if (Math.random() < 0.8) addFx('smoke', P.x, P.y, 10, 'rgba(200,190,170,0.5)'); }
-  P.x = clamp(P.x + mx * sp * dt, 20, WORLD - 20); P.y = clamp(P.y + my * sp * dt, 20, WORLD - 20);
+  P.x = clamp(P.x + mx * sp * dt, 20, (G.ib ? PHYS : WORLD) - 20); P.y = clamp(P.y + my * sp * dt, 20, WORLD - 20);
   if (P._moving) P._lastDir = Math.atan2(my, mx);
   // 조준
   const mw = screenToWorld(INPUT.mx, INPUT.my);
@@ -769,7 +793,7 @@ function collide(o, r, mode) {
     const rr = 66 + r, ddx = o.x - op.x, ddy = o.y - op.y, dd = ddx * ddx + ddy * ddy;
     if (dd < rr * rr) { const dl = Math.sqrt(dd) || 1; o.x = op.x + ddx / dl * rr; o.y = op.y + ddy / dl * rr; touched = touched || op; }
   }
-  o.x = clamp(o.x, 10, WORLD - 10); o.y = clamp(o.y, 10, WORLD - 10);
+  o.x = clamp(o.x, 10, PHYS - 10); o.y = clamp(o.y, 10, WORLD - 10);
   return touched;
 }
 const pushOutOfSolids = (o, r) => collide(o, r, 'enemy');
@@ -780,7 +804,7 @@ function pickTarget(e) {
   const pAlive = !P._down;
   // 유인 신호탄: 범위 안의 지상 적은 신호탄으로 몰려든다 (보스 제외)
   if (G.lures.length && !e.air && e.type !== 'boss' && !e.still) for (const l of G.lures) if (d2(l.x, l.y, e.x, e.y) < l.r * l.r) { l.lure = true; return l; }
-  if (G.dg) return pAlive ? P : null;
+  if (G.dg || e.ib) return pAlive ? P : null;
   const distP = pAlive ? d2(e.x, e.y, P.x, P.y) : 1e12;
   // 유인 장치: 범위 안의 지상 적은 유인 장치를 우선 공격
   if (!e.air && !e.under && e.type !== 'boss' && e.type !== 'guardian') {
@@ -890,6 +914,7 @@ function updateEnemies(dt0) {
     if (e.grounded > 0) e.grounded -= dt;
     if (e.frozen > 0) { e.frozen -= dt; continue; }
     if (e.stunT > 0) { e.stunT -= dt; e.kbx *= 0.9; e.kby *= 0.9; e.x += e.kbx * dt; e.y += e.kby * dt; continue; }
+    if (e.dorm) continue; // 실내: 잠든 개체
     if (e.type === 'nest') { updateNest(e, dt); continue; }
     if (e.type === 'boss') { updateBoss(e, dt); continue; }
     if (e.type === 'guardian') { updateGuardian(e, dt); continue; }
@@ -946,7 +971,7 @@ function updateEnemies(dt0) {
     e.vx = vx; e.vy = vy;
     e.x += (vx + e.kbx) * dt; e.y += (vy + e.kby) * dt;
     e.kbx *= Math.pow(0.02, dt); e.kby *= Math.pow(0.02, dt);
-    e.x = clamp(e.x, 10, WORLD - 10); e.y = clamp(e.y, 10, WORLD - 10);
+    e.x = clamp(e.x, 10, PHYS - 10); e.y = clamp(e.y, 10, WORLD - 10);
     let blocker = null;
     if (!e.air && !e.under) blocker = collide(e, e.r, 'enemy');
     e.atkCd -= dt;
@@ -1033,7 +1058,7 @@ function updateBoss(e, dt) {
     case 'chargeT': if (e.st <= 0) { e.state = 'charge'; e.st = 0.95; e.hitP = false; } break;
     case 'charge': {
       const sp = 760 * enr; e.x += Math.cos(e.face) * sp * dt; e.y += Math.sin(e.face) * sp * dt;
-      e.x = clamp(e.x, 80, WORLD - 80); e.y = clamp(e.y, 80, WORLD - 80);
+      e.x = clamp(e.x, 80, PHYS - 80); e.y = clamp(e.y, 80, WORLD - 80);
       if (Math.random() < 0.6) addFx('smoke', e.x - Math.cos(e.face) * 50, e.y - Math.sin(e.face) * 50, 22, 'rgba(120,100,80,0.5)');
       if (!e.hitP && !P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 18) ** 2) { e.hitP = true; hurtPlayer(38); P.x += Math.cos(e.face) * 80; P.y += Math.sin(e.face) * 80; }
       const hit = pushBossSolids(e, true);

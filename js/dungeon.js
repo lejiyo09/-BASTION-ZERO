@@ -27,7 +27,7 @@ function dungeonPoi(id) { return G.poi && G.poi.find(p => p.k === 'dungeon' && p
 function genDungeonPOI(poi) {
   const rng = mulberry32((S.seed ^ 0x1d0c4e55) >>> 0);
   for (const d of DUNGEONS) {
-    const secs = SECTORS.map((m, i) => i).filter(i => SECTORS[i].biome === d.biome && !SECTORS[i].start && !SECTORS[i].core && !SECTORS[i].relay && !SECTORS[i].lair);
+    const secs = SECTORS.map((m, i) => i).filter(i => (d.outer ? SECTORS[i].outer : SECTORS[i].c25 !== undefined) && SECTORS[i].biome === d.biome && !SECTORS[i].start && !SECTORS[i].core && !SECTORS[i].relay && !SECTORS[i].lair);
     const sec = secs[Math.floor(rng() * secs.length)], o = sectorOrigin(sec), s = S.sectors[sec];
     let best = null;
     for (let t = 0; t < 60; t++) {
