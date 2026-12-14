@@ -106,22 +106,22 @@ const CORE_HP = 22000, PYLON_HP = 3200;
 // ---------- 플레이어 무기 ----------
 const WEAPONS = {
   spear: {
-    name: '번개창', elem: 'bolt', icon: 'spear',
-    desc: '가장 가까운 적에게 번개창을 던진다. 명중한 적에서 번개가 연쇄된다.',
+    name: '번개창', elem: 'bolt', icon: 'spear', aim: 'auto',
+    desc: '[자동 조준] 가장 가까운 적에게 번개창을 던진다. 명중한 적에서 번개가 연쇄된다.',
     lvDesc: l => `피해 ${16 + 7 * l} · 연쇄 ${Math.floor((l + 1) / 2)}${l >= 4 ? ' · 2발' : ''}`,
     evo: { name: '뇌신의 창', need: 'tesla', needText: '전격탑 1기 이상 보유',
       desc: '주기적으로 대규모 낙뢰가 떨어진다. 주변 전격탑의 연쇄 +2, 플레이어 연쇄 +1.' },
   },
   scatter: {
-    name: '증기 산탄총', elem: 'phys', icon: 'scatter',
-    desc: '마우스 방향으로 산탄을 발사한다. 근거리에서 강력하고 적을 밀쳐낸다.',
+    name: '증기 산탄총', elem: 'phys', icon: 'scatter', aim: 'manual',
+    desc: '[직접 사격] 좌클릭(누르고 있으면 연사)으로 마우스 방향에 산탄을 발사한다. 근거리에서 강력하고 적을 밀쳐낸다.',
     lvDesc: l => `탄 ${5 + l}발 · 탄당 피해 ${8 + 3 * l}`,
     evo: { name: '파쇄 포격기', need: 'frost', needText: '빙결 장치 1기 이상 보유',
       desc: '산탄이 3명을 관통한다. 빙결된 적을 맞히면 얼음 파편이 폭발한다.' },
   },
   censer: {
-    name: '화염 향로', elem: 'fire', icon: 'censer',
-    desc: '플레이어 주위를 도는 화구가 닿는 적을 불태운다.',
+    name: '화염 향로', elem: 'fire', icon: 'censer', aim: 'auto',
+    desc: '[자동] 플레이어 주위를 도는 화구가 닿는 적을 불태운다.',
     lvDesc: l => `화구 ${2 + Math.floor(l / 2)}개 · 피해 ${9 + 4 * l} · 반경 ${85 + 6 * l}`,
     evo: { name: '용광로 왕관', need: 'gen', needText: '발전기 1기 이상 보유',
       desc: '화구 +2, 화구가 지나간 자리에 화염 장판. 발전기 근처에서 피해 +40%.' },

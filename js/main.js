@@ -61,7 +61,7 @@ window.addEventListener('keydown', e => {
   if (BUILD_KEYS[e.code]) selectBuild(BUILD_KEYS[e.code]);
 });
 window.addEventListener('keyup', e => { INPUT.keys[e.code] = false; if (e.code === 'KeyG' && G.wheel) closeWheel(true); });
-window.addEventListener('blur', () => { INPUT.keys = {}; INPUT.down = false; if (G.build) G.build.drag = null; if (G.wheel) closeWheel(false); });
+window.addEventListener('blur', () => { INPUT.keys = {}; INPUT.down = false; G.firing = false; if (G.build) G.build.drag = null; if (G.wheel) closeWheel(false); });
 // 좌표는 캔버스 CSS 픽셀 기준(확대/DPR 과 무관하게 실제 포인터와 일치)
 function evPos(e) { const r = cv.getBoundingClientRect(); INPUT.mx = (e.clientX - r.left) * (VW / r.width); INPUT.my = (e.clientY - r.top) * (VH / r.height); }
 cv.addEventListener('mousemove', e => { evPos(e); G.mouseAim = true; });
@@ -81,14 +81,19 @@ cv.addEventListener('mousedown', e => {
     tryPlace(w.x, w.y); return;
   }
   const P = S.player;
+  G.mouseAim = true;
+  // 직접 사격 무기 보유 + 교전 중이면 클릭은 사격 우선 (시설 관리는 [F])
+  const gun = P.weapons.some(x => WEAPONS[x.id].aim === 'manual');
+  if (gun && !P._down && nearestEnemy(P.x, P.y, 560)) { if (G.panel) closePanel(); G.firing = true; return; }
   for (const s of G.sGrid.query(w.x, w.y, 60, G.tmp2)) if (d2(w.x, w.y, s.x, s.y) < (STRUCTS[s.type].r + 6) ** 2) { if (d2(s.x, s.y, P.x, P.y) < 450 * 450) openPanel('struct', s); else notify('시설에 더 가까이 가야 한다.', 'warn'); return; }
   const f = S.fortress; if (Math.abs(w.x - f.x) < FORT_HW && Math.abs(w.y - f.y) < FORT_HH && d2(f.x, f.y, P.x, P.y) < 500 * 500) { openPanel('fort'); return; }
   if (G.panel) closePanel();
+  if (gun && !P._down) G.firing = true;
 });
 window.addEventListener('mouseup', e => {
   if (e.button === 1 && G.wheel) { evPos(e); closeWheel(true); return; }
   if (e.button !== 0) return;
-  INPUT.down = false;
+  INPUT.down = false; G.firing = false;
   if (S && G.build && G.build.drag) { evPos(e); placeWalls(); if (!INPUT.keys.ShiftLeft && !INPUT.keys.ShiftRight) { /* 방벽은 계속 설치 모드 유지 */ } }
 });
 function doRecall() {

@@ -311,11 +311,11 @@ const WEAPON_FN = {
   },
   scatter(w, dt, P) {
     w._t = (w._t || 0) - dt;
-    if (w._t > 0) return;
-    const near = nearestEnemy(P.x, P.y, 360);
-    if (!near) return;
+    // 총기류: 자동 사격 없음 — 좌클릭을 누르고 있는 동안만 마우스 방향으로 발사
+    if (w._t > 0 || !G.firing || G.build || G.channel) return;
     w._t = (0.95 - 0.05 * w.lv) * G.ps.cdr;
-    const a = G.mouseAim ? P._aim : Math.atan2(near.y - P.y, near.x - P.x);
+    const mw = screenToWorld(INPUT.mx, INPUT.my), a = Math.atan2(mw.y - P.y, mw.x - P.x);
+    P._aim = a;
     const n = 5 + w.lv;
     for (let i = 0; i < n; i++) {
       const aa = a + (i / (n - 1) - 0.5) * 0.6 + rand(-0.04, 0.04), sp = rand(640, 760);

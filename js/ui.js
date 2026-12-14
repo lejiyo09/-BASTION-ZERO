@@ -67,6 +67,7 @@ function refreshWeaponHud() {
     const d = WEAPONS[x.id], el = document.createElement('div'); el.className = 'wep' + (x.evo ? ' evo' : '');
     el.appendChild(iconCanvas(d.icon, 34));
     const s = document.createElement('span'); s.textContent = x.evo ? '진화' : 'Lv' + x.lv; el.appendChild(s);
+    const m = document.createElement('i'); m.className = 'aimtag ' + (d.aim === 'manual' ? 'man' : 'auto'); m.textContent = d.aim === 'manual' ? '클릭' : '자동'; el.appendChild(m);
     el.title = (x.evo ? d.evo.name : d.name) + ' — ' + d.desc;
     w.appendChild(el);
   });

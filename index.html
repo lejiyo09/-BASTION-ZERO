@@ -47,6 +47,9 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .wep span{position:absolute;bottom:-2px;right:1px;font-size:10px;font-weight:900;color:var(--gold);text-shadow:0 1px 2px #000}
 .wep.evo{border-color:var(--gold);box-shadow:0 0 10px rgba(255,211,106,.5)}
 .wep canvas{width:34px;height:34px}
+.wep .aimtag{position:absolute;top:-7px;left:50%;transform:translateX(-50%);font-style:normal;font-size:9px;font-weight:900;padding:0 4px;border-radius:3px;line-height:12px;white-space:nowrap;text-shadow:none}
+.wep .aimtag.man{background:#e0602a;color:#fff}
+.wep .aimtag.auto{background:#2a4a5a;color:#9fe6ff}
 /* 상단 중앙 */
 #sector{position:absolute;left:50%;top:12px;transform:translateX(-50%);min-width:260px;padding:7px 16px;text-align:center}
 #secname{font-family:"Black Han Sans",sans-serif;font-size:19px;color:var(--ink)}
@@ -370,7 +373,8 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <div id="help" class="modal"><div class="inner box">
   <h2>싸우고, 건설하고, 확장하고, 살아남아라</h2>
   <div class="keys">
-    <kbd>WASD</kbd><span>이동 — 무기는 자동으로 공격한다 (산탄총·저격은 마우스 방향)</span>
+    <kbd>WASD</kbd><span>이동 — 번개창·화염 향로는 자동 조준으로 공격한다</span>
+    <kbd>좌클릭</kbd><span>총기 사격 (증기 산탄총) — 누르고 있으면 연사. 교전 중엔 클릭이 사격 우선, 시설 관리는 [F]</span>
     <kbd>Space</kbd><span>대시 (짧은 무적)</span>
     <kbd>Q</kbd><span>충격파 — 주 무기 속성의 광역 공격</span>
     <kbd>E / 우클릭</kbd><span>지휘 비콘 — 주변 시설이 비콘 지역을 우선 공격, 피해 증가 + 주 무기 속성 부여</span>
