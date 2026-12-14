@@ -339,7 +339,6 @@ function updatePlayer(dt) {
   S.phoenixT = Math.max(0, S.phoenixT - dt);
   let mx = 0, my = 0; const K = INPUT.keys;
   if (K.KeyW || K.ArrowUp) my -= 1; if (K.KeyS || K.ArrowDown) my += 1; if (K.KeyA || K.ArrowLeft) mx -= 1; if (K.KeyD || K.ArrowRight) mx += 1;
-  if (INPUT.stick) { mx += INPUT.stick.x; my += INPUT.stick.y; }
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   P._moving = l > 0.1;
   let sp = ps.speed * (P._poison > 0 ? 0.85 : 1);

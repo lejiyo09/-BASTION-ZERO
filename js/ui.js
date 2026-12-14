@@ -3,7 +3,7 @@
 // UI — HUD, 알림, 레벨업, 건설, 시설/요새/거점 관리, 세계 지도, 메뉴
 // ============================================================
 const $ = id => document.getElementById(id);
-const INPUT = { keys: {}, mx: 0, my: 0, stick: null };
+const INPUT = { keys: {}, mx: 0, my: 0 };
 
 // ---------- 알림 ----------
 const notifyTimes = {};

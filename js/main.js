@@ -63,18 +63,6 @@ cv.addEventListener('mousedown', e => {
   const f = S.fortress; if (Math.abs(w.x - f.x) < FORT_HW && Math.abs(w.y - f.y) < FORT_HH && d2(f.x, f.y, P.x, P.y) < 500 * 500) { openPanel('fort'); return; }
   if (G.panel) closePanel();
 });
-// 터치: 왼쪽 절반 드래그 = 이동 스틱, 오른쪽 탭 = 건설/비콘
-const touch = { id: null, sx: 0, sy: 0 };
-cv.addEventListener('touchstart', e => {
-  SFX.init();
-  for (const t of e.changedTouches) {
-    if (t.clientX < VW / 2 && touch.id === null) { touch.id = t.identifier; touch.sx = t.clientX; touch.sy = t.clientY; INPUT.stick = { x: 0, y: 0 }; }
-    else { const w = screenToWorld(t.clientX, t.clientY); if (G.build) tryPlace(w.x, w.y); else placeBeacon(w.x, w.y); }
-  }
-  e.preventDefault();
-}, { passive: false });
-cv.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === touch.id) { const dx = t.clientX - touch.sx, dy = t.clientY - touch.sy, l = Math.hypot(dx, dy); INPUT.stick = { x: dx / Math.max(50, l), y: dy / Math.max(50, l) }; } e.preventDefault(); }, { passive: false });
-cv.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === touch.id) { touch.id = null; INPUT.stick = null; } });
 
 // ---------- 시작 ----------
 function startGame(fromSave, weapon) {
