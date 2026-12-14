@@ -137,29 +137,7 @@ function buildObstacleSprites() {
 // ---------- 랜드마크 · 스토리 오브젝트 ----------
 function buildLandmarkSprites() {
   SPR.lm = {};
-  SPR.lm.colossus = mk(260, 260, (g) => { g.translate(130, 140); g.fillStyle = 'rgba(30,50,70,0.4)'; ell(g, 14, 18, 110, 60); g.fill();
-    g.fillStyle = lg(g, -80, -80, 80, 80, [[0, '#d8e4ec'], [1, '#6a7a88']]); ell(g, 0, 0, 70, 52); g.fill(); g.strokeStyle = '#34424e'; g.lineWidth = 3; g.stroke();
-    for (const s of [-1, 1]) { g.fillStyle = '#8a9aa6'; ell(g, s * 78, -10, 26, 40, s * 0.4); g.fill(); g.stroke(); }
-    g.fillStyle = '#5a6a76'; g.beginPath(); g.arc(0, -56, 28, 0, TAU); g.fill(); g.stroke(); g.fillStyle = '#7fe0ff'; g.globalAlpha = 0.6; g.fillRect(-14, -62, 28, 6); g.globalAlpha = 1;
-    g.fillStyle = 'rgba(255,255,255,0.7)'; ell(g, -20, -20, 30, 14); g.fill(); });
   SPR.lm.spires = spireSprite(901);
-  SPR.lm.deadtree = mk(260, 260, (g) => { g.translate(130, 130); const rng = mulberry32(77); g.fillStyle = 'rgba(0,0,0,0.4)'; ell(g, 12, 14, 100, 80); g.fill();
-    g.strokeStyle = '#2a1f18'; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU + rng() * 0.3, l = 70 + rng() * 50; g.lineWidth = 14 - i * 0.6; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(Math.cos(a + 0.5) * l * 0.4, Math.sin(a + 0.5) * l * 0.4, Math.cos(a - 0.3) * l * 0.7, Math.sin(a - 0.3) * l * 0.7, Math.cos(a) * l, Math.sin(a) * l); g.stroke(); }
-    g.fillStyle = rg(g, 0, 0, 4, 40, [[0, '#5a4030'], [1, '#1a120c']]); g.beginPath(); g.arc(0, 0, 36, 0, TAU); g.fill();
-    g.fillStyle = 'rgba(170,230,80,0.5)'; for (let i = 0; i < 12; i++) { g.beginPath(); g.arc((rng() - 0.5) * 200, (rng() - 0.5) * 200, 3, 0, TAU); g.fill(); } });
-  SPR.lm.skull = mk(240, 200, (g) => { g.translate(120, 100); g.fillStyle = 'rgba(0,0,0,0.4)'; ell(g, 10, 14, 100, 66); g.fill();
-    g.fillStyle = lg(g, -90, -60, 90, 60, [[0, '#e6dcc4'], [1, '#8a7c62']]); ell(g, 0, 0, 92, 62); g.fill(); g.strokeStyle = '#3a3020'; g.lineWidth = 3; g.stroke();
-    g.fillStyle = '#1a120c'; ell(g, -34, -10, 20, 16); g.fill(); ell(g, 34, -10, 20, 16); g.fill(); ell(g, 0, 28, 10, 14); g.fill();
-    g.fillStyle = '#e6dcc4'; for (let i = -3; i <= 3; i++) { poly(g, [[i * 12 - 5, 44], [i * 12, 62], [i * 12 + 5, 44]]); g.fill(); }
-    g.strokeStyle = '#cdbd9c'; g.lineWidth = 8; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(s * 70, -40); g.quadraticCurveTo(s * 120, -80, s * 100, -96); g.stroke(); } });
-  SPR.lm.forge = mk(220, 220, (g) => { g.translate(110, 110); g.fillStyle = 'rgba(0,0,0,0.45)'; g.beginPath(); g.arc(10, 12, 86, 0, TAU); g.fill();
-    g.fillStyle = lg(g, -80, -80, 80, 80, [[0, '#6a4a2a'], [1, '#2a1a0c']]); g.beginPath(); g.arc(0, 0, 80, 0, TAU); g.fill(); g.strokeStyle = '#140a04'; g.lineWidth = 4; g.stroke();
-    g.fillStyle = rg(g, 0, 0, 4, 44, [[0, '#ffe2a0'], [0.4, '#ff7a2a'], [1, '#3a0a02']]); g.beginPath(); g.arc(0, 0, 44, 0, TAU); g.fill();
-    for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; g.fillStyle = '#4a3420'; g.fillRect(Math.cos(a) * 66 - 8, Math.sin(a) * 66 - 8, 16, 16); rivet(g, Math.cos(a) * 66, Math.sin(a) * 66, 3); } });
-  SPR.lm.wreck = mk(280, 200, (g) => { g.translate(140, 100); g.fillStyle = 'rgba(0,0,0,0.45)'; ell(g, 14, 18, 120, 50); g.fill();
-    g.fillStyle = lg(g, -120, -40, 120, 40, [[0, '#6a6e72'], [1, '#2a2c2e']]); poly(g, [[-120, -10], [-80, -38], [90, -30], [124, 0], [90, 30], [-80, 36]]); g.fill(); g.strokeStyle = '#141516'; g.lineWidth = 3; g.stroke();
-    g.fillStyle = '#1a1a1a'; poly(g, [[10, -30], [40, -10], [20, 30], [-10, 20]]); g.fill(); g.fillStyle = 'rgba(255,120,40,0.5)'; g.beginPath(); g.arc(20, 0, 10, 0, TAU); g.fill();
-    g.fillStyle = '#c8913a'; g.fillRect(-90, -6, 40, 12); });
   SPR.record = mk(50, 50, (g) => { g.translate(25, 25); g.fillStyle = 'rgba(0,0,0,0.4)'; ell(g, 3, 5, 16, 10); g.fill();
     g.fillStyle = lg(g, -14, -10, 14, 10, [[0, '#8a7a5a'], [1, '#3a2e1c']]); g.fillRect(-14, -10, 28, 20); g.strokeStyle = '#1a120a'; g.lineWidth = 2; g.strokeRect(-14, -10, 28, 20);
     g.fillStyle = '#132a33'; g.fillRect(-9, -6, 18, 9); g.fillStyle = '#7fe0ff'; g.fillRect(-7, -4, 10, 2); g.fillRect(-7, 0, 6, 2); g.strokeStyle = '#9aa2a8'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(10, -10); g.lineTo(14, -22); g.stroke(); });
