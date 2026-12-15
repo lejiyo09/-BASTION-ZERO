@@ -137,7 +137,7 @@ function startGame(fromSave, weapon) {
   computePower();
   buildFortressSprite(S.fortress.up);
   spawnAllNests();
-  buildHud();
+  G.barKnown = null; buildHud();
   if (!fromSave) { radio('lumen', '…'); G.pendingRadio = [['cmd', '(요새가 조용하다. 동력이 끊겨 있다. 왼쪽 해치에 동력실이 있다.)']]; }
   if (S._migrated) { delete S._migrated; }
   G.cam.x = S.player.x; G.cam.y = S.player.y;

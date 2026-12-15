@@ -26,21 +26,47 @@ function notify(text, kind = 'info') {
 function notifyOnce(key, text, kind) { const n = performance.now(); if (notifyTimes[key] && n - notifyTimes[key] < 9000) return; notifyTimes[key] = n; notify(text, kind); }
 
 // ---------- HUD ----------
+// 건설 바: 설계도를 등록해 해금한 시설만 보인다 (잠긴 시설은 아이콘·이름 모두 숨김).
+// 해금 목록이 바뀌면 다시 만들고, 새로 추가된 칸은 잠시 빛난다.
+const BAR_GROUPS = [
+  { id: 'atk', name: '공격', ks: () => STRUCT_ORDER.concat(ADV_ORDER).filter(k => STRUCTS[k].cat === 'atk') },
+  { id: 'def', name: '제어', ks: () => STRUCT_ORDER.concat(ADV_ORDER).filter(k => STRUCTS[k].cat === 'def') },
+  { id: 'sup', name: '지원', ks: () => STRUCT_ORDER.concat(ADV_ORDER).filter(k => STRUCTS[k].cat === 'sup') },
+];
+function barSig() { return Object.keys(S.unlocks).filter(k => S.unlocks[k] && STRUCTS[k]).sort().join(','); }
 function buildHud() {
-  const bar = $('buildbar'); bar.innerHTML = '';
-  const slot = (k, key, label) => {
+  const bar = $('buildbar'), prev = G.barKnown, sl = bar.scrollLeft; bar.innerHTML = '';
+  if (!bar._wheel) { bar._wheel = true; bar.addEventListener('wheel', e => { if (bar.scrollWidth > bar.clientWidth && !G.build) { e.preventDefault(); e.stopPropagation(); bar.scrollLeft += e.deltaY + e.deltaX; } }, { passive: false }); }
+  const now = new Set(Object.keys(S.unlocks).filter(k => S.unlocks[k] && STRUCTS[k]));
+  G.barSig = barSig(); G.barKnown = now;
+  const nowT = performance.now(); G.barFresh = G.barFresh || {};
+  if (prev) for (const k of now) if (!prev.has(k)) G.barFresh[k] = nowT;
+  const fresh = k => prev && !prev.has(k), lit = k => G.barFresh[k] && nowT - G.barFresh[k] < 6000;
+  const group = name => { const g = document.createElement('div'); g.className = 'bgrp'; g.innerHTML = `<span class="bgl">${name}</span>`; bar.appendChild(g); return g; };
+  const slot = (g, k, key, label, isNew) => {
     const d = STRUCTS[k], b = document.createElement('button');
-    b.className = 'bslot'; b.id = 'b_' + (label || k); b.dataset.k = k;
-    b.innerHTML = `<span class="hk">${key}</span><span class="ic"></span><span class="nm">${d.name}</span><span class="ct">${d.cost}</span>`;
+    b.className = 'bslot' + (isNew ? ' fresh' : ''); b.id = 'b_' + (label || k); b.dataset.k = k;
+    b.innerHTML = `<span class="hk">${key || ''}</span><span class="ic"></span><span class="nm">${d.name}</span><span class="ct">${d.cost}</span>`;
     b.querySelector('.ic').appendChild(iconCanvas(k, 36));
     b.title = `${d.name} — ${d.role}\n${d.desc}`;
-    b.onclick = () => label === 'prodslot' ? cycleProd() : label === 'advslot' ? cycleAdv() : label ? cycleWall() : selectBuild(k);
-    bar.appendChild(b);
+    b.onclick = () => label === 'prodslot' ? cycleProd() : label ? cycleWall() : selectBuild(k);
+    g.appendChild(b);
+    if (isNew) setTimeout(() => b.classList.remove('fresh'), 6000 - (performance.now() - Math.max(...[k, ...(label === 'wallslot' ? WALL_ORDER : label === 'prodslot' ? PROD_ORDER : [])].map(q => G.barFresh[q] || 0))));
   };
-  STRUCT_ORDER.forEach(k => slot(k, KEY_LABEL[k]));
-  slot(G.wallType || 'wall', 'Z', 'wallslot');
-  slot(G.prodType || 'refinery', 'P', 'prodslot');
-  slot(G.advType || 'rocket', 'O', 'advslot');
+  for (const gr of BAR_GROUPS) {
+    const ks = gr.ks().filter(k => now.has(k)); if (!ks.length) continue;
+    const g = group(gr.name);
+    for (const k of ks) slot(g, k, KEY_LABEL[k] === 'O' ? '' : KEY_LABEL[k], null, lit(k));
+  }
+  const walls = WALL_ORDER.filter(k => now.has(k)), prods = PROD_ORDER.filter(k => now.has(k));
+  if (walls.length || prods.length) {
+    const g = group('기지');
+    if (walls.length) slot(g, walls.includes(G.wallType) ? G.wallType : walls[0], 'Z', 'wallslot', walls.some(lit));
+    if (prods.length) slot(g, prods.includes(G.prodType) ? G.prodType : prods[0], 'P', 'prodslot', prods.some(lit));
+  }
+  bar.scrollLeft = sl;
+  // 새로 해금된 시설 알림
+  if (prev) { const nw = [...now].filter(fresh); if (nw.length) { notify(`건설 목록에 추가: ${nw.slice(0, 4).map(k => STRUCTS[k].name).join(', ')}${nw.length > 4 ? ` 외 ${nw.length - 4}종` : ''}`, 'good'); SFX.play('level'); const f = $('b_' + nw[0]) || $('b_wallslot'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest', inline: 'center' }); } }
   refreshWeaponHud();
 }
 function refreshWallSlot() {
@@ -57,9 +83,10 @@ function refreshProdSlot() {
 }
 function cycleProd() {
   if (G.dg) return selectBuild('refinery');
-  if (!S.unlocks.refinery) { notify(`생산 시설 설계도가 필요하다 — ${lockedWhy('refinery')}`, 'warn'); return; }
-  if (G.build && STRUCTS[G.build.k].cat === 'prod') { const i = PROD_ORDER.indexOf(G.build.k); G.prodType = PROD_ORDER[(i + 1) % PROD_ORDER.length]; G.build = null; }
-  else G.prodType = G.prodType || 'refinery';
+  const avail = PROD_ORDER.filter(k => S.unlocks[k]);
+  if (!avail.length) { notify(`생산 시설 설계도가 필요하다 — ${lockedWhy('refinery')}`, 'warn'); return; }
+  if (G.build && STRUCTS[G.build.k].cat === 'prod') { const i = avail.indexOf(G.build.k); G.prodType = avail[(i + 1) % avail.length]; G.build = null; }
+  else G.prodType = avail.includes(G.prodType) ? G.prodType : avail[0];
   selectBuild(G.prodType); refreshProdSlot();
 }
 function refreshWeaponHud() {
@@ -133,12 +160,13 @@ function updateHud(dt) {
     $('bossstate').textContent = boss.ibBoss ? '실내 수호 개체 — 좁은 통로를 이용하라' : boss.warden ? (boss.enr ? '격노 — 충격파가 연달아 떨어진다' : '붉은 원을 피하라 · 하수인 소환') : boss.type === 'boss' ? (boss.stun > 0 ? '약점 노출!' : '전면 장갑') : boss.type === 'core' ? (boss.shielded ? '방어막 — 첨탑을 먼저 파괴' : '방어막 해제!') : '경고 구역을 피하라';
   } else bb.style.display = 'none';
   // 건설 바
-  for (const b of $('buildbar').children) {
-    const k = b.dataset.k, un = S.unlocks[k];
-    b.classList.toggle('locked', !un); b.classList.toggle('sel', !!G.build && G.build.k === k);
-    b.classList.toggle('poor', un && S.scrap < STRUCTS[k].cost);
+  if (G.barSig !== barSig()) buildHud();
+  for (const b of $('buildbar').querySelectorAll('.bslot')) {
+    const k = b.dataset.k;
+    b.classList.toggle('sel', !!G.build && G.build.k === k);
+    b.classList.toggle('poor', S.scrap < STRUCTS[k].cost);
   }
-  refreshWallSlot(); refreshProdSlot(); refreshAdvSlot();
+  refreshWallSlot(); refreshProdSlot();
   $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.research.cur ? `<span class="rs" title="진행 중인 연구">연구 ${Math.floor(S.research.prog / resDef(S.research.cur).rp * 100)}%${G.resRate ? '' : ' · 정지'}</span>` : '');
   $('savedot').style.opacity = G.savedFlash > 0 ? 1 : 0;
   // 목표
@@ -306,7 +334,7 @@ function optionCard(o) {
     case 'wnew': { const d = WEAPONS[o.id]; return { tag: '신규 무기', cls: 'weapon', icon: d.icon, title: d.name, body: `${d.desc}<div class="hint">${ELEM[d.elem].name} 속성 · 진화: ${d.evo.name}</div>` }; }
     case 'evo': { const d = WEAPONS[o.id]; return { tag: '무기 진화', cls: 'evo', icon: d.icon, title: d.evo.name, body: d.evo.desc }; }
     case 'pas': { const d = PASSIVES[o.id]; return { tag: d.tag || '패시브', cls: 'passive', title: `${d.name} ${(P.passives[o.id] || 0) + 1}/${d.max}`, body: d.desc }; }
-    case 'bp': { const d = STRUCTS[o.id]; return { tag: '시설 설계도', cls: 'bp', icon: o.id, title: d.name, body: d.desc + `<div class="hint">${d.role} · 비용 ${d.cost} · 영구 해금</div>` }; }
+    case 'bp': { const d = STRUCTS[o.id]; return { tag: '시설 설계도', cls: 'bp', icon: o.id, title: d.name, body: d.desc + `<div class="hint">${d.role} · 비용 ${d.cost} · 설계도 아이템 — 본진에서 등록</div>` }; }
     case 'trait': { const d = TRAITS[o.id]; return { tag: '희귀 특성', cls: 'rare', title: d.name, body: d.desc }; }
     case 'heal': return { tag: '보급', cls: 'passive', title: '긴급 회복', body: '체력을 모두 회복한다.' };
     case 'scrap': return { tag: '보급', cls: 'passive', title: '고철 보급', body: '고철 +60' };
@@ -337,7 +365,7 @@ function chooseLevel(i) {
     case 'wnew': P.weapons.push({ id: o.id, lv: 1, evo: false }); break;
     case 'evo': { const w = mastery(o.id); w.evo = true; logEvent(`무기 진화: ${WEAPONS[o.id].evo.name}!`, 'good'); break; }
     case 'pas': P.passives[o.id] = (P.passives[o.id] || 0) + 1; if (o.id === 'armor') P.hp += 20; break;
-    case 'bp': S.unlocks[o.id] = true; logEvent(`설계도 해금: ${STRUCTS[o.id].name}`, 'good'); break;
+    case 'bp': if (S.inv && bagAdd(newItem('bp', 'struct:' + o.id, 2, { raw: false, src: '현장 분석' }))) notify(`설계도 「${STRUCTS[o.id].name}」 확보 — 본진(요새 근처)이나 연구소에서 [Tab] 인벤토리로 등록하면 건설 목록에 추가된다.`, 'good'); else { S.unlocks[o.id] = true; logEvent(`설계도 해금: ${STRUCTS[o.id].name}`, 'good'); } break;
     case 'trait': P.traits[o.id] = true; logEvent(`희귀 특성 획득: ${TRAITS[o.id].name}`, 'good'); break;
     case 'heal': P.hp = G.ps.maxhp; break;
     case 'scrap': S.scrap += 60; break;
@@ -362,7 +390,7 @@ function lockedWhy(k) {
 }
 function selectBuild(k) {
   if (G.dg) { notify('던전 안에서는 건설할 수 없다.', 'warn'); G.build = null; return; }
-  if (!S.unlocks[k]) { notify(`${STRUCTS[k].name} 설계도가 필요하다 — ${lockedWhy(k)}`, 'warn'); return; }
+  if (!S.unlocks[k]) { notify('이 칸의 설계도가 아직 없다 — 폐허·던전·정예·보스에게서 설계도를 찾아 본진(요새 근처)이나 연구소에서 등록하라.', 'warn'); return; }
   if (S.story.ch === 0 && S.story.step === 'power') { notify('요새 동력이 없다 — 먼저 동력실을 복구하라.', 'warn'); return; }
   closePanel();
   G.build = G.build && G.build.k === k ? null : { k };
