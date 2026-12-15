@@ -157,10 +157,11 @@ function enterDungeon(id) {
     side(cx - DG_HW - DG_T / 2, i > 0); side(cx + DG_HW + DG_T / 2, i < 3);
     if (i < 3) { const x0 = cx + DG_HW, x1 = roomCx(i + 1) - DG_HW, mx = (x0 + x1) / 2; wall(mx, Y - DG_GAP - DG_T / 2, x1 - x0, DG_T); wall(mx, Y + DG_GAP + DG_T / 2, x1 - x0, DG_T); }
     // 기둥
-    const pil = i === 3 ? [[-260, -180], [260, -180], [-260, 180], [260, 180]] : i ? [[-190, -130], [190, 130], [-190, 130], [190, -130]].slice(0, 2 + (i + lvl) % 3) : [];
+    const pil = DG_THEME[id] ? [] : i === 3 ? [[-260, -180], [260, -180], [-260, 180], [260, 180]] : i ? [[-190, -130], [190, 130], [-190, 130], [190, -130]].slice(0, 2 + (i + lvl) % 3) : [];
     for (const [px, py] of pil) addCircleObs(cx + px, Y + py, 34, 'dpillar');
   }
   for (let i = 0; i < 3; i++) G.dg.doors.push(null);
+  dgThemeSetup(id);
   bakeStatic(); rebuildNav();
   P.x = roomCx(0) - 150; P.y = DG_Y; P._iframe = 1.5; G.channel = null;
   for (const r of compActive ? compActive() : []) { r._x = P.x + rand(-60, 60); r._y = P.y + rand(40, 80); }
@@ -212,26 +213,28 @@ function updateDungeon(dt) {
   const dg = G.dg, d = DG[dg.id], P = S.player;
   // 방 진입 감지
   const inRoom = i => Math.abs(P.x - roomCx(i)) < DG_HW - 40 && Math.abs(P.y - DG_Y) < DG_HH;
+  dgUpdateTheme(dt);
   if ((dg.phase === 'hub' || dg.phase === 'clear') && dg.room < 3 && inRoom(dg.room + 1)) {
     dg.room++; closeDoor(dg.room - 1);
-    if (dg.room < 3) { dg.phase = 'fight'; dg.wave = 0; dg.waveT = 0.6; notify(`${dg.room}번 방 — 적을 모두 처치하라`, 'warn'); }
-    else { dg.phase = 'boss'; spawnWarden(); }
+    if (dg.room < 3) { dg.phase = 'fight'; dg.wave = 0; dg.waveT = 0.6; if (dgRoomDef(dg.room)) dgRoomEnter(dg.room); else notify(`${dg.room}번 방 — 적을 모두 처치하라`, 'warn'); }
+    else { dg.phase = 'boss'; if (dgRoomDef(3)) dgRoomEnter(3); spawnWarden(); }
   }
-  if (dg.phase === 'fight') {
-    const waves = ROOM_WAVES[dg.room], add = Math.floor(P.lv / 4) + dg.lvl;
-    if (dg.waveT > 0) { dg.waveT -= dt; if (dg.waveT <= 0) { const mobs = d.mobs.slice(); dgSpawnWave(dg.room, waves[dg.wave] + add, dg.wave === waves.length - 1 ? mobs : mobs.slice(0, 2)); dg.wave++; notify(`습격 ${dg.wave}/${waves.length}`, 'info'); } }
+  if (dg.phase === 'fight' && !dgObjUpdate(dt)) {
+    const waves = ROOM_WAVES[dg.room], add = Math.floor(P.lv / 4) + dg.lvl, tw = dgRoomWaves(dg.room);
+    if (dg.waveT > 0) { dg.waveT -= dt; if (dg.waveT <= 0) { const mobs = d.mobs.slice(); dgSpawnWave(dg.room, waves[dg.wave] + add, tw ? tw[Math.min(dg.wave, tw.length - 1)] : dg.wave === waves.length - 1 ? mobs : mobs.slice(0, 2)); dg.wave++; notify(`습격 ${dg.wave}/${waves.length}`, 'info'); } }
     else if (!dg.pending && dgAlive() === 0) {
       if (dg.wave < waves.length) dg.waveT = 2.2;
-      else { dg.phase = 'clear'; openDoor(dg.room); openDoor(dg.room - 1); notify(`${dg.room}번 방 돌파! 다음 문이 열렸다.`, 'good'); SFX.play('level'); for (let k = 0; k < 4; k++) dropPickup('scrap', P.x + rand(-40, 40), P.y + rand(-40, 40), 5); }
+      else { dg.phase = 'clear'; dg.cleared = dg.cleared || {}; dg.cleared[dg.room] = true; openDoor(dg.room); openDoor(dg.room - 1); notify(`${dgRoomDef(dg.room) ? dgRoomDef(dg.room).name : dg.room + '번 방'} 돌파! 다음 문이 열렸다.`, 'good'); SFX.play('level'); for (let k = 0; k < 4; k++) dropPickup('scrap', P.x + rand(-40, 40), P.y + rand(-40, 40), 5); }
     }
   }
   if (dg.phase === 'boss') {
     const b = G.dgBoss;
-    if (b && b.dead) { G.dgBoss = null; dg.phase = 'loot'; openDoor(2); dg.chest = { x: roomCx(3), y: DG_Y, open: false }; for (const e of G.enemies) if (!e.dead && e.dg) killEnemy(e, 'phys', 'env'); logEvent(`수문장 「${d.warden}」 처치!`, 'good'); radio('lumen', '반응 소멸. 사령관, 안쪽에 무언가 보관되어 있어요.'); SFX.play('level'); }
+    if (b && b.dead) { G.dgBoss = null; dg.phase = 'loot'; openDoor(2); dg.chest = { x: roomCx(3), y: DG_Y, open: false }; for (const e of G.enemies) if (!e.dead && e.dg) killEnemy(e, 'phys', 'env'); logEvent(`수문장 「${DG_THEME[dg.id] ? DG_THEME[dg.id].boss.name : d.warden}」 처치!`, 'good'); radio('lumen', '반응 소멸. 사령관, 안쪽에 무언가 보관되어 있어요.'); SFX.play('level'); }
     else if (b) updateWarden(b, dt);
   }
 }
 function spawnWarden() {
+  if (DG_THEME[G.dg.id]) return dgSpawnBoss();
   const dg = G.dg, d = DG[dg.id], cx = roomCx(3);
   const e = spawnEnemy('brute', cx + 180, DG_Y, dg.tier, true); if (!e) return;
   const m = 7 + dg.lvl * 2 + (S.story.ch || 0) * 2; e.hp *= m; e.maxhp *= m; e.r *= 1.3; e.dmg *= 1.2; e.warden = true; e.dg = true; e.wname = d.warden; e.wT = 3; e.sT = 7; e.enr = false;
@@ -239,6 +242,7 @@ function spawnWarden() {
   notify(`수문장 「${d.warden}」 출현!`, 'bad');
 }
 function updateWarden(b, dt) {
+  if (DG_THEME[G.dg.id]) return dgUpdateBoss(b, dt);
   const dg = G.dg, d = DG[dg.id], P = S.player;
   b.wT -= dt; b.sT -= dt;
   if (!b.enr && b.hp < b.maxhp * 0.5) { b.enr = true; b.spd *= 1.3; addText(b.x, b.y - 60, '격노!', '#ff5a3a', 1.6); notify(`${d.warden} 격노 — 공격이 빨라진다`, 'warn'); }
@@ -282,12 +286,14 @@ function dungeonInteract() {
   const ex = roomCx(0) - 260;
   cand(ex, DG_Y, 90, dg.phase === 'done' ? '[F] 지상으로 귀환' : '[F] 지상으로 철수 (진행 상황과 보상을 잃는다)', () => exitDungeon(dg.phase === 'done' ? 'clear' : 'leave'));
   if (dg.chest && !dg.chest.open) cand(dg.chest.x, dg.chest.y, 80, '[F] 보관함 열기', openDungeonChest);
+  dgInteracts(cand);
   if (dg.phase === 'done') cand(roomCx(3) + 260, DG_Y, 90, '[F] 지상으로 귀환', () => exitDungeon('clear'));
   return best;
 }
 function dungeonObjective() {
   const dg = G.dg, d = DG[dg.id];
-  const t = dg.phase === 'hub' ? '동쪽 통로로 전진하라' : dg.phase === 'fight' ? `${dg.room}번 방 — 적 ${dgAlive() + (dg.pending || 0)} 남음 (습격 ${dg.wave}/${ROOM_WAVES[dg.room].length})` : dg.phase === 'clear' ? '다음 방으로 전진하라' : dg.phase === 'boss' ? `수문장 「${d.warden}」 처치` : dg.phase === 'loot' ? '보관함을 열어라' : '포털로 지상에 귀환하라';
+  const rn = dgRoomDef(dg.room) ? dgRoomDef(dg.room).name : `${dg.room}번 방`, wn = DG_THEME[dg.id] ? DG_THEME[dg.id].boss.name : d.warden;
+  const t = dgObjText() || (dg.phase === 'hub' ? '동쪽 통로로 전진하라' : dg.phase === 'fight' ? `${rn} — 적 ${dgAlive() + (dg.pending || 0)} 남음 (습격 ${dg.wave}/${ROOM_WAVES[dg.room].length})` : dg.phase === 'clear' ? '다음 방으로 전진하라' : dg.phase === 'boss' ? `수문장 「${wn}」 처치` : dg.phase === 'loot' ? '보관함을 열어라' : '포털로 지상에 귀환하라');
   return [{ tag: 'DUNGEON', cls: 'event', text: `${d.name}: ${t}` }];
 }
 
@@ -323,6 +329,7 @@ function drawDungeonFloor(c, v) {
   for (let i = 0; i < 4; i++) { const cx = roomCx(i); c.fillRect(cx - DG_HW, DG_Y - DG_HH, DG_HW * 2, DG_HH * 2); if (i < 3) c.fillRect(cx + DG_HW, DG_Y - DG_GAP, DG_STEP - DG_HW * 2, DG_GAP * 2); }
   // 바닥 장식: 방 중앙 문양
   for (let i = 1; i < 4; i++) { const cx = roomCx(i); c.strokeStyle = d.trim; c.globalAlpha = 0.14; c.lineWidth = 4; c.beginPath(); c.arc(cx, DG_Y, 150, 0, TAU); c.stroke(); c.beginPath(); c.arc(cx, DG_Y, 90, 0, TAU); c.stroke(); for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; c.beginPath(); c.moveTo(cx + Math.cos(a) * 90, DG_Y + Math.sin(a) * 90); c.lineTo(cx + Math.cos(a) * 150, DG_Y + Math.sin(a) * 150); c.stroke(); } c.globalAlpha = 1; }
+  dgDrawFloorTheme(c, v);
   // 포털
   const portal = (x, y) => { c.globalCompositeOperation = 'lighter'; glow(c, x, y, 60 + Math.sin(G.t * 4) * 6, d.light); c.globalCompositeOperation = 'source-over'; c.strokeStyle = d.trim; c.lineWidth = 3; c.beginPath(); c.ellipse(x, y, 34, 46, 0, 0, TAU); c.stroke(); c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y, 24 + Math.sin(G.t * 5) * 3, 34, 0, 0, TAU); c.stroke(); };
   portal(roomCx(0) - 260, DG_Y);
@@ -335,6 +342,7 @@ function drawDungeonWalls(c, v) {
   for (const o of OBST.rects) {
     if (o.x + o.w / 2 < v.x0 || o.x - o.w / 2 > v.x1 || o.y + o.h / 2 < v.y0 - 40 || o.y - o.h / 2 > v.y1) continue;
     const x = o.x - o.w / 2, y = o.y - o.h / 2;
+    if (o.kind === 'dprop') continue;
     if (o.kind === 'ddoor') {
       c.fillStyle = '#16110c'; c.fillRect(x, y, o.w, o.h);
       c.fillStyle = d.wall[0]; for (let k = 0; k < 5; k++) c.fillRect(x + 4, y + 6 + k * (o.h - 12) / 4 - 3, o.w - 8, 6);
@@ -346,7 +354,11 @@ function drawDungeonWalls(c, v) {
     c.fillStyle = 'rgba(0,0,0,0.25)'; for (let bx = x + ((o.y * 7) % 40); bx < x + o.w; bx += 46) c.fillRect(bx, y - 14, 2, o.h);
     c.fillStyle = d.trim; c.globalAlpha = 0.35; c.fillRect(x, y - 14, o.w, 2); c.globalAlpha = 1;
   }
+  // 테마 구조물: 위에서 아래 순서로 (겹침 정렬)
+  const props = OBST.circles.concat(OBST.rects).filter(o => o.kind === 'dprop' && o.x > v.x0 - 200 && o.x < v.x1 + 200 && o.y > v.y0 - 120 && o.y < v.y1 + 160).sort((a, b) => a.y - b.y);
+  for (const o of props) drawDgProp(c, o);
   for (const o of OBST.circles) {
+    if (o.kind === 'dprop') continue;
     if (o.x < v.x0 - 60 || o.x > v.x1 + 60 || o.y < v.y0 - 80 || o.y > v.y1 + 60) continue;
     c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.ellipse(o.x + 6, o.y + 10, o.r, o.r * 0.7, 0, 0, TAU); c.fill();
     c.fillStyle = d.wall[1]; c.fillRect(o.x - o.r * 0.8, o.y - 40, o.r * 1.6, 40 + o.r * 0.5);

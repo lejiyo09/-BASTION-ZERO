@@ -82,8 +82,9 @@ function streamNests(dt, now) {
 function hurtEnemy(e, dmg, elem, src, o) {
   if (e.dead || e.under) return;
   o = o || {};
+  if (e.dgInv > 0) { if (Math.random() < 0.2) addText(e.x, e.y - e.r, '무적', '#ffffff', 0.8); return; }
   if (e.type === 'core' && e.shielded) { if (Math.random() < 0.2) addText(e.x, e.y - e.r, '방어막', '#c27aff', 0.9); return; }
-  let m = 1;
+  let m = e.vulnT > 0 && e.warden ? 1.7 : 1;
   const bio = SECTORS[sectorAt(e.x, e.y)].biome;
   if (elem === 'fire') m *= G.ps.fireMul * (bio === 'volcano' ? 1.15 : bio === 'snow' ? 0.85 : 1);
   if (o && o.oc) m *= 1.25;
@@ -403,7 +404,8 @@ function hurtPlayer(d, kind, src) {
   if (S.inv) { d = armorDamage(d, kind || 'hazard', src); if (d <= 0) return false; }
   if (P._useT > 0 && d > 6) { P._useT = 0; P._useFn = null; notify('피격 — 회복품 사용이 끊겼다.', 'warn'); }
   P.hp -= d; P._iframe = 0.3; P._hurt = 0.25; G.shake = Math.max(G.shake, 5); SFX.play('hurt');
-  if (G.channel) { G.channel = null; notify('작업이 중단되었다.', 'warn'); }
+  if (G.channel && G.channel.tough) { G.channel.t = Math.min(G.channel.t0, G.channel.t + 0.25); } // 던전 장치 조작: 맞으면 지연만
+  else if (G.channel) { G.channel = null; notify('작업이 중단되었다.', 'warn'); }
   if (P.hp <= 0) playerDowned();
   return true;
 }
@@ -419,7 +421,8 @@ function updatePlayer(dt) {
   P._moving = l > 0.1;
   const hz = hazAt(P.x, P.y);
   const bogFree = ps.fx && ps.fx.bio;
-  let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P);
+  let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P) * (G.dg ? dgSlowMul(P) : 1) * ((P._chillT || 0) > 0 ? 0.7 : 1);
+  if (P._chillT > 0) P._chillT -= dt;
   sp *= ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
   P._hasteT = Math.max(0, (P._hasteT || 0) - dt);
   if (P._dash > 0) { P._dash -= dt; sp = 820; mx = P._dx; my = P._dy; if (Math.random() < 0.8) addFx('smoke', P.x, P.y, 10, 'rgba(200,190,170,0.5)'); }

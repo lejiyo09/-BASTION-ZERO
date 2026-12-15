@@ -157,7 +157,7 @@ function updateHud(dt) {
     bb.style.display = 'block';
     $('bossname').textContent = boss.warden ? boss.wname : boss.type === 'boss' ? '파쇄자' : boss.type === 'guardian' ? boss.gd.name : 'ORPHEUS 방어기';
     $('bossfill').style.width = (boss.hp / boss.maxhp * 100) + '%';
-    $('bossstate').textContent = boss.ibBoss ? '실내 수호 개체 — 좁은 통로를 이용하라' : boss.warden ? (boss.enr ? '격노 — 충격파가 연달아 떨어진다' : '붉은 원을 피하라 · 하수인 소환') : boss.type === 'boss' ? (boss.stun > 0 ? '약점 노출!' : '전면 장갑') : boss.type === 'core' ? (boss.shielded ? '방어막 — 첨탑을 먼저 파괴' : '방어막 해제!') : '경고 구역을 피하라';
+    $('bossstate').textContent = boss.ibBoss ? '실내 수호 개체 — 좁은 통로를 이용하라' : boss.warden && boss.bph !== undefined && G.dg ? `${boss.bph + 1}/${DG_THEME[G.dg.id].boss.phases.length}단계 — 붉은 예고를 피하라${boss.vulnT > 0 && !boss.dash ? ' · 기절! 지금 공격하라' : ''}${boss.dgInv > 0 ? ' · 단계 전환 중' : ''}` : boss.warden ? (boss.enr ? '격노 — 충격파가 연달아 떨어진다' : '붉은 원을 피하라 · 하수인 소환') : boss.type === 'boss' ? (boss.stun > 0 ? '약점 노출!' : '전면 장갑') : boss.type === 'core' ? (boss.shielded ? '방어막 — 첨탑을 먼저 파괴' : '방어막 해제!') : '경고 구역을 피하라';
   } else bb.style.display = 'none';
   // 건설 바
   if (G.barSig !== barSig()) buildHud();

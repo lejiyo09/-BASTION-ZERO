@@ -293,7 +293,8 @@ function rgGlow(c, x, y, r, col) { const g = c.createRadialGradient(x, y, 0, x, 
 function drawEnemy(c, e) {
   const t = e.type;
   if (e.under) { c.fillStyle = 'rgba(90,70,50,0.8)'; c.beginPath(); c.ellipse(e.x, e.y, 14, 9, e.face, 0, TAU); c.fill(); c.fillStyle = 'rgba(160,130,90,0.6)'; c.beginPath(); c.ellipse(e.x - 3, e.y - 3, 7, 4, e.face, 0, TAU); c.fill(); return; }
-  const sc = e.elite ? 1.35 : 1;
+  const sc = (e.elite ? 1.35 : 1) * (e.dsc || 1);
+  if (e.warden && G.dg && e.dsc) drawDgBossFx(c, e);
   if (e.elite) { c.strokeStyle = `rgba(255,210,90,${0.5 + Math.sin(G.t * 6) * 0.3})`; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, e.r + 6, 0, TAU); c.stroke(); }
   if (t === 'guardian') { spr(c, SPR.guard[e.gk ? RELAYS[e.gk].guardian : 'iron'], e.x, e.y, e.face); if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, SPR.guard[RELAYS[e.gk].guardian], e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; } return; }
   if (t === 'pylon') { spr(c, SPR.pylon, e.x, e.y - 40); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y - 116 + 40, 34 + Math.sin(G.t * 4 + e.pi) * 6, 'rgba(194,122,255,0.6)'); c.globalCompositeOperation = 'source-over'; if (G.core && !G.core.dead) { c.strokeStyle = 'rgba(194,122,255,0.35)'; c.lineWidth = 3; c.beginPath(); c.moveTo(e.x, e.y - 76); c.lineTo(G.core.x, G.core.y); c.stroke(); } hpBar(c, e.x, e.y - 140, 80, e.hp / e.maxhp, '#c27aff'); return; }
