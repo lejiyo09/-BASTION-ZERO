@@ -539,7 +539,7 @@ function normalizeSave() {
   if (!S.story) initStory(false);
   if (!S.colony) initColony();
   storyNormalize(); colonyNormalize(); industryNormalize(); commandNormalize();
-  invNormalize(); craftNormalize(); ddNormalize(); queenNormalize(); basesNormalize();
+  invNormalize(); craftNormalize(); ddNormalize(); queenNormalize(); basesNormalize(); recruitNormalize(true);
 }
 
 // ---------- 플레이어 전력 평가 / 동적 난이도 ----------

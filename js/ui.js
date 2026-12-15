@@ -763,6 +763,7 @@ function renderMap() {
     <div class="row"><span>위협</span><b>${known ? Math.round(s.threat) : '?'}</b></div>
     ${known ? `<div class="row"><span>군락 · 폐허</span><b>${alive} · ${s.caches.filter(c => !c.done).length}</b></div>` : ''}
     ${relay}
+    ${recruitInfoHtml(i)}
     <div class="row"><span>지휘관 경로</span><b>${pts ? Math.round(routeLength(pts, P.x, P.y) / 10) + 'm' + (pts.some(p => p.tunnel) ? ' (지하 통로 경유)' : '') : '경로 없음'}</b></div>
     <div class="acts">
       <button id="trkbtn">이 영토 추적 (경유점 표시)</button>

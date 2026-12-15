@@ -197,7 +197,7 @@ function update(dt, rdt) {
   if (G.beacon) { G.beacon.t += dt; if (G.beacon.jamT > 0) G.beacon.jamT -= dt; if (P.traits.beaconpulse) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
   if (!dg) {
     updateRaids(dt); updateOffensive(dt);
-    updateBossSpawn(); checkBossLeash(); updateQueenSpawn();
+    updateBossSpawn(); checkBossLeash(); updateQueenSpawn(); updateRecruits(dt);
     updateStory(dt);
     updateMerchant(dt); updateDungeonWorld(dt); updateWorldEvents(dt); updateLinks(dt);
     G.simT += dt; if (G.simT >= 5) { G.simT = 0; worldTick(); updateLootBags(); }
@@ -446,7 +446,7 @@ function render(rdt) {
   c.globalCompositeOperation = 'lighter'; const cr = 30 + Math.sin(G.t * 3) * 4; glow(c, f.x, f.y + 40, cr, f.up.power ? 'rgba(120,220,255,0.5)' : 'rgba(255,140,40,0.45)'); c.globalCompositeOperation = 'source-over';
   // 시설
   for (const s of S.structs) { if (s.x < v.x0 - 60 || s.x > v.x1 + 60 || s.y < v.y0 - 80 || s.y > v.y1 + 60) continue; drawStruct(c, s); }
-  drawResidents(c, v);
+  drawResidents(c, v); drawRecruits(c, v);
   // 건설 모드 오버레이
   if (G.build) drawBuildGhost(c);
   else if (G.basePlace) drawBaseGhost(c);

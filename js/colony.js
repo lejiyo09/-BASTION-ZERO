@@ -26,7 +26,7 @@ function colonyNormalize() {
   const C = S.colony; C.scouts = C.scouts || []; C.nextId = C.nextId || 1;
   for (const r of C.residents) { r.lv = r.lv || 1; r.xp = r.xp || 0; r.hp = r.hp ?? 100; r.state = r.state || 'idle'; if (r.home !== 'f' && !(S.sectors[r.home] && S.sectors[r.home].outpost && S.sectors[r.home].outpost.state === 'active')) r.home = 'f'; }
 }
-function homeSlots(home) { return home === 'f' ? 6 + 3 * (S.fortress.up.bay || 0) : 3; }
+function homeSlots(home) { return home === 'f' ? 6 + 3 * (S.fortress.up.bay || 0) : 3 + 2 * (S.bases ? S.bases.filter(b => b.sec === home && b.state === 'active').length : 0); }
 function homeCount(home) { return S.colony.residents.filter(r => r.home === home).length; }
 function homePos(home) {
   if (home === 'f') return { x: S.fortress.x, y: S.fortress.y + FORT_HH + 40 };
