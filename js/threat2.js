@@ -18,11 +18,14 @@ function ddParts() {
   let fort = 0;
   for (const s of S.structs) { if (s.wreck) continue; const c = STRUCTS[s.type].cat; fort += c === 'atk' || c === 'def' ? 0.9 + (s.lv - 1) * 0.6 + (s.mod ? 0.4 : 0) : c === 'wall' ? 0.06 : 0.35; }
   fort += (S.relics ? S.relics.length : 0) * 0.8;
-  const colony = (S.colony ? S.colony.residents.length : 0) * 0.7 + activeOutposts() * 1.8;
-  let neglect = 0; for (const k in S.dd.neg) neglect += S.dd.neg[k];
-  neglect = Math.min(20, neglect / 60);
+  // 첫 기지 · 첫 주민 3명은 거의 반영하지 않는다 (기지 건설로 등급이 갑자기 오르지 않게)
+  const nres = S.colony ? S.colony.residents.length : 0;
+  const colony = Math.min(nres, 3) * 0.2 + Math.max(0, nres - 3) * 0.7 + Math.max(0, activeOutposts() - 1) * 1.8;
+  // 방치: 지역마다 10분까지만 반영, 여러 지역이 동시에 쌓여도 완만한 곡선 (상한 20)
+  let raw = 0; for (const k in S.dd.neg) raw += Math.min(600, S.dd.neg[k]) / 60;
+  const neglect = 20 * (1 - Math.exp(-raw / 16));
   const kills = Math.min(14, S.stats.kills / 220) + (S.boss.dead ? 2 : 0) + RELAY_ORDER.filter(k => S.story.relays[k].st === 'done' || S.story.relays[k].st === 'ready').length * 1.5;
-  const time = Math.min(12, minutes() / 8);
+  const time = Math.min(12, Math.max(0, minutes() - 10) / 8);
   return { gear, fort, colony, neglect, kills, time };
 }
 function ddScore(p) { p = p || ddParts(); return p.gear * 0.9 + p.fort * 0.8 + p.colony + p.neglect * 1.2 + p.kills + p.time; }
@@ -37,8 +40,14 @@ function ddTick() {
   const d = S.dd, fs = sectorAt(S.fortress.x, S.fortress.y);
   const ours = i => i === fs || S.sectors[i].owner === 'player' || (S.sectors[i].outpost && S.sectors[i].outpost.state === 'active');
   // 아군 영토와 맞닿은 둥지를 방치하면 누적된다
+  d.nc = d.nc || {};
   for (let i = 0; i < S.sectors.length; i++) {
     const s = S.sectors[i];
+    if (d.neg[i]) { // 둥지를 일부라도 부수면 그 비율만큼 누적이 줄어든다
+      const n = s.nests.filter(q => q.alive).length, was = d.nc[i];
+      if (was !== undefined && n < was) d.neg[i] = Math.max(0, d.neg[i] * n / was - 30);
+      d.nc[i] = n;
+    } else if (d.nc[i] !== undefined) delete d.nc[i];
     if (i === CORE_SECTOR || s.owner !== 'enemy' || !s.nests.some(n => n.alive)) { if (d.neg[i]) { d.neg[i] -= 15; if (d.neg[i] <= 0) delete d.neg[i]; } continue; }
     if (s.threat >= 40 && SGRAPH[i].some(e => ours(e.to))) d.neg[i] = (d.neg[i] || 0) + 5;
     else if (d.neg[i]) { d.neg[i] -= 2.5; if (d.neg[i] <= 0) delete d.neg[i]; }
@@ -47,7 +56,8 @@ function ddTick() {
   if (G.ddLv !== undefined && lv > G.ddLv) notify(`군락 경계 등급 상승: ${DD_LVL_NAME[lv]} — 습격이 커지고 정예가 늘어난다`, 'warn');
   G.ddLv = lv;
   // 대공세 예약: 가장 오래 방치된 둥지 지역에서, 쿨다운(12분) 후
-  if (!d.off && S.story.ch >= 1 && !S.story.offensive && !G.dg && S.time - d.lastOff > 720) {
+  // 첫 중계 장치 복구 전 · 초반 유예 중에는 대공세 없음
+  if (!d.off && S.story.ch >= 1 && !S.story.offensive && !G.dg && !paceInGrace() && relaysDone() >= 1 && S.time - d.lastOff > 720) {
     let src = -1, best = 0;
     for (const k in d.neg) if (d.neg[k] > best) { best = d.neg[k]; src = +k; }
     const trig = best >= 360 || (lv >= 3 && best >= 120 && S.time - d.lastOff > 1500);
@@ -63,7 +73,9 @@ function ddTargetFor(src) {
 function ddTgObj(off) { return off.tg.kind === 'fort' ? S.fortress : S.sectors[off.tg.sec].outpost; }
 function ddScheduleOffensive(src) {
   const d = S.dd, tg = ddTargetFor(src), th = S.sectors[src].threat;
-  const size = Math.min(110, Math.round((26 + minutes() * 0.6 + th * 0.3 + playerPower() * 0.4) * ddRaidMul()));
+  // 첫 대공세는 작게 (약 18~24), 이후 진행 단계 습격 규모의 1.3~1.6배
+  const [lo, hi] = paceBand(paceProgress());
+  const size = d.offN === 0 ? Math.round(18 + Math.min(6, th / 12)) : Math.min(90, Math.round((hi * 1.3 + Math.min(d.offN, 5) * 2) * ddRaidMul()));
   d.off = { src, tg, th, size, t: 150, warned: 0, wave: 0, waveT: 0, spawned: 0, live: false, endT: 0 };
   const where = tg.kind === 'fort' ? '이동 요새' : `${SECTORS[tg.sec].name} 거점`;
   logEvent(`⚠ 대공세 예고: ${SECTORS[src].name}의 방치된 군락이 ${where}(으)로 총공세를 준비한다 — 150초 후 약 ${size}개체. 원천 둥지를 먼저 부수면 무산된다.`, 'bad');
@@ -134,7 +146,8 @@ function ddPanelHtml() {
   return `<h4>군락 경계 등급 — ${lv} ${DD_LVL_NAME[lv]}</h4><ul>
     <li>장비 ${p.gear.toFixed(1)} · 요새/포탑 ${p.fort.toFixed(1)} · 거주민/거점 ${p.colony.toFixed(1)}</li>
     <li>방치된 둥지 ${p.neglect.toFixed(1)} · 처치 기록 ${p.kills.toFixed(1)} · 경과 시간 ${p.time.toFixed(1)}</li>
-    <li>효과: 습격 규모 ×${ddRaidMul().toFixed(2)} · 정예 확률 +${Math.round(ddEliteBonus() * 100)}% (상한 고정)</li>
+    <li>효과: 진행 단계 범위 안에서 습격 규모 증가 · 정예 확률 +${Math.round(ddEliteBonus() * 100)}% (상한 고정)</li>
+    <li>진행 단계 ${paceProgress()} — 습격 목표 규모 ${paceBand(paceProgress()).join('~')}개체${paceInGrace() ? ` · <b>초반 유예 ${Math.ceil(S.pace.grace)}초</b>` : ''}</li>
     <li>${top ? '방치 중인 접경 둥지: ' + top + ' — 6분 이상 방치하면 대공세가 예고된다' : '방치된 접경 둥지 없음'}</li>
     ${o ? `<li><b>${o.live ? '대공세 진행 중' : `대공세 예고 ${Math.ceil(o.t)}초`}</b> — 원천 ${SECTORS[o.src].name}</li>` : ''}</ul>`;
 }

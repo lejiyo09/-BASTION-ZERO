@@ -58,10 +58,11 @@ function buildHud() {
     const g = group(gr.name);
     for (const k of ks) slot(g, k, KEY_LABEL[k] === 'O' ? '' : KEY_LABEL[k], null, lit(k));
   }
-  const walls = WALL_ORDER.filter(k => now.has(k)), prods = PROD_ORDER.filter(k => now.has(k));
+  const walls = WALL_ORDER.filter(k => now.has(k) && k !== 'gate'), prods = PROD_ORDER.filter(k => now.has(k));
   if (walls.length || prods.length) {
     const g = group('기지');
     if (walls.length) slot(g, walls.includes(G.wallType) ? G.wallType : walls[0], 'Z', 'wallslot', walls.some(lit));
+    if (now.has('gate')) slot(g, 'gate', 'U', null, lit('gate'));   // 게이트: 처음부터 쓸 수 있는 별도 칸
     if (prods.length) slot(g, prods.includes(G.prodType) ? G.prodType : prods[0], 'P', 'prodslot', prods.some(lit));
   }
   if (S.story.ch > 0) {
@@ -407,8 +408,8 @@ function selectBuild(k) {
 }
 function cycleWall() {
   if (G.dg) return selectBuild('wall');
-  const avail = WALL_ORDER.filter(k => S.unlocks[k]);
-  if (G.build && STRUCTS[G.build.k].cat === 'wall') { const i = avail.indexOf(G.build.k); G.wallType = avail[(i + 1) % avail.length]; }
+  const avail = WALL_ORDER.filter(k => S.unlocks[k] && k !== 'gate'); // 게이트는 별도 칸 [U]
+  if (G.build && STRUCTS[G.build.k].cat === 'wall' && G.build.k !== 'gate') { const i = avail.indexOf(G.build.k); G.wallType = avail[(i + 1) % avail.length]; }
   else G.wallType = avail.includes(G.wallType) ? G.wallType : avail[0];
   selectBuild(G.wallType); if (!G.build) G.build = { k: G.wallType };
   refreshWallSlot();
@@ -850,9 +851,11 @@ function renderSettings() {
     <div class="srow"><span>커서 크기</span>${[[24, '작게'], [32, '보통'], [44, '크게']].map(([v, n]) => `<button class="sbtn ${SETTINGS.cursorSize === v ? 'on' : ''}" data-cs="${v}">${n}</button>`).join('')}</div>
     <div class="srow"><span>고대비 커서</span><button class="sbtn ${SETTINGS.hcCursor ? 'on' : ''}" id="s_hc">${SETTINGS.hcCursor ? '켜짐' : '꺼짐'}</button></div>
     <div class="srow"><span>시스템 커서 사용</span><button class="sbtn ${SETTINGS.sysCursor ? 'on' : ''}" id="s_sys">${SETTINGS.sysCursor ? '켜짐' : '꺼짐'}</button></div>
-    <div class="srow"><span>소리</span><button class="sbtn ${SFX.on ? 'on' : ''}" id="s_snd">${SFX.on ? '켜짐' : '꺼짐'}</button></div>`;
+    <div class="srow"><span>소리</span><button class="sbtn ${SFX.on ? 'on' : ''}" id="s_snd">${SFX.on ? '켜짐' : '꺼짐'}</button></div>
+    <div class="srow"><span>첫 기지 방어전 자동 시작 (준비 90초)</span><button class="sbtn ${SETTINGS.proAuto ? 'on' : ''}" id="s_pauto">${SETTINGS.proAuto ? '켜짐' : '꺼짐'}</button></div>`;
   $('settings').querySelectorAll('[data-cs]').forEach(b => b.onclick = () => { SETTINGS.cursorSize = +b.dataset.cs; saveSettings(); applyCursorSettings(); renderSettings(); });
   $('s_hc').onclick = () => { SETTINGS.hcCursor = !SETTINGS.hcCursor; saveSettings(); applyCursorSettings(); renderSettings(); };
   $('s_sys').onclick = () => { SETTINGS.sysCursor = !SETTINGS.sysCursor; saveSettings(); applyCursorSettings(); renderSettings(); };
   $('s_snd').onclick = () => { SFX.on = !SFX.on; SETTINGS.sound = SFX.on; saveSettings(); renderSettings(); };
+  $('s_pauto').onclick = () => { SETTINGS.proAuto = !SETTINGS.proAuto; saveSettings(); renderSettings(); if (typeof proOn === 'function' && proOn('defense') && !G.proDef && !S.story.defFail) G.proDefT = proAutoT(); };
 }

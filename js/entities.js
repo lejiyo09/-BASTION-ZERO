@@ -33,7 +33,7 @@ function spawnEnemy(type, x, y, threat, elite) {
   const BIG = type === 'nest' || type === 'boss' || type === 'guardian' || type === 'queen' || type === 'pylon' || type === 'core';
   if (G.enemies.length >= ENEMY_CAP && !BIG) return null;
   const d = ENEMIES[type];
-  if (elite === undefined) elite = !BIG && Math.random() < threat / 380 + ddEliteBonus();
+  if (elite === undefined) elite = !BIG && Math.random() < (threat / 380 + ddEliteBonus()) * paceEliteMul();
   const hm = BIG && type !== 'nest' ? 1 : hpMul(threat) * (elite ? 4 : 1);
   const e = {
     type, x, y, vx: 0, vy: 0, hp: d.hp * hm, maxhp: d.hp * hm, r: d.r * (elite ? 1.35 : 1), spd: d.spd * rand(0.9, 1.1) * (elite ? 0.92 : 1),
@@ -947,6 +947,7 @@ function updateEnemies(dt0) {
     let leash = e.guardOf ? guardLeash(e, t) : false;
     if (leash) t = null;
     const slow = 1 - Math.min(e.chill, 100) / 100 * 0.55;
+    if (e.siege && proSiegeCharge(e, dt, t)) continue;
     foeUpdate(e, dt, t);
     let sp = e.spd * slow * (e.slowT > 0 ? (e.slowF || 1) : 1) * (e.pinT > 0 ? 0 : 1) * foeSpeedMul(e);
     if (e.pinT > 0) e.pinT -= dt;
@@ -1122,6 +1123,8 @@ function updatePickups(dt) {
   for (let i = G.pickups.length - 1; i >= 0; i--) {
     const p = G.pickups[i]; p.t += dt;
     p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9;
+    // 거점 코어·요새·시설·바위 위에 떨어진 전리품은 밖으로 밀어낸다 (닿을 수 없어 줍지 못하던 문제)
+    if (p.k === 'item' && !p.solidOk && p.t > 0.4 && !G.ib) { p.solidOk = true; collide(p, 12, 'player'); } // 한 번만 (장비 아이템)
     if (P._down) continue;
     const dd = d2(p.x, p.y, P.x, P.y);
     if (p.k === 'item') { // 장비는 끌려오지 않는다 — 직접 걸어가 줍는다 (가방이 차 있으면 3초 뒤 재시도)

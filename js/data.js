@@ -307,7 +307,7 @@ const STRUCTS = {
 const STRUCT_ORDER = ['cannon', 'tesla', 'mortar', 'sniper', 'flak', 'flame', 'frost', 'mine', 'decoy', 'shield', 'repair', 'gen'];
 const WALL_ORDER = ['wall', 'wallR', 'wallE', 'gate'];
 const BUILD_KEYS = { Digit1: 'cannon', Digit2: 'tesla', Digit3: 'mortar', Digit4: 'sniper', Digit5: 'flak', Digit6: 'flame', Digit7: 'frost', Digit8: 'mine', Digit9: 'decoy', Digit0: 'shield', Minus: 'repair', Equal: 'gen' };
-const KEY_LABEL = { cannon: '1', tesla: '2', mortar: '3', sniper: '4', flak: '5', flame: '6', frost: '7', mine: '8', decoy: '9', shield: '0', repair: '-', gen: '=', wall: 'Z', wallR: 'Z', wallE: 'Z', gate: 'Z' };
+const KEY_LABEL = { cannon: '1', tesla: '2', mortar: '3', sniper: '4', flak: '5', flame: '6', frost: '7', mine: '8', decoy: '9', shield: '0', repair: '-', gen: '=', wall: 'Z', wallR: 'Z', wallE: 'Z', gate: 'U' };
 const START_UNLOCK = { cannon: true, wall: true, gen: true, gate: true };
 const FIELD_LIMIT_BASE = 16, WALL_LIMIT_BASE = 60, FIELD_PER_OUTPOST = 8, WALL_PER_OUTPOST = 25, TEMP_LIMIT = 4, TEMP_LIFE = 150;
 const UPG_COST = [0, 1.0, 1.6];

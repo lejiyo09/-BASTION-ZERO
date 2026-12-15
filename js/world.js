@@ -37,7 +37,9 @@ function topEvent() {
   G.events = G.events.filter(e => e.until > G.t);
   if (G.raid) { const r = G.raid; return { key: 'raid', text: S.raidT > 0 ? `습격 접근 — ${r.where} · ${Math.ceil(S.raidT)}초` : `습격 진행 중 — ${r.where}`, x: r.tg.obj.x, y: r.tg.obj.y }; }
   const dl = ddEventLine(); if (dl) return dl;
-  return G.events.length ? G.events[G.events.length - 1] : null;
+  if (G.events.length) return G.events[G.events.length - 1];
+  if (S.pace && S.pace.grace > 0 && S.story.ch >= 1) return { key: 'grace', text: `초반 유예 — 기지 습격까지 약 ${Math.ceil((S.pace.grace + RAID_WARN + 10) / 60)}분 · 탐험하고 장비를 모아라`, x: S.fortress.x, y: S.fortress.y };
+  return null;
 }
 
 // ---------- 영토 데이터 생성 (시드 기반) ----------
@@ -539,7 +541,8 @@ function normalizeSave() {
   if (!S.story) initStory(false);
   if (!S.colony) initColony();
   storyNormalize(); colonyNormalize(); industryNormalize(); commandNormalize();
-  invNormalize(); craftNormalize(); ddNormalize(); queenNormalize(); basesNormalize(); recruitNormalize(true);
+  invNormalize(); craftNormalize(); ddNormalize(); queenNormalize(); basesNormalize(); recruitNormalize(true); paceNormalize();
+  for (const k in START_UNLOCK) S.unlocks[k] = true; // 기본 시설(기관포·방벽·게이트·발전기)은 설계도 없이 항상 사용 가능
 }
 
 // ---------- 플레이어 전력 평가 / 동적 난이도 ----------
@@ -571,6 +574,7 @@ function compWeights(threat, sec) {
   w.healer = threat > 30 ? 0.15 + threat / 110 : 0;  // 치유충: 무리 뒤에서 지원
   w.bulwark = threat > 38 ? 0.15 + threat / 110 : 0; // 방벽충: 무리를 보호하는 탱커
   if (sec !== undefined) { const bm = BIOMES[SECTORS[sec].biome].enemy; for (const k in bm) w[k] = (w[k] || 0.3) * bm[k]; terrEnemyMul(w, sec); }
+  if (typeof paceGate === 'function') paceGate(w);
   const base = Object.assign({}, w);
   if (a.turretHeavy) { w.brute *= 1.7; w.flyer *= 1.4; intel.push('포탑 의존도 높음 → 공성형 브루트·플라이어 증가'); }
   if (a.turretHeavy && w.disruptor) { w.disruptor *= 2.2; intel.push('포탑 화력 의존 → 교란체 증가'); }
@@ -588,7 +592,8 @@ function compWeights(threat, sec) {
   G.intel = intel;
   return w;
 }
-function hpMul(threat) { return 1 + Math.min(1.8, threat / 110 + minutes() / 100); }
+// 체력 배율: 초반 8분은 시간 가산 없음, 위협 가산도 완만 (난이도는 숫자 · 조합 · 전술로)
+function hpMul(threat) { return 1 + Math.min(1.8, threat / 125 + Math.max(0, minutes() - 8) / 95); }
 
 // ---------- 월드 시뮬레이션 (5초 간격) ----------
 function worldTick() {
@@ -655,20 +660,28 @@ function raidSpawnPoint(tg, ang) {
 }
 function updateRaids(dt) {
   if (S.story.ch === 0) return; // 프롤로그 중에는 습격 없음 (튜토리얼 전투가 대신함)
+  G._piT = (G._piT || 0) - dt; if (G._piT <= 0) { G._piT = 0.5; paceTick(); }
+  // 기지 정상화 후 유예: 대규모 기지 습격 없음 (필드 몬스터 · 지역 이벤트는 그대로)
+  const pc = paceNormalize();
+  if (pc.grace > 0) {
+    if (G.dg) return;
+    pc.grace -= dt;
+    if (pc.grace <= 0) { pc.grace = 0; S.raidT = Math.max(S.raidT, RAID_WARN + 10); logEvent('초반 유예가 끝났다. 이제 군락이 기지를 노리고 습격해 온다 — 습격 전에는 경고가 뜬다.', 'warn'); }
+    return;
+  }
   S.raidT -= dt;
-  if (!G.raid && S.raidT <= 16) {
+  if (!G.raid && S.raidT <= RAID_WARN) {
+    if (S.raidT < 45) S.raidT = 45; // 불러온 직후 등: 최소 경고 시간
     const ts = raidTargets(); const ws = {}; ts.forEach((t, i) => ws[i] = t.w);
     const tg = ts[+wpick(ws)];
     const nb = SGRAPH[tg.sec].map(e => e.to).filter(j => S.sectors[j].owner === 'enemy' && j !== CORE_SECTOR);
     let ang, th, from = tg.sec;
     if (nb.length) { nb.sort((a, b) => S.sectors[b].threat - S.sectors[a].threat); from = nb[0]; const c = sectorCenter(nb[0]); ang = Math.atan2(c.y - tg.obj.y, c.x - tg.obj.x); th = S.sectors[nb[0]].threat; }
     else { ang = rand(0, TAU); th = 15 + minutes(); }
-    let size = Math.min(95, Math.round(8 + minutes() * 0.8 + th * 0.18 + playerPower() * 0.35));
-    if (S.story.ending === 'C') size = Math.round(size * 0.7);
-    if (S.story.offensive) size = Math.round(size * 1.3);
-    size = Math.min(110, Math.round(size * ddRaidMul()));
+    const size = paceRaidSize(th);
     const where = tg.kind === 'fort' ? '이동 요새' : `${SECTORS[tg.sec].name} 거점`;
-    G.raid = { tg, ang, th, size, spawned: 0, t: 0, from, where, orph: !!S.story.offensive };
+    const comp = paceComposition(size, compWeights(th, from));
+    G.raid = { tg, ang, th, size, spawned: 0, t: 0, from, where, orph: !!S.story.offensive, q: comp.list, split: comp.split, id: (pc.raids || 0) + 1 };
     notify(`⚠ 습격 감지: ${where} — ${Math.round(S.raidT)}초 후 약 ${size}개체${G.raid.orph ? ' (ORPHEUS 공세)' : ''}`, 'warn');
     SFX.play('alarm');
   }
@@ -676,17 +689,24 @@ function updateRaids(dt) {
     const r = G.raid;
     if (S.raidT <= 0) {
       r.t += dt;
-      const want = Math.min(r.size, Math.floor(r.t / 7 * r.size) + 1);
-      while (r.spawned < want && G.enemies.length < ENEMY_CAP) {
-        const p = raidSpawnPoint(r.tg, r.ang); r.spawned++;
-        if (!p) continue;
-        const type = wpick(compWeights(r.th, r.from));
+      if (!r.q) r.q = []; // 구버전 상태
+      // 1파: 일반 적 (약 6초에 걸쳐) → 12초 뒤 2파: 특수 적이 섞인 후속 무리. 동시 개체 수 제한
+      const wave2 = r.t >= 12;
+      const want = Math.min(r.size, wave2 ? r.split + Math.floor((r.t - 12) / 8 * (r.size - r.split)) + 1 : Math.min(r.split, Math.floor(r.t / 6 * r.split) + 1));
+      let live = -1;
+      while (r.spawned < want && r.q.length && G.enemies.length < ENEMY_CAP) {
+        if (live < 0) live = G.enemies.filter(e => !e.dead && e.raidId === r.id).length;
+        if (live >= RAID_LIVE) break;
+        const p = raidSpawnPoint(r.tg, r.ang);
+        if (!p) { r.spawned++; r.q.shift(); continue; }
+        const type = r.q.shift(); r.spawned++;
         const e = spawnEnemy(type, p.x, p.y, r.th);
-        if (e) { e.goal = r.tg.obj; if (r.orph) e.orph = true; }
+        if (e) { e.goal = r.tg.obj; e.raidId = r.id; live++; if (r.orph) e.orph = true; }
       }
-      if (r.spawned >= r.size || r.t > 12) {
-        G.raid = null;
-        S.raidT = (S.story.offensive ? 70 : Math.max(85, 150 - minutes() * 1.2)) + rand(0, 35);
+      if (r.spawned === r.split && r.split < r.size && !r.w2n) { r.w2n = true; if (r.size - r.split > 0) notify(`습격 후속 무리 접근 — ${r.where}`, 'warn'); }
+      if (!r.q.length || r.t > 120) {
+        G.raid = null; pc.raids = (pc.raids || 0) + 1;
+        S.raidT = paceRaidInterval();
       }
     }
   }

@@ -8,11 +8,14 @@
 // ============================================================================
 const PRO_STEPS = ['outpost', 'materials', 'site', 'core', 'walls', 'turrets', 'prod', 'residents', 'defense', 'normal'];
 const PRO_AREA = 750;     // 기지 범위 (거점 중심)
+// 첫 기지 방어전: 2개 웨이브 · 총 14개체. 순서대로 0.7~1.2초 간격으로 출현하고, 브루트는 마지막 공성 위협
 const PRO_WAVES = [
-  { swarm: 8, spitter: 2 },
-  { swarm: 10, spitter: 3, brute: 1 },
-  { swarm: 12, spitter: 3, brute: 2, shieldbug: 1 },
+  [['swarm', 5], ['spitter', 1]],
+  [['swarm', 6], ['spitter', 1], ['brute', 1]],
 ];
+const PRO_WAVE_BREAK = [12, 15];   // 웨이브 사이 정비 시간 (초)
+const PRO_THREAT = 4;              // 튜토리얼 개체 위협치 (체력·피해 배율이 기본에 가깝게)
+const PRO_AUTO_MIN = 90;           // 자동 시작을 켰을 때 최소 준비 시간
 function proBase() { const b = S.story.baseSec; return b === undefined || b === null ? START_SECTOR : b; }
 function proOn(step) { return S.story && S.story.ch === 0 && S.story.step === step; }
 function proActive() { return S.story && S.story.ch === 0 && PRO_STEPS.includes(S.story.step); }
@@ -47,7 +50,7 @@ function proStep(step) {
     radio('harin', '부지 확보! 이제 기지 코어를 다시 세워요. 전초기지 중심에서 [F] 로 고정 거점을 재건하면 돼요.');
     jMain('부지 확보', '기지 부지 주변의 군락 개체를 정리했다.');
   } else if (step === 'walls') {
-    radio('harin', '코어 가동! 이제 방벽이에요. 거점 주변에 방벽을 6칸 이상 이어서 세우고, 드나들 게이트도 하나 달아요. (Z: 방벽 — Z 를 다시 누르면 게이트 등으로 바뀐다)');
+    radio('harin', '코어 가동! 이제 방벽이에요. 거점 주변에 방벽을 6칸 이상 이어서 세우고, 드나들 게이트도 하나 달아요. (Z: 방벽 · U: 게이트)');
     jMain('기지 코어', '버려진 전초기지의 코어를 재가동했다. 이곳이 첫 고정 기지다.');
   } else if (step === 'turrets') {
     radio('harin', '좋아요. 벽만으로는 못 막아요. 거점 근처에 포탑 하나와 발전기 하나를 세워요. (1: 기관포 · =: 발전기)');
@@ -60,9 +63,9 @@ function proStep(step) {
     radio('harin', '기지에 사람이 살아야 시설이 돌아가요. 주민 화면(C)에서 한 명의 거주지를 이 기지로 옮겨요.');
   } else if (step === 'defense') {
     radio('lumen', '경고. 기지 신호에 군락이 반응하고 있습니다. 대규모 무리가 접근 중 — 첫 번째 기지 방어전입니다.');
-    radio('harin', '준비되면 거점에서 [F] 로 방어전을 시작해요. 30초 뒤에는 저절로 들이닥쳐요.');
+    radio('harin', '서두를 필요 없어요. 시설을 둘러보고 준비가 되면 거점에서 [F] 로 방어전을 시작해요. 무리는 두 번에 나눠 와요.');
     jMain('기지 가동', '방벽·게이트·포탑·발전기·생산 시설을 갖추고 주민이 자리를 잡았다.');
-    G.proDef = null; G.proDefT = 30;
+    G.proDef = null; G.proDefT = proAutoT();
   } else if (step === 'normal') {
     proNormalize();
   }
@@ -94,10 +97,11 @@ function proTakeSalv(p) {
 // 부지 확보: 부지 주변 군락 개체 무리
 function proSpawnSite() {
   G.proSpawned = true;
-  const s = S.sectors[proBase()], types = ['swarm', 'swarm', 'swarm', 'swarm', 'swarm', 'swarm', 'spitter', 'spitter', 'brute'];
+  const s = S.sectors[proBase()], types = ['swarm', 'swarm', 'swarm', 'swarm', 'spitter'];
+  const a0 = rand(0, TAU);
   for (const ty of types) {
-    const a = rand(0, TAU), d = rand(180, 460);
-    const e = spawnEnemy(ty, s.site.x + Math.cos(a) * d, s.site.y + Math.sin(a) * d, 9, false);
+    const a = a0 + rand(-0.8, 0.8), d = rand(260, 460);   // 한 방향에서 접근 → 전투 방향을 읽기 쉽게
+    const e = spawnEnemy(ty, s.site.x + Math.cos(a) * d, s.site.y + Math.sin(a) * d, PRO_THREAT, false);
     if (e) e.pro = true;
   }
 }
@@ -134,21 +138,52 @@ function proReq(o) {
 }
 
 // ---------- 방어전 ----------
+// 기본은 수동 시작. 설정에서 자동 시작을 켜면 최소 90초 준비 시간
+function proAutoT() { return typeof SETTINGS !== 'undefined' && SETTINGS.proAuto ? PRO_AUTO_MIN : null; }
 function proDefStart() {
   const o = proOutpost(); if (!o || G.proDef) return;
-  G.proDef = { w: 0, wt: 2 }; G.proDefT = null;
+  G.proDef = { w: 0, wt: 2, q: [], qt: 0 }; G.proDefT = null;
   notify('첫 번째 기지 방어전 시작!', 'warn'); SFX.play('alarm');
 }
+// 웨이브를 출현 대기열로 만든다 (한꺼번에 생성하지 않음)
 function proSpawnWave(n) {
-  const o = proOutpost(), f = S.fortress, W = PRO_WAVES[n];
-  const base = Math.atan2(o.y - f.y, o.x - f.x);
-  for (const ty in W) for (let k = 0; k < W[ty]; k++) {
-    const a = base + rand(-0.9, 0.9), d = rand(850, 1000);
-    const e = spawnEnemy(ty, o.x + Math.cos(a) * d, o.y + Math.sin(a) * d, 10 + n * 2, false);
-    if (e) { e.pdef = true; e.goal = o; }
+  const o = proOutpost(), f = S.fortress, D = G.proDef;
+  const base = Math.atan2(o.y - f.y, o.x - f.x) + (n ? rand(-0.5, 0.5) : 0);
+  for (const [ty, c] of PRO_WAVES[n]) for (let k = 0; k < c; k++) D.q.push({ ty, a: base + rand(-0.6, 0.6) });
+  D.qt = 0.5;
+  pushEvent('prodef', `기지 방어전 — ${n + 1}/${PRO_WAVES.length} 파`, o.x, o.y, 40);
+  logEvent(`방어전 ${n + 1}/${PRO_WAVES.length} 파 접근 (${D.q.length}개체)`, 'warn');
+}
+function proSpawnNext() {
+  const o = proOutpost(), D = G.proDef, it = D.q.shift(); if (!o || !it) return;
+  const d = rand(850, 1000), e = spawnEnemy(it.ty, o.x + Math.cos(it.a) * d, o.y + Math.sin(it.a) * d, PRO_THREAT, false);
+  if (!e) return;
+  e.pdef = true; e.goal = o;
+  if (it.ty === 'brute') { e.siege = true; e.chCd = 3; notify('브루트 접근 — 돌진 전에 붉은 경로가 표시된다. 경로에서 비켜서라!', 'warn'); }
+}
+// 공성 브루트 돌진: 1.4초 예고(붉은 경로) → 직선 돌진 → 1.2초 경직(반격 기회)
+function proSiegeCharge(e, dt, t) {
+  if (e.chDash > 0) {
+    e.chDash -= dt;
+    const sp = 520, ox = e.x, oy = e.y; e.x += Math.cos(e.chA) * sp * dt; e.y += Math.sin(e.chA) * sp * dt;
+    const hit = collide(e, e.r, 'enemy');
+    const P = S.player; if (!e.chHitP && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { e.chHitP = true; hurtPlayer(18, 'phys', e); }
+    if (hit || e.chDash <= 0 || (Math.abs(e.x - ox) + Math.abs(e.y - oy) < sp * dt * 0.3)) {
+      if (hit && hit !== true) { if (hit.type && STRUCTS[hit.type]) damageStruct(hit, 70, e); else if (hit.state === 'active') damageOutpost(hit, 70, e); }
+      e.chDash = 0; e.stunT = 1.2; e.chCd = 7; G.shake = Math.max(G.shake, 6); addFx('burst', e.x, e.y, 40, '#d9c6a0');
+    }
+    return true;
   }
-  pushEvent('prodef', `기지 방어전 — ${n + 1}/3 파`, o.x, o.y, 40);
-  logEvent(`방어전 ${n + 1}/3 파 접근`, 'warn');
+  if (e.chWind > 0) { e.chWind -= dt; if (e.chWind <= 0) { e.chDash = 0.75; e.chHitP = false; } return true; }
+  e.chCd = (e.chCd || 0) - dt;
+  if (e.chCd > 0 || !t) return false;
+  const dd = d2(e.x, e.y, t.x, t.y);
+  if (dd > 160 * 160 && dd < 440 * 440) {
+    e.chA = e.face = Math.atan2(t.y - e.y, t.x - e.x); e.chWind = 1.4;
+    G.tele.push({ k: 'lane', x: e.x, y: e.y, a: e.chA, len: 400, w: e.r * 2, t: 1.4, t0: 1.4 });
+    SFX.play('roar'); return true;
+  }
+  return false;
 }
 // damageOutpost 에서: 프롤로그 중 거점은 무너지지 않는다 (체력 1 에서 방어전 실패)
 function proGuardOutpost(o) {
@@ -210,15 +245,17 @@ function updatePrologue(dt) {
     else if (step === 'residents' && q.res) proStep('defense');
   } else if (step === 'defense') {
     if (!G.proDef) {
-      if (G.proDefT === undefined) G.proDefT = st.defFail ? null : 45;   // 불러온 직후 (실패 후에는 수동 재도전만)
+      if (G.proDefT === undefined) G.proDefT = st.defFail ? null : proAutoT();   // 불러온 직후 (실패 후에는 수동 재도전만)
       if (G.proDefT !== null) { G.proDefT -= dt; if (G.proDefT <= 0) proDefStart(); }
       return;
     }
-    const D = G.proDef;
+    const D = G.proDef; D.q = D.q || [];
+    if (D.q.length) { D.qt -= dt; if (D.qt <= 0) { proSpawnNext(); D.qt = rand(0.7, 1.2); } return; }
     if (G.enemies.some(e => e.pdef && !e.dead)) return;
+    if (D.w > 0 && !D.brk) { D.brk = true; D.wt = D.w >= PRO_WAVES.length ? 1 : rand(PRO_WAVE_BREAK[0], PRO_WAVE_BREAK[1]); if (D.w < PRO_WAVES.length) { notify(`웨이브 ${D.w} 격퇴 — ${Math.round(D.wt)}초 정비 시간`, 'good'); pushEvent('prodef', `정비 시간 — 다음 웨이브 ${Math.round(D.wt)}초`, proOutpost().x, proOutpost().y, D.wt); } }
     D.wt -= dt; if (D.wt > 0) return;
     if (D.w >= PRO_WAVES.length) { proDefWin(); return; }
-    proSpawnWave(D.w); D.w++; D.wt = 5;
+    proSpawnWave(D.w); D.w++; D.brk = false;
   } else if (step === 'normal') {
     st.normT = (st.normT || 0) + dt;
     if (st.normT >= 8) startChapter1();
@@ -241,7 +278,7 @@ function proGoal() {
     case 'prod': return { text: '기본 생산 시설 건설 — 정련소 등 생산 시설 1개 (P 로 선택)', x: o.x, y: o.y };
     case 'residents': return { text: '주민 배치 — 주민 화면(C)에서 거주지를 전초기지 거점으로 변경', x: o.x, y: o.y };
     case 'defense': {
-      if (G.proDef) { const n = G.enemies.filter(e => e.pdef && !e.dead).length; return { text: `첫 번째 기지 방어전 — ${Math.max(1, G.proDef.w)}/3 파 · 남은 적 ${n}`, x: o.x, y: o.y }; }
+      if (G.proDef) { const D = G.proDef, n = G.enemies.filter(e => e.pdef && !e.dead).length + (D.q ? D.q.length : 0); const brk = D.brk && D.wt > 0 && D.w < PRO_WAVES.length ? ` · 정비 시간 ${Math.ceil(D.wt)}초` : ''; return { text: `첫 번째 기지 방어전 — ${Math.max(1, D.w)}/${PRO_WAVES.length} 파 · 남은 적 ${n}${brk}`, x: o.x, y: o.y }; }
       const t = G.proDefT > 0 ? ` (${Math.ceil(G.proDefT)}초 후 자동 시작)` : '';
       return { text: `첫 번째 기지 방어전 — 거점 남쪽에서 [F] 로 시작${t}${st.defFail ? ' · 재도전' : ''}`, x: o.x, y: o.y + 110 };
     }

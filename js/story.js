@@ -184,12 +184,12 @@ function advancePrologue(step) {
   }
   saveGame(true);
 }
+// 첫 교전: 스웜 6 · 스피터 1 (브루트 없음). 두 개의 소규모 무리 — 두 번째 무리는 더 멀리서 늦게 도착
 function spawnTutorialWave() {
-  const f = S.fortress;
-  for (let k = 0; k < 14; k++) {
-    const a = -0.8 + rand(-0.5, 0.5), d = rand(650, 800);
-    const x = f.x + Math.cos(a) * d, y = f.y + Math.sin(a) * d;
-    const e = spawnEnemy(k < 10 ? 'swarm' : k < 13 ? 'spitter' : 'brute', x, y, 8, false);
+  const f = S.fortress, groups = [{ a: -0.8, d: [650, 760], t: ['swarm', 'swarm', 'swarm'] }, { a: -0.2, d: [1150, 1280], t: ['swarm', 'swarm', 'swarm', 'spitter'] }];
+  for (const g of groups) for (const ty of g.t) {
+    const a = g.a + rand(-0.25, 0.25), d = rand(g.d[0], g.d[1]);
+    const e = spawnEnemy(ty, f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 4, false);
     if (e) { e.tut = true; e.goal = f; }
   }
 }
@@ -202,6 +202,7 @@ function startChapter1() {
   meet('harin');
   st.flags.harin = true;
   industryUnlock();
+  if (st.flags.baseOk) { paceStartGrace(); S.raidT = Math.max(S.raidT, RAID_WARN + 10); logEvent(`초반 유예 ${PACE_GRACE / 60}분: 이 동안은 기지 습격이 없다. 주변을 탐험하고 장비를 모아라.`, 'good'); }
   for (const k of RELAY_ORDER) { const R = RELAYS[k]; if (S.sectors[R.sector].seen && st.relays[k].st === 'unknown') st.relays[k].st = 'found'; }
   logEvent('주 목표 갱신: 세 개의 중계 장치 복구 (순서 자유). 지도(M)에서 위치를 확인하라.', 'good');
 }
@@ -329,7 +330,7 @@ function startFinal() {
   radio('lumen', 'ORPHEUS 가 모든 거점을 향해 공세를 시작했습니다. 핵을 지키는 방어기를 파괴해야 합니다.');
   jMain('2장 · 반전', '명령의 발신자는 ORPHEUS 였다. 세 중계 장치가 공명핵을 다시 깨웠고, 균열의 봉인이 열렸다. ORPHEUS 가 모든 거점에 공세를 시작했다.');
   meet('orpheus');
-  S.raidT = Math.min(S.raidT, 40);
+  S.raidT = Math.min(S.raidT, RAID_WARN + 10);
   pushEvent('orph', 'ORPHEUS 공세 — 모든 거점 위협', CORE_C.x, CORE_C.y, 9999);
   logEvent('균열의 봉인이 열렸다. ORPHEUS 공세 시작 — 습격이 더 크고 잦아진다.', 'bad');
   saveGame(true);

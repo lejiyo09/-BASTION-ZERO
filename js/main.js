@@ -67,6 +67,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyV') skipRadio();
   if (e.code === 'KeyX') { G.build = null; closePanel(); }
   if (e.code === 'KeyZ') cycleWall();
+  if (e.code === 'KeyU') selectBuild('gate');
   if (e.code === 'KeyN') startBasePlace();
   if (e.code === 'KeyO') cycleAdv();
   if (BUILD_KEYS[e.code]) selectBuild(BUILD_KEYS[e.code]);
@@ -452,7 +453,7 @@ function render(rdt) {
   for (const s of S.structs) { if (s.x < v.x0 - 60 || s.x > v.x1 + 60 || s.y < v.y0 - 80 || s.y > v.y1 + 60) continue; drawStruct(c, s); }
   drawResidents(c, v); drawRecruits(c, v);
   // 건설 모드 오버레이
-  drawBaseBeacons(c, v);
+  drawBaseBeacons(c, v); drawPaceIntro(c);
   drawTurretCmd(c);
   if (G.build) drawBuildGhost(c);
   else if (G.basePlace) drawBaseGhost(c);

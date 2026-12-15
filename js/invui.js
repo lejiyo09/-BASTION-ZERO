@@ -12,7 +12,7 @@ function rarityTag(it) { return `<span class="rtag" style="--c:${it.k === 'bp' ?
 function cellHtml(it, loc) {
   if (!it) return `<div class="icell empty" data-loc="${loc}"></div>`;
   const durLow = it.dur !== undefined && it.dur <= 30;
-  return `<div class="icell r${it.k === 'bp' ? 'b' : it.r || 0}${G.invSel === it.uid ? ' sel' : ''}${it.raw ? ' raw' : ''}" data-uid="${it.uid}" title="${esc(itemName(it))}"><canvas data-ic="${it.uid}"></canvas>${it.n > 1 ? `<b class="cn">${it.n}</b>` : ''}${it.dur !== undefined ? `<i class="cd2${durLow ? ' low' : ''}" style="width:${Math.max(0, it.dur)}%"></i>` : ''}${it.raw ? '<em class="rw">미반출</em>' : ''}</div>`;
+  return `<div class="icell r${it.k === 'bp' ? 'b' : it.r || 0}${G.invSel === it.uid ? ' sel' : ''}${invMulti().has(it.uid) ? ' msel' : ''}${it.raw ? ' raw' : ''}" data-uid="${it.uid}" title="${esc(itemName(it))}"><canvas data-ic="${it.uid}"></canvas>${it.n > 1 ? `<b class="cn">${it.n}</b>` : ''}${it.dur !== undefined ? `<i class="cd2${durLow ? ' low' : ''}" style="width:${Math.max(0, it.dur)}%"></i>` : ''}${it.raw ? '<em class="rw">미반출</em>' : ''}</div>`;
 }
 function paintIcons(root) {
   root.querySelectorAll('canvas[data-ic]').forEach(cv => {
@@ -47,7 +47,14 @@ function renderInv() {
   const box = $('invbox'); box.innerHTML = h; paintIcons(box);
   $('invclose').onclick = closeInv;
   box.querySelectorAll('.icell[data-uid]').forEach(el => {
-    el.onclick = () => { G.invSel = +el.dataset.uid; renderInv(); };
+    el.onclick = ev => {
+      const uid = +el.dataset.uid, M = invMulti();
+      // Ctrl(⌘)+클릭: 여러 개 지정/해제 · Shift+클릭: 같은 칸 묶음에서 범위 지정 · 그냥 클릭: 하나만
+      if (ev.ctrlKey || ev.metaKey) { if (!findItem(uid) || !findItem(uid).arr) return; if (!M.size && G.invSel != null && G.invSel !== uid && findItem(G.invSel) && findItem(G.invSel).arr) M.add(G.invSel); M.has(uid) ? M.delete(uid) : M.add(uid); G.invSel = uid; }
+      else if (ev.shiftKey && G.invSel != null) { const a = findItem(G.invSel), b = findItem(uid); if (a && b && a.arr && a.arr === b.arr) { const [i0, i1] = [Math.min(a.i, b.i), Math.max(a.i, b.i)]; for (let i = i0; i <= i1; i++) M.add(a.arr[i].uid); } else M.add(uid); }
+      else { M.clear(); G.invSel = uid; }
+      renderInv();
+    };
     el.ondblclick = () => { const f = findItem(+el.dataset.uid); if (f) invDefault(f); };
   });
   box.querySelectorAll('[data-ia]').forEach(b => b.onclick = () => invAct(b.dataset.ia, b.dataset.v));
@@ -71,8 +78,38 @@ function statLines(it) {
   if (it.k === 'wpn') { const m = mastery(it.b); L.push(['계열 숙련도', 'Lv' + m.lv + (m.evo ? ' · 진화' : '')]); }
   return L.map(([a, b]) => `<div class="row"><span>${a}</span><b>${b}</b></div>`).join('');
 }
+// ---------- 여러 개 지정 (Ctrl+클릭) ----------
+function invMulti() { if (!G.invMulti) G.invMulti = new Set(); for (const u of [...G.invMulti]) { const f = findItem(u); if (!f || !f.arr) G.invMulti.delete(u); } return G.invMulti; }
+function multiHtml(M) {
+  const L = [...M].map(findItem).filter(Boolean), inBag = L.filter(f => f.loc === 'bag').length, inStash = L.filter(f => f.loc === 'stash').length, safe = inSafeZone();
+  const val = {}; for (const f of L) { const v = dismantleValue(f.it); for (const k in v) val[k] = (val[k] || 0) + v[k]; }
+  let h = `<h4>${L.length}개 선택됨 <small>가방 ${inBag} · 보관함 ${inStash}</small></h4><div class="mlist">${L.slice(0, 14).map(f => `<span style="color:${f.it.k === 'bp' ? '#9fd0ff' : itemCol(f.it)}">${esc(itemName(f.it))}${f.it.n > 1 ? ' ×' + f.it.n : ''}</span>`).join('')}${L.length > 14 ? `<span>…외 ${L.length - 14}개</span>` : ''}</div>`;
+  h += '<p class="dsc">Ctrl+클릭: 추가/빼기 · Shift+클릭: 범위 지정 · 그냥 클릭: 선택 해제</p><div class="acts">';
+  if (inBag) h += `<button data-ia="m_stash" ${safe ? '' : 'disabled'}>모두 보관함으로 <i>${inBag}</i>${safe ? '' : '<em>요새·거점 근처에서</em>'}</button>`;
+  if (inStash) h += `<button data-ia="m_bag" ${safe ? '' : 'disabled'}>모두 가방으로 <i>${inStash}</i></button>`;
+  h += `<button data-ia="m_drop">모두 버리기 <i>${L.length}</i></button>`;
+  h += `<button data-ia="m_dis" class="danger">모두 분해 <i>${matTxt(val) || '-'}</i></button>`;
+  h += `<button data-ia="m_clear">선택 해제</button></div>`;
+  return h;
+}
+function invMultiAct(a) {
+  const M = invMulti(), I = S.inv, P = S.player; let n = 0, fail = 0;
+  const take = (loc) => [...M].map(findItem).filter(f => f && (!loc || f.loc === loc));
+  if (a === 'm_clear') { M.clear(); return renderInv(); }
+  if (a === 'm_stash') { if (!inSafeZone()) return; for (const f of take('bag')) { const g = findItem(f.it.uid); if (I.stash.length >= STASH_CAP && !(g.it.k === 'med' || g.it.k === 'thr')) { fail++; continue; } removeFound(g); g.it.raw = false; if (!bagAdd(g.it, true)) { I.bag.push(g.it); fail++; } else { n++; M.delete(g.it.uid); } } notify(`보관함으로 ${n}개 옮겼다${fail ? ` — ${fail}개는 보관함이 가득 차 남았다` : ''}.`, fail ? 'warn' : 'good'); }
+  else if (a === 'm_bag') { if (!inSafeZone()) return; for (const f of take('stash')) { const g = findItem(f.it.uid); if (I.bag.length >= bagCap() && !(g.it.k === 'med' || g.it.k === 'thr')) { fail++; continue; } removeFound(g); if (!bagAdd(g.it)) { I.stash.push(g.it); fail++; } else { n++; M.delete(g.it.uid); } } notify(`가방으로 ${n}개 옮겼다${fail ? ` — ${fail}개는 가방이 가득 차 남았다` : ''}.`, fail ? 'warn' : 'good'); }
+  else if (a === 'm_drop') { for (const f of take()) { const g = findItem(f.it.uid); removeFound(g); dropItemAt(g.it, P.x + rand(-30, 30), P.y + 30 + rand(0, 20)); n++; } M.clear(); G.invSel = null; notify(`${n}개를 내려놓았다.`, 'info'); }
+  else if (a === 'm_dis') {
+    if (G._mdisArm !== M.size) { G._mdisArm = M.size; notify(`한 번 더 누르면 ${M.size}개를 분해한다.`, 'warn'); return renderInv(); }
+    G._mdisArm = null;
+    for (const f of take()) { const before = findItem(f.it.uid); dismantle(f.it.uid); if (!findItem(f.it.uid) && before) n++; }
+    M.clear(); G.invSel = null; if (n > 1) notify(`${n}개 분해 완료.`, 'good');
+  }
+  refreshQuickHud(); refreshAmmoHud(); renderInv(); saveGame(true);
+}
 function detailHtml() {
-  const f = G.invSel != null && findItem(G.invSel); if (!f) return '<p class="dsc">물건을 누르면 상세 정보가 나온다. 더블클릭: 장착/사용.</p>';
+  const M = invMulti(); if (M.size > 1) return multiHtml(M);
+  const f = G.invSel != null && findItem(G.invSel); if (!f) return '<p class="dsc">물건을 누르면 상세 정보가 나온다. 더블클릭: 장착/사용. Ctrl+클릭: 여러 개 선택 → 한꺼번에 보관함으로 옮기기·버리기·분해.</p>';
   const it = f.it, b = itemBase(it), safe = inSafeZone();
   let h = `<div class="dhead"><canvas data-ic="${it.uid}"></canvas><div><b style="color:${it.k === 'bp' ? '#9fd0ff' : itemCol(it)}">${esc(itemName(it))}${it.n > 1 ? ' ×' + it.n : ''}</b>${rarityTag(it)}<small>${KIND_NAME[it.k]}${it.sp ? ' · 개조: ' + (GUN[it.b] || AUTO[it.b]).mods.find(m => m.id === it.sp).name : ''}</small></div></div>`;
   if (it.k === 'bp') { const [k] = it.b.split(':'); h += `<p class="dsc">${BP_KIND_NAME[k]} 설계도. 본진(요새 근처)이나 연구소 옆에서 등록하면 영구히 ${k === 'struct' ? '건설' : '제작'}할 수 있다.${bpKnown(it.b) ? ' <b class="warn">이미 등록됨 — 등록하면 고철 40으로 분석된다.</b>' : ''}</p>`; }
@@ -109,6 +146,7 @@ function invDefault(f) {
   if (['wpn', 'arm', 'pack', 'med', 'thr'].includes(it.k) && !(f.loc[0] === 'w' || f.loc === 'armor' || f.loc === 'pack')) return equipFrom(it.uid);
 }
 function invAct(a, v) {
+  if (a.startsWith('m_')) return invMultiAct(a);
   const f = findItem(G.invSel); if (!f) return; const it = f.it, I = S.inv, P = S.player;
   switch (a) {
     case 'eq': equipFrom(it.uid, v !== undefined ? +v : undefined); break;
