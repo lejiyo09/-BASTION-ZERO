@@ -878,7 +878,7 @@ function damageOutpost(o, d, attacker) {
   d = shieldAbsorb(o.x, o.y, d, attacker); if (d <= 0) return;
   o.hp -= d; o._hit = 0.2; o._hitT = G.t;
   if (o._warnT === undefined || G.t - o._warnT > 10) { o._warnT = G.t; const i = S.sectors.findIndex(s => s.outpost === o); notify(`${SECTORS[i].name} 거점이 공격받고 있다!`, 'warn'); pushEvent('oatk' + i, `${SECTORS[i].name} 거점 피격`, o.x, o.y, 12); }
-  if (o.hp <= 0) outpostDestroyed(S.sectors.findIndex(s => s.outpost === o));
+  if (o.hp <= 0 && !proGuardOutpost(o)) outpostDestroyed(S.sectors.findIndex(s => s.outpost === o));
 }
 function fortressContact(e, t, pad) {
   const f = S.fortress; if (G.dg) return false;

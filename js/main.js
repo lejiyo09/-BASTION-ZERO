@@ -396,7 +396,7 @@ function render(rdt) {
   S.sectors.forEach((s, i) => {
     const o = s.outpost;
     if (o) { if (o.x < v.x0 - 150 || o.x > v.x1 + 150 || o.y < v.y0 - 150 || o.y > v.y1 + 150) { } else { spr(c, o.state === 'active' ? SPR.outpost : SPR.ruin, o.x, o.y); if (o.state === 'active') { if (o._hit > 0) { o._hit -= rdt; c.fillStyle = 'rgba(255,60,40,0.25)'; c.beginPath(); c.arc(o.x, o.y, 70, 0, TAU); c.fill(); } if (o.hp < OUTPOST_HP) hpBar(c, o.x, o.y - 86, 100, o.hp / OUTPOST_HP, '#7fd8ff'); } } }
-    if ((!o || o.state === 'ruined') && S.story.ch > 0 && i !== CORE_SECTOR && !s.nests.some(n => n.alive) && s.site.x > v.x0 - 100 && s.site.x < v.x1 + 100 && s.site.y > v.y0 - 100 && s.site.y < v.y1 + 100) spr(c, SPR.site, s.site.x, s.site.y, 0, 1 + Math.sin(G.t * 3) * 0.03);
+    if ((!o || o.state === 'ruined') && (S.story.ch > 0 || (S.story.step === 'core' && i === proBase())) && i !== CORE_SECTOR && !s.nests.some(n => n.alive) && s.site.x > v.x0 - 100 && s.site.x < v.x1 + 100 && s.site.y > v.y0 - 100 && s.site.y < v.y1 + 100) spr(c, SPR.site, s.site.x, s.site.y, 0, 1 + Math.sin(G.t * 3) * 0.03);
     for (const ca of s.caches) if (!ca.done && ca.x > v.x0 - 60 && ca.x < v.x1 + 60 && ca.y > v.y0 - 60 && ca.y < v.y1 + 60) { spr(c, SPR.cache, ca.x, ca.y); c.globalCompositeOperation = 'lighter'; glow(c, ca.x, ca.y, 40, `rgba(255,200,90,${0.15 + Math.sin(G.t * 3) * 0.08})`); c.globalCompositeOperation = 'source-over'; }
     const sv = s.survivor;
     if (sv && sv.state === 'waiting') { spr(c, SPR.pod, sv.x, sv.y); drawResident(c, { id: i * 7 + 3 }, sv.x + 30, sv.y + 18, Math.atan2(P.y - sv.y, P.x - sv.x), false, sv.story === 'harin' ? 'engineer' : 'civ'); if ((G.t * 3 | 0) % 2) { c.strokeStyle = '#e8c4a0'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(sv.x + 30, sv.y + 12); c.lineTo(sv.x + 36 + Math.sin(G.t * 9) * 4, sv.y); c.stroke(); } if ((G.t * 2 | 0) % 2) { c.globalCompositeOperation = 'lighter'; glow(c, sv.x, sv.y - 6, 30, 'rgba(120,255,150,0.6)'); c.globalCompositeOperation = 'source-over'; } }
@@ -462,7 +462,7 @@ function render(rdt) {
   // 입체 장애물(바위·나무·첨탑·결정·산맥·랜드마크): 유닛 위에 그려 깊이감
   if (G.dg) drawDungeonWalls(c, v);
   if (!G.dg && !G.ib) drawBuildings(c, v);
-  drawWorldEvents(c, v);
+  drawWorldEvents(c, v); drawPrologue(c, v);
   for (const o of obs) {
     if (!o.c || o.kind === 'chasm') continue;
     const R = o.r * 1.35; if (o.x + R < v.x0 || o.x - R > v.x1 || o.y + R < v.y0 - 60 || o.y - R > v.y1) continue;

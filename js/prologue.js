@@ -1,0 +1,282 @@
+// ============================================================================
+// 프롤로그 7~16 단계: 해린 구조 이후, 버려진 전초기지를 첫 기지로 재건한다.
+//   7 전초기지 발견 → 8 건설 재료 확보 → 9 부지 확보 → 10 코어(고정 거점) 설치
+//   → 11 벽·게이트 → 12 포탑·발전기 → 13 생산 시설 → 14 주민 배치
+//   → 15 첫 기지 방어전 → 16 기지 정상화 → 17 세 개의 신호 (startChapter1)
+// 기존 시스템(buildOutpost · 방벽 · 포탑 · 발전기 · 생산 시설 · 주민 거주지)을 그대로 쓴다.
+// 방어전에 실패해도 진행이 막히지 않는다: 거점은 체력 1 로 버티고, 수리 후 재도전.
+// ============================================================================
+const PRO_STEPS = ['outpost', 'materials', 'site', 'core', 'walls', 'turrets', 'prod', 'residents', 'defense', 'normal'];
+const PRO_AREA = 750;     // 기지 범위 (거점 중심)
+const PRO_WAVES = [
+  { swarm: 8, spitter: 2 },
+  { swarm: 10, spitter: 3, brute: 1 },
+  { swarm: 12, spitter: 3, brute: 2, shieldbug: 1 },
+];
+function proBase() { const b = S.story.baseSec; return b === undefined || b === null ? START_SECTOR : b; }
+function proOn(step) { return S.story && S.story.ch === 0 && S.story.step === step; }
+function proActive() { return S.story && S.story.ch === 0 && PRO_STEPS.includes(S.story.step); }
+function proOutpost() { const o = S.sectors[proBase()].outpost; return o && o.state === 'active' ? o : null; }
+function proNear(s, o, r) { return d2(s.x, s.y, o.x, o.y) < (r || PRO_AREA) ** 2; }
+
+// 해린 구조 직후 (ui.js rescue 에서 호출)
+function proStart() {
+  const st = S.story;
+  st.flags.harin = true; meet('harin'); st.baseSec = START_SECTOR;
+  radio('harin', '…고마워요. 난 해린, 기술자예요. 이 요새… 우리 아버지가 설계에 참여했던 거예요.');
+  radio('harin', '요새 하나로는 오래 못 버텨요. 착륙 지점 남서쪽에 개척단 전초기지가 있었어요. 거기부터 확인해요.');
+  jMain('해린 구조', '그을린 폐허에서 기술자 해린을 구조했다. 해린은 근처의 버려진 전초기지를 기지로 다시 세우자고 제안했다.');
+  const s = S.sectors[st.baseSec];
+  if (!s.outpost) s.outpost = { x: s.site.x, y: s.site.y, hp: 0, state: 'ruined' };
+  proStep('outpost');
+}
+
+function proStep(step) {
+  const st = S.story; st.step = step;
+  const s = S.sectors[proBase()];
+  if (step === 'outpost') {
+    logEvent('주 목표: 버려진 전초기지 조사 (착륙 지점 남서쪽)', 'info');
+  } else if (step === 'materials') {
+    radio('harin', '골조는 아직 쓸 만해요. 하지만 자재가 부족해요. 주변에 개척단이 남긴 자재 더미가 있을 거예요.');
+    jMain('버려진 전초기지', '착륙 지점 남서쪽에서 개척단의 버려진 전초기지를 찾았다. 골조는 남아 있지만 자재가 필요하다.');
+    st.salv = proSalvSpots(s.site);
+  } else if (step === 'site') {
+    radio('lumen', '경고. 자재 더미 소음에 군락 개체가 반응했습니다. 기지 부지 주변을 정리하십시오.');
+    G.proSpawned = false; proSpawnSite();
+  } else if (step === 'core') {
+    radio('harin', '부지 확보! 이제 기지 코어를 다시 세워요. 전초기지 중심에서 [F] 로 고정 거점을 재건하면 돼요.');
+    jMain('부지 확보', '기지 부지 주변의 군락 개체를 정리했다.');
+  } else if (step === 'walls') {
+    radio('harin', '코어 가동! 이제 방벽이에요. 거점 주변에 방벽을 6칸 이상 이어서 세우고, 드나들 게이트도 하나 달아요. (Z: 방벽 — Z 를 다시 누르면 게이트 등으로 바뀐다)');
+    jMain('기지 코어', '버려진 전초기지의 코어를 재가동했다. 이곳이 첫 고정 기지다.');
+  } else if (step === 'turrets') {
+    radio('harin', '좋아요. 벽만으로는 못 막아요. 거점 근처에 포탑 하나와 발전기 하나를 세워요. (1: 기관포 · =: 발전기)');
+  } else if (step === 'prod') {
+    industryUnlock();
+    radio('harin', '마지막으로 생산 시설이에요. 내 설계 자료를 넘길게요 — 정련소부터 세우면 고철을 합금으로 바꿀 수 있어요. (P 로 선택)');
+  } else if (step === 'residents') {
+    const r = addResident(null, 'gatherer');
+    radio('lumen', `전초기지 지하 대피소에서 생존자 ${r.name} 이(가) 나왔습니다.`);
+    radio('harin', '기지에 사람이 살아야 시설이 돌아가요. 주민 화면(C)에서 한 명의 거주지를 이 기지로 옮겨요.');
+  } else if (step === 'defense') {
+    radio('lumen', '경고. 기지 신호에 군락이 반응하고 있습니다. 대규모 무리가 접근 중 — 첫 번째 기지 방어전입니다.');
+    radio('harin', '준비되면 거점에서 [F] 로 방어전을 시작해요. 30초 뒤에는 저절로 들이닥쳐요.');
+    jMain('기지 가동', '방벽·게이트·포탑·발전기·생산 시설을 갖추고 주민이 자리를 잡았다.');
+    G.proDef = null; G.proDefT = 30;
+  } else if (step === 'normal') {
+    proNormalize();
+  }
+  saveGame(true);
+}
+
+// 자재 더미 3개: 거점 부지 주변의 빈 자리
+function proSalvSpots(site) {
+  const out = [];
+  for (let k = 0; k < 3; k++) {
+    let p = null;
+    for (let t = 0; t < 40 && !p; t++) {
+      const a = k / 3 * TAU + 0.6 + rand(-0.5, 0.5), d = rand(240, 420), x = site.x + Math.cos(a) * d, y = site.y + Math.sin(a) * d;
+      if (areaClear(x, y, 34)) p = { x, y, done: false };
+    }
+    out.push(p || { x: site.x + (k - 1) * 120, y: site.y - 200, done: false });
+  }
+  return out;
+}
+function proTakeSalv(p) {
+  p.done = true;
+  const sc = 110; S.scrap += sc; S.res.alloy = (S.res.alloy || 0) + 2;
+  addFx('ring', p.x, p.y, 50, '#ffd36a'); SFX.play('pick');
+  const left = S.story.salv.filter(q => !q.done).length;
+  logEvent(`자재 회수: 고철 ${sc}, 합금 2 (남은 더미 ${left})`, 'good');
+  if (!left) proStep('site'); else saveGame(true);
+}
+
+// 부지 확보: 부지 주변 군락 개체 무리
+function proSpawnSite() {
+  G.proSpawned = true;
+  const s = S.sectors[proBase()], types = ['swarm', 'swarm', 'swarm', 'swarm', 'swarm', 'swarm', 'spitter', 'spitter', 'brute'];
+  for (const ty of types) {
+    const a = rand(0, TAU), d = rand(180, 460);
+    const e = spawnEnemy(ty, s.site.x + Math.cos(a) * d, s.site.y + Math.sin(a) * d, 9, false);
+    if (e) e.pro = true;
+  }
+}
+
+// 방벽 연결 · 게이트 집계 (기지 범위, 8방향 연결)
+function proWallStat(o) {
+  const cells = new Map(); let gate = 0;
+  for (const s of S.structs) {
+    const d = STRUCTS[s.type]; if (s.wreck || !d || d.cat !== 'wall' || !d.grid || !proNear(s, o)) continue;
+    cells.set(cellX(s.y) * NAVN + cellX(s.x), !!d.gate); if (d.gate) gate++;
+  }
+  let best = 0; const seen = new Set();
+  for (const c of cells.keys()) {
+    if (seen.has(c)) continue;
+    let n = 0; const q = [c]; seen.add(c);
+    while (q.length) {
+      const k = q.pop(); if (!cells.get(k)) n++;
+      const x = k % NAVN, y = (k / NAVN) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const kk = (y + dy) * NAVN + x + dx; if (cells.has(kk) && !seen.has(kk)) { seen.add(kk); q.push(kk); } }
+    }
+    best = Math.max(best, n);
+  }
+  return { walls: best, gate };
+}
+function proHas(o, f) { return S.structs.some(s => !s.wreck && s.home !== 'f' && STRUCTS[s.type] && f(STRUCTS[s.type], s) && proNear(s, o)); }
+function proReq(o) {
+  const w = proWallStat(o);
+  return {
+    walls: w.walls, gate: w.gate,
+    atk: proHas(o, d => d.cat === 'atk'), gen: proHas(o, (d, s) => s.type === 'gen' || s.type === 'pwrcore'),
+    prod: proHas(o, d => d.cat === 'prod'),
+    res: S.colony.residents.some(r => r.home === proBase()),
+  };
+}
+
+// ---------- 방어전 ----------
+function proDefStart() {
+  const o = proOutpost(); if (!o || G.proDef) return;
+  G.proDef = { w: 0, wt: 2 }; G.proDefT = null;
+  notify('첫 번째 기지 방어전 시작!', 'warn'); SFX.play('alarm');
+}
+function proSpawnWave(n) {
+  const o = proOutpost(), f = S.fortress, W = PRO_WAVES[n];
+  const base = Math.atan2(o.y - f.y, o.x - f.x);
+  for (const ty in W) for (let k = 0; k < W[ty]; k++) {
+    const a = base + rand(-0.9, 0.9), d = rand(850, 1000);
+    const e = spawnEnemy(ty, o.x + Math.cos(a) * d, o.y + Math.sin(a) * d, 10 + n * 2, false);
+    if (e) { e.pdef = true; e.goal = o; }
+  }
+  pushEvent('prodef', `기지 방어전 — ${n + 1}/3 파`, o.x, o.y, 40);
+  logEvent(`방어전 ${n + 1}/3 파 접근`, 'warn');
+}
+// damageOutpost 에서: 프롤로그 중 거점은 무너지지 않는다 (체력 1 에서 방어전 실패)
+function proGuardOutpost(o) {
+  if (!S.story || S.story.ch !== 0) return false;
+  o.hp = 1;
+  if (G.proDef) proDefFail();
+  return true;
+}
+function proDefFail() {
+  G.proDef = null; G.proDefT = null; G.events = G.events.filter(e => e.key !== 'prodef');
+  for (const e of G.enemies) if (e.pdef && !e.dead) { e.dead = true; addFx('smoke', e.x, e.y, 30); }
+  S.story.defFail = (S.story.defFail || 0) + 1;
+  radio('harin', '코어가 한계예요! 무리가 물러났지만 기지가 크게 상했어요. 수리하고 방어를 보강한 다음 다시 해봐요.');
+  logEvent('방어전 실패 — 거점이 크게 손상되었다. 거점 관리에서 수리하고 [F] 로 재도전.', 'bad');
+  saveGame(true);
+}
+function proDefWin() {
+  G.proDef = null; G.events = G.events.filter(e => e.key !== 'prodef');
+  logEvent('첫 번째 기지 방어전 승리!', 'good'); SFX.play('level');
+  proStep('normal');
+}
+
+// 기지 정상화: 손상 복구 · 생존자 합류 · 기록
+function proNormalize() {
+  const st = S.story, o = proOutpost();
+  if (o) {
+    o.hp = OUTPOST_HP;
+    for (const s of S.structs) if (s.home !== 'f' && proNear(s, o)) { s.wreck = false; s.hp = structMaxHp(s); }
+    G.navDirty = true;
+  }
+  addResident(null, null); addResident(null, null);
+  st.flags.baseOk = true;
+  for (const k of ['workshop', 'ammofab']) S.unlocks[k] = true;
+  radio('harin', '버텼어요! 손상된 곳은 내가 고칠게요. 정련소도 돌아가기 시작했어요.');
+  radio('lumen', '방어전 신호를 듣고 생존자 두 명이 기지로 찾아왔습니다. 무기 제작소·탄약 공장 설계도도 복원했습니다.');
+  jMain('기지 정상화', '첫 번째 기지 방어전에서 살아남았다. 해린이 손상을 복구했고, 생존자들이 합류했다. 이제 기지는 스스로 돌아간다.');
+  st.normT = 0;
+}
+
+// ---------- 갱신 (updateStory 에서) ----------
+function updatePrologue(dt) {
+  const st = S.story; if (!proActive()) return;
+  const step = st.step;
+  if (step === 'site') {
+    const alive = G.enemies.some(e => e.pro && !e.dead);
+    if (!alive) { if (!G.proSpawned) proSpawnSite(); else proStep('core'); }
+    return;
+  }
+  if (step === 'core' && proOutpost()) { proStep('walls'); return; }
+  G.proChk = (G.proChk || 0) - dt; if (G.proChk > 0 && step !== 'defense' && step !== 'normal') return;
+  G.proChk = 0.5;
+  const o = proOutpost();
+  if (!o) return;
+  if (step === 'walls' || step === 'turrets' || step === 'prod' || step === 'residents') {
+    const q = G.proReq = proReq(o);
+    if (step === 'walls' && q.walls >= 6 && q.gate >= 1) proStep('turrets');
+    else if (step === 'turrets' && q.atk && q.gen) proStep('prod');
+    else if (step === 'prod' && q.prod) proStep('residents');
+    else if (step === 'residents' && q.res) proStep('defense');
+  } else if (step === 'defense') {
+    if (!G.proDef) {
+      if (G.proDefT === undefined) G.proDefT = st.defFail ? null : 45;   // 불러온 직후 (실패 후에는 수동 재도전만)
+      if (G.proDefT !== null) { G.proDefT -= dt; if (G.proDefT <= 0) proDefStart(); }
+      return;
+    }
+    const D = G.proDef;
+    if (G.enemies.some(e => e.pdef && !e.dead)) return;
+    D.wt -= dt; if (D.wt > 0) return;
+    if (D.w >= PRO_WAVES.length) { proDefWin(); return; }
+    proSpawnWave(D.w); D.w++; D.wt = 5;
+  } else if (step === 'normal') {
+    st.normT = (st.normT || 0) + dt;
+    if (st.normT >= 8) startChapter1();
+  }
+}
+function proOnKill(e) {
+  if (e.pro && proOn('site') && !G.enemies.some(x => x.pro && !x.dead && x !== e)) setTimeoutGame(0.5, () => { if (proOn('site')) proStep('core'); });
+}
+
+// ---------- 목표 문구 ----------
+function proGoal() {
+  const st = S.story, s = S.sectors[proBase()], site = s.site, o = proOutpost() || site, q = G.proReq;
+  switch (st.step) {
+    case 'outpost': return { text: '인근 버려진 전초기지 조사 — 표시 지점에서 [F] 유지', x: site.x, y: site.y };
+    case 'materials': { const left = (st.salv || []).filter(p => !p.done); const p = left[0] || site; return { text: `건설 재료 확보 — 자재 더미 회수 ${3 - left.length}/3`, x: p.x, y: p.y }; }
+    case 'site': { const n = G.enemies.filter(e => e.pro && !e.dead).length; return { text: `기지 부지 확보 — 주변 군락 개체 처리 (남은 ${n})`, x: site.x, y: site.y }; }
+    case 'core': return { text: `기지 코어 설치 — 전초기지에서 [F] 고정 거점 재건 (고철 ${OUTPOST_REBUILD})`, x: site.x, y: site.y };
+    case 'walls': return { text: `벽과 게이트 건설 — 연결된 방벽 ${Math.min(6, q ? q.walls : 0)}/6 · 게이트 ${Math.min(1, q ? q.gate : 0)}/1`, x: o.x, y: o.y };
+    case 'turrets': return { text: `포탑과 발전기 설치 — 포탑 ${q && q.atk ? 1 : 0}/1 · 발전기 ${q && q.gen ? 1 : 0}/1 (기지 근처)`, x: o.x, y: o.y };
+    case 'prod': return { text: '기본 생산 시설 건설 — 정련소 등 생산 시설 1개 (P 로 선택)', x: o.x, y: o.y };
+    case 'residents': return { text: '주민 배치 — 주민 화면(C)에서 거주지를 전초기지 거점으로 변경', x: o.x, y: o.y };
+    case 'defense': {
+      if (G.proDef) { const n = G.enemies.filter(e => e.pdef && !e.dead).length; return { text: `첫 번째 기지 방어전 — ${Math.max(1, G.proDef.w)}/3 파 · 남은 적 ${n}`, x: o.x, y: o.y }; }
+      const t = G.proDefT > 0 ? ` (${Math.ceil(G.proDefT)}초 후 자동 시작)` : '';
+      return { text: `첫 번째 기지 방어전 — 거점 남쪽에서 [F] 로 시작${t}${st.defFail ? ' · 재도전' : ''}`, x: o.x, y: o.y + 110 };
+    }
+    case 'normal': return { text: '기지 정상화 — 해린이 기지를 정비하는 중…', x: o.x, y: o.y };
+  }
+  return null;
+}
+
+// ---------- 상호작용 (storyInteracts 에서) ----------
+function proInteracts(cand) {
+  const st = S.story; if (!proActive()) return;
+  const s = S.sectors[proBase()];
+  if (st.step === 'outpost') cand(s.site.x, s.site.y, 150, '[F] 버려진 전초기지 조사 (유지)', () => startChannel(1.5, '전초기지 조사 중…', () => { SFX.play('level'); proStep('materials'); }), true);
+  if (st.step === 'materials') for (const p of st.salv || []) if (!p.done) cand(p.x, p.y, 80, '[F] 자재 회수 (유지)', () => startChannel(1.4, '자재 분리 중…', () => proTakeSalv(p)), true);
+  if (st.step === 'defense' && !G.proDef) { const o = proOutpost(); if (o) cand(o.x, o.y + 110, 90, st.defFail ? '[F] 방어전 재도전' : '[F] 방어전 시작', proDefStart); }
+}
+
+// ---------- 그리기 ----------
+function drawPrologue(c, v) {
+  if (!proActive()) return;
+  const st = S.story;
+  if (st.step === 'materials') for (const p of st.salv || []) {
+    if (p.done || p.x < v.x0 - 60 || p.x > v.x1 + 60 || p.y < v.y0 - 60 || p.y > v.y1 + 60) continue;
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(p.x + 3, p.y + 6, 34, 18, 0, 0, TAU); c.fill();
+    const box = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(p.x + x, p.y + y, w, h); c.strokeStyle = '#1a1612'; c.lineWidth = 2; c.strokeRect(p.x + x, p.y + y, w, h); };
+    box(-26, -10, 24, 18, '#6a5a44'); box(0, -14, 26, 22, '#5a6068'); box(-14, -26, 22, 16, '#7a6a50');
+    c.strokeStyle = '#9aa2a8'; c.lineWidth = 3; c.beginPath(); c.moveTo(-30 + p.x, 10 + p.y); c.lineTo(28 + p.x, -2 + p.y); c.stroke();
+    c.globalCompositeOperation = 'lighter'; glow(c, p.x, p.y - 8, 36, `rgba(255,200,90,${0.12 + Math.sin(G.t * 3) * 0.06})`); c.globalCompositeOperation = 'source-over';
+  }
+  const o = proOutpost();
+  if (o && (st.step === 'walls' || st.step === 'turrets' || st.step === 'prod')) {
+    c.save(); c.setLineDash([18, 14]); c.lineDashOffset = -G.t * 20; c.strokeStyle = 'rgba(127,216,255,0.35)'; c.lineWidth = 3;
+    c.beginPath(); c.arc(o.x, o.y, PRO_AREA, 0, TAU); c.stroke(); c.restore();
+  }
+  if (o && st.step === 'defense' && !G.proDef) {
+    c.strokeStyle = `rgba(255,120,80,${0.5 + Math.sin(G.t * 4) * 0.3})`; c.lineWidth = 3; c.beginPath(); c.arc(o.x, o.y + 110, 30, 0, TAU); c.stroke();
+  }
+}

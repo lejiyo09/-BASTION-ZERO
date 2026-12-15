@@ -648,7 +648,7 @@ function findInteract() {
   S.sectors.forEach((s, i) => {
     const o = s.outpost;
     if (o && o.state === 'active') cand(o.x, o.y, 140, '[F] 거점 관리 · 빠른 이동', () => openPanel('outpost', i));
-    else if (!s.nests.some(n => n.alive) && i !== CORE_SECTOR && S.story.ch > 0) {
+    else if (!s.nests.some(n => n.alive) && i !== CORE_SECTOR && (S.story.ch > 0 || (S.story.step === 'core' && i === proBase()))) {
       const c = o ? OUTPOST_REBUILD : OUTPOST_COST;
       cand(s.site.x, s.site.y, 120, `[F] ${o ? '거점 재건' : '고정 거점 건설'} (고철 ${c})`, () => buildOutpost(i));
     }
@@ -689,7 +689,7 @@ function lootCache(c, i) {
 function rescue(s, i) {
   s.survivor.state = 'rescued'; S.stats.rescued++;
   S.player.hp = G.ps.maxhp;
-  if (s.survivor.story === 'harin') { addResident('harin', 'engineer', '해린'); startChapter1(); }
+  if (s.survivor.story === 'harin') { addResident('harin', 'engineer', '해린'); if (S.story.ch === 0) proStart(); else startChapter1(); }
   else { const r = addResident(); radio('lumen', `${SECTORS[i].name}에서 ${r.name} 구조. ${homeName(r.home)}에 ${JOBS[r.job].name}(으)로 배치했습니다.`); }
   SFX.play('level'); saveGame(true);
 }

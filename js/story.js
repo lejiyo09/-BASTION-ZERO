@@ -111,8 +111,9 @@ function mainGoal() {
       case 'arm': return { text: '무장 시스템 가동 — 요새 관리 [F] 에서 가동', x: f.x, y: f.y };
       case 'clear': { const n = G.enemies.filter(e => e.tut && !e.dead).length; return { text: `요새 주변 몬스터 처리 (남은 ${n})`, x: f.x + 450, y: f.y - 450 }; }
       case 'scanner': { const p = poiOf('scanner'); return { text: '스캐너 부품 회수 — 표시 지점에서 [F] 유지', x: p.x, y: p.y }; }
-      case 'signal': { const s = S.sectors[START_SECTOR + 1].survivor; return { text: '첫 생존자 신호 추적 — 그을린 폐허', x: s.x, y: s.y }; }
+      case 'signal': { const s = S.sectors[START_SECTOR + 1].survivor; return { text: '해린의 구조 신호 추적 — 그을린 폐허에서 [F] 구조', x: s.x, y: s.y }; }
     }
+    if (proActive()) return proGoal();
   }
   if (st.ch === 1) {
     // 가장 가까운 미완료 중계 장치
@@ -161,6 +162,8 @@ function storyHook(kind, arg) {
     if (!G.enemies.some(e => e.tut && !e.dead && e !== arg)) advancePrologue('scanner');
   }
   if (kind === 'nest') { /* 중계 장치 상태는 updateStory 에서 계산 */ }
+  if (kind === 'kill' && st.ch === 0) proOnKill(arg);
+  if (kind === 'outpost' && st.ch === 0 && st.step === 'core' && arg === proBase()) proStep('walls');
 }
 function advancePrologue(step) {
   const st = S.story; st.step = step;
@@ -192,10 +195,10 @@ function spawnTutorialWave() {
 }
 function startChapter1() {
   const st = S.story; st.ch = 1; st.step = 'relays';
-  radio('harin', '…고마워요. 난 해린, 기술자예요. 이 요새… 우리 아버지가 설계에 참여했던 거예요.');
+  if (!st.flags.baseOk) radio('harin', '…고마워요. 난 해린, 기술자예요. 이 요새… 우리 아버지가 설계에 참여했던 거예요.');
   radio('lumen', '지휘관. 해린의 단말기 접속으로 봉인된 명령 하나가 해독되었습니다.');
   radio('lumen', '"세 개의 중계 장치를 복구하고, 중앙 공명핵의 상태를 확인하라." — 발신자는 확인되지 않습니다.');
-  jMain('1장 · 세 개의 신호', '해린을 구조했다. LUMEN 이 해독한 명령: 세 개의 중계 장치(잔향탑·생태 관측소·중앙 관측소)를 복구하고 중앙 공명핵을 확인하라. 순서는 자유다.');
+  jMain('1장 · 세 개의 신호', (st.flags.baseOk ? '첫 기지가 자리를 잡자 해린이 요새 단말기에 접속했다. ' : '해린을 구조했다. ') + 'LUMEN 이 해독한 명령: 세 개의 중계 장치(잔향탑·생태 관측소·중앙 관측소)를 복구하고 중앙 공명핵을 확인하라. 순서는 자유다.');
   meet('harin');
   st.flags.harin = true;
   industryUnlock();
@@ -208,6 +211,7 @@ function updateStory(dt) {
     // 불러오기 직후 등: 튜토리얼 무리를 다시 만든다(한 번)
     if (!G.tutSpawned) { G.tutSpawned = true; spawnTutorialWave(); }
   }
+  if (st.ch === 0) updatePrologue(dt);
   if (st.ch === 1) {
     for (const k of RELAY_ORDER) {
       const r = st.relays[k], R = RELAYS[k], p = poiOf('relay', k), sec = S.sectors[R.sector];
@@ -230,6 +234,7 @@ function storyInteracts(cand) {
   const st = S.story, f = S.fortress;
   if (st.ch === 0 && st.step === 'power') cand(f.x - FORT_HW - 30, f.y + 40, 90, '[F] 동력실 복구 (유지)', () => startChannel(2.5, '동력실 복구 중…', () => { st.flags.power = true; SFX.play('level'); advancePrologue('arm'); }), true);
   if (st.ch === 0 && st.step === 'scanner') { const p = poiOf('scanner'); cand(p.x, p.y, 90, '[F] 스캐너 부품 회수 (유지)', () => startChannel(2, '스캐너 부품 분리 중…', () => { st.flags.scanner = true; SFX.play('level'); advancePrologue('signal'); }), true); }
+  proInteracts(cand);
   if (st.ch === 1) for (const k of RELAY_ORDER) {
     const r = st.relays[k], p = poiOf('relay', k);
     if (r.st === 'ready') cand(p.x, p.y, 130, `[F] ${RELAYS[k].name} 가동 (유지)`, () => startChannel(4, `${RELAYS[k].name} 공명 동기화 중…`, () => relayDone(k)), true);
