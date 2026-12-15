@@ -51,7 +51,7 @@ function spawnEnemy(type, x, y, threat, elite) {
 const NEST_ON = 3000, NEST_OFF = 3800;
 function nestFocus() {
   const P = S.player, f = S.fortress, a = [P.x, P.y, f.x, f.y];
-  for (const s of S.sectors) if (s.outpost && s.outpost.state === 'active') a.push(s.outpost.x, s.outpost.y);
+  for (const b of allBases()) a.push(b.x, b.y);
   return a;
 }
 function nearFocus(x, y, R, foc) { for (let k = 0; k < foc.length; k += 2) if (Math.abs(x - foc[k]) < R && Math.abs(y - foc[k + 1]) < R) return true; return false; }
@@ -701,7 +701,7 @@ const STRUCT_FN = {
       const tg = [];
       for (const o of G.sGrid.query(s.x, s.y, R, G.tmp2)) if (o !== s && d2(o.x, o.y, s.x, s.y) < R * R && (o.wreck ? s.mod === 'rebuild' : o.hp < structMaxHp(o) - 1)) tg.push(o);
       const f = S.fortress; if (d2(f.x, f.y, s.x, s.y) < (R + 100) ** 2 && f.hp < fortMaxHp()) tg.push(f);
-      for (const sec of S.sectors) { const o = sec.outpost; if (o && o.state === 'active' && o.hp < OUTPOST_HP && d2(o.x, o.y, s.x, s.y) < (R + 60) ** 2) tg.push(o); }
+      for (const o of allBases()) if (o.hp < OUTPOST_HP && d2(o.x, o.y, s.x, s.y) < (R + 60) ** 2) tg.push(o);
       tg.sort((a, b) => frac(a) - frac(b));
       s._dr.forEach((dr, i) => { dr.tg = tg.length ? tg[i % tg.length] : null; });
     }
@@ -765,8 +765,7 @@ function updateStructs(dt) {
   }
   updateMines(dt);
   // 거점 자체 방어포
-  S.sectors.forEach(sec => {
-    const o = sec.outpost; if (!o || o.state !== 'active') return;
+  allBases().forEach(o => {
     o._cd = (o._cd || 0) - dt;
     if (o._cd > 0) return;
     const t = nearestEnemy(o.x, o.y, 280); if (!t) return;
@@ -793,8 +792,7 @@ function collide(o, r, mode) {
     if (ox < oy) o.x = f.x + Math.sign(dx || 1) * hw; else o.y = f.y + Math.sign(dy || 1) * hh;
     touched = touched || f;
   }
-  for (const sec of S.sectors) {
-    const op = sec.outpost; if (!op || op.state !== 'active') continue;
+  for (const op of allBases()) {
     const rr = 66 + r, ddx = o.x - op.x, ddy = o.y - op.y, dd = ddx * ddx + ddy * ddy;
     if (dd < rr * rr) { const dl = Math.sqrt(dd) || 1; o.x = op.x + ddx / dl * rr; o.y = op.y + ddy / dl * rr; touched = touched || op; }
   }
@@ -842,7 +840,7 @@ function roleTarget(e, role, range) {
   }
   const f = S.fortress;
   consider(f, role === 'struct' ? 0.9 : 1.1);
-  for (const sec of S.sectors) if (sec.outpost && sec.outpost.state === 'active') consider(sec.outpost, role === 'rear' ? 0.6 : 1);
+  for (const b of allBases()) consider(b, role === 'rear' ? 0.6 : 1);
   return best;
 }
 function targetRadius(t) {
@@ -875,6 +873,7 @@ function damageFortress(d, attacker) {
 }
 function damageOutpost(o, d, attacker) {
   if (o.state !== 'active') return;
+  if (!isMainBase(o)) return baseHit(o, d, attacker);
   d = shieldAbsorb(o.x, o.y, d, attacker); if (d <= 0) return;
   o.hp -= d; o._hit = 0.2; o._hitT = G.t;
   if (o._warnT === undefined || G.t - o._warnT > 10) { o._warnT = G.t; const i = S.sectors.findIndex(s => s.outpost === o); notify(`${SECTORS[i].name} 거점이 공격받고 있다!`, 'warn'); pushEvent('oatk' + i, `${SECTORS[i].name} 거점 피격`, o.x, o.y, 12); }

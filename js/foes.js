@@ -158,7 +158,7 @@ function artilleryFire(e, t) {
     if (!P._down && d2(P.x, P.y, x, y) < (R + 14) ** 2) hurtPlayer(dmg * 0.7, 'ranged', e);
     for (const s of G.sGrid.query(x, y, R + 30, G.tmp3).slice()) if (!s.wreck && d2(s.x, s.y, x, y) < (R + STRUCTS[s.type].r) ** 2) damageStruct(s, dmg * 1.6, e);
     const f = S.fortress; if (Math.abs(f.x - x) < FORT_HW + R && Math.abs(f.y - y) < FORT_HH + R) damageFortress(dmg * 1.4, e);
-    for (const sec of S.sectors) { const o = sec.outpost; if (o && o.state === 'active' && d2(o.x, o.y, x, y) < (R + 66) ** 2) damageOutpost(o, dmg * 1.4, e); }
+    for (const o of allBases()) if (d2(o.x, o.y, x, y) < (R + 66) ** 2) damageOutpost(o, dmg * 1.4, e);
   } });
 }
 // 자폭충 폭발. boom=true: 스스로 터짐 (시설 큰 피해), false: 사살됨 (주변 적까지 휘말림)
@@ -168,7 +168,7 @@ function sapperBlast(e, self) {
   addFx('boom', e.x, e.y, R, '#ff9a2a'); SFX.play('boom'); G.shake = Math.max(G.shake, self ? 7 : 4);
   for (const s of G.sGrid.query(e.x, e.y, R + 30, G.tmp3).slice()) if (!s.wreck && d2(s.x, s.y, e.x, e.y) < (R + STRUCTS[s.type].r) ** 2) damageStruct(s, e.dmg * (self ? (s.type === 'gen' ? 1.6 : 1.1) : 0.4), e);
   const f = S.fortress; if (self && Math.abs(f.x - e.x) < FORT_HW + R && Math.abs(f.y - e.y) < FORT_HH + R) damageFortress(e.dmg * 1.5, e);
-  for (const sec of S.sectors) { const o = sec.outpost; if (self && o && o.state === 'active' && d2(o.x, o.y, e.x, e.y) < (R + 66) ** 2) damageOutpost(o, e.dmg * 1.5, e); }
+  if (self) for (const o of allBases()) if (d2(o.x, o.y, e.x, e.y) < (R + 66) ** 2) damageOutpost(o, e.dmg * 1.5, e);
   const P = S.player; if (!P._down && d2(P.x, P.y, e.x, e.y) < (R + 14) ** 2) hurtPlayer(e.dmg * 0.3, 'melee', e);
   if (!self) queryEnemies(e.x, e.y, R, G.tmp2).slice().forEach(o => { if (o !== e && !o.dead && d2(o.x, o.y, e.x, e.y) < (R + o.r) ** 2) hurtEnemy(o, 60, 'fire', 'p', { sx: e.x, sy: e.y, r: R }); });
 }

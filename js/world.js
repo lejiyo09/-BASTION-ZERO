@@ -539,7 +539,7 @@ function normalizeSave() {
   if (!S.story) initStory(false);
   if (!S.colony) initColony();
   storyNormalize(); colonyNormalize(); industryNormalize(); commandNormalize();
-  invNormalize(); craftNormalize(); ddNormalize(); queenNormalize();
+  invNormalize(); craftNormalize(); ddNormalize(); queenNormalize(); basesNormalize();
 }
 
 // ---------- 플레이어 전력 평가 / 동적 난이도 ----------
@@ -629,6 +629,7 @@ function worldTick() {
     pushEvent('exp' + j, `군락 확장: ${SECTORS[j].name}`, n.x, n.y, 90);
   });
   S.adapt.sd *= 0.97; S.adapt.pd *= 0.97;
+  if (S.bases) basesTick();
   ddTick();
 }
 
@@ -708,11 +709,12 @@ function buildOutpost(i) {
   if (s.nests.some(n => n.alive)) { notify('이 지역에는 아직 군락이 남아 있다.', 'warn'); return; }
   if (S.scrap < cost) { notify(`고철이 부족하다 (${cost} 필요)`, 'warn'); return; }
   S.scrap -= cost;
-  s.outpost = { x: s.site.x, y: s.site.y, hp: OUTPOST_HP, state: 'active' };
+  s.outpost = { id: 'O' + i, sec: i, x: s.site.x, y: s.site.y, hp: OUTPOST_HP, state: 'active' };
   s.owner = 'player'; s.threat = Math.min(s.threat, 10);
   SFX.play('build'); G.navDirty = true;
   logEvent(`${SECTORS[i].name}에 고정 거점을 건설했다. 영토 확보!`, 'good');
   storyHook('outpost', i);
+  if (typeof recruitOnBase === 'function') recruitOnBase(s.outpost);
   saveGame(true);
 }
 function outpostDestroyed(i) {
@@ -721,7 +723,8 @@ function outpostDestroyed(i) {
   S.stats.outLost++;
   S.scrap = Math.max(0, S.scrap - 40);
   for (const st of S.structs) if (!st.wreck && d2(st.x, st.y, o.x, o.y) < 450 * 450 && st.home !== 'f') { st.wreck = true; st.hp = 0; }
-  for (const r of S.colony.residents) if (r.home === i) { r.home = 'f'; r.state = 'injured'; r.injT = 60; r._x = S.fortress.x; r._y = S.fortress.y; }
+  const promoted = promoteBase(i);
+  if (!promoted) for (const r of S.colony.residents) if (r.home === i) { r.home = 'f'; r.state = 'injured'; r.injT = 60; r._x = S.fortress.x; r._y = S.fortress.y; }
   const a = rand(0, TAU), n = { x: o.x + Math.cos(a) * 320, y: o.y + Math.sin(a) * 320, hp: ENEMIES.nest.hp, alive: true, lvl: 1 };
   s.nests.push(n); spawnNestEntity(n, i);
   G.navDirty = true;
@@ -811,7 +814,7 @@ function fortressDown() {
 }
 function fortMaxHp() { return Math.round((FORT_BASE_HP + 800 * (S.fortress.up.armor || 0) + (S.relics.includes('ancientplate') ? 500 : 0)) * (RS('fortdrive') ? 1.15 : 1)); }
 function fortSlotCount() { return 6 + (S.fortress.up.slots ? 2 : 0); }
-function activeOutposts() { let n = 0; for (const s of S.sectors) if (s.outpost && s.outpost.state === 'active') n++; return n; }
+function activeOutposts() { return allBases().length; }
 function fieldLimit() { return Infinity; } // 야전 시설(포탑) 개수 제한 없음 — 고철과 동력이 실질적 제한
 function wallLimit() { return Infinity; } // 방벽 개수 제한 없음 — 고철이 실질적 제한
 function fieldCount() { return S.structs.filter(s => s.home !== 'f' && STRUCTS[s.type].cat !== 'wall' && !s.temp).length; }

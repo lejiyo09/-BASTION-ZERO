@@ -40,6 +40,7 @@ window.addEventListener('keydown', e => {
     if (G.researchOpen) return closeResearch();
     if (G.shopOpen) return closeShop();
     if (G.build) { G.build = null; return; }
+    if (G.basePlace) { G.basePlace = false; return; }
     if (G.panel) return closePanel();
     return G.pauseOpen ? closePause() : openPause();
   }
@@ -65,6 +66,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyV') skipRadio();
   if (e.code === 'KeyX') { G.build = null; closePanel(); }
   if (e.code === 'KeyZ') cycleWall();
+  if (e.code === 'KeyN') startBasePlace();
   if (e.code === 'KeyO') cycleAdv();
   if (BUILD_KEYS[e.code]) selectBuild(BUILD_KEYS[e.code]);
 });
@@ -87,8 +89,9 @@ cv.addEventListener('mousedown', e => {
   if (G.wheel) { e.preventDefault(); closeWheel(e.button !== 2); return; }
   if (e.button === 1) { e.preventDefault(); openWheel(); return; }
   const w = screenToWorld(INPUT.mx, INPUT.my);
-  if (e.button === 2) { if (G.build) G.build = null; else placeBeacon(w.x, w.y); return; }
+  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else placeBeacon(w.x, w.y); return; }
   if (e.button !== 0) return;
+  if (G.basePlace) { placeBase(w.x, w.y); return; }
   INPUT.down = true;
   if (G.build) {
     if (STRUCTS[G.build.k].grid) { G.build.drag = [cellX(w.x), cellX(w.y)]; return; }
@@ -125,7 +128,7 @@ function startGame(fromSave, weapon) {
   G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
   if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0 }); S.ground = []; }
   G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null;
-  G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
+  G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.basePlace = false; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
   timers.length = 0;
   refreshStats();
   // 이전 버전 호환/보정
@@ -396,6 +399,7 @@ function render(rdt) {
   }
   drawBridges(c, v);
   // 지역 오브젝트
+  if (S.bases) drawExtraBases(c, v, rdt);
   S.sectors.forEach((s, i) => {
     const o = s.outpost;
     if (o) { if (o.x < v.x0 - 150 || o.x > v.x1 + 150 || o.y < v.y0 - 150 || o.y > v.y1 + 150) { } else { spr(c, o.state === 'active' ? SPR.outpost : SPR.ruin, o.x, o.y); if (o.state === 'active') { if (o._hit > 0) { o._hit -= rdt; c.fillStyle = 'rgba(255,60,40,0.25)'; c.beginPath(); c.arc(o.x, o.y, 70, 0, TAU); c.fill(); } if (o.hp < OUTPOST_HP) hpBar(c, o.x, o.y - 86, 100, o.hp / OUTPOST_HP, '#7fd8ff'); } } }
@@ -445,6 +449,7 @@ function render(rdt) {
   drawResidents(c, v);
   // 건설 모드 오버레이
   if (G.build) drawBuildGhost(c);
+  else if (G.basePlace) drawBaseGhost(c);
   }
   // 픽업
   for (const p of G.pickups) { if (p.x < v.x0 || p.x > v.x1 || p.y < v.y0 || p.y > v.y1) continue; if (p.k === 'item') { drawItemPickup(c, p); continue; } if (p.k === 'ammo') { drawAmmoPickup(c, p); continue; } const s = p.k === 'xp' ? PICK['xp' + (p.v >= 20 ? 2 : p.v >= 5 ? 1 : 0)] : PICK.scrap; spr(c, s, p.x, p.y + Math.sin(p.t * 5 + p.x) * 2); }
@@ -605,7 +610,7 @@ function drawBuildGhost(c) {
     // 아군 영역 표시
     c.strokeStyle = 'rgba(127,216,255,0.35)'; c.lineWidth = 3; c.setLineDash([10, 8]);
     c.beginPath(); c.arc(S.fortress.x, S.fortress.y, 600, 0, TAU); c.stroke();
-    for (const sc of S.sectors) if (sc.outpost && sc.outpost.state === 'active') { c.beginPath(); c.arc(sc.outpost.x, sc.outpost.y, 600, 0, TAU); c.stroke(); }
+    for (const b of allBases()) { c.beginPath(); c.arc(b.x, b.y, 600, 0, TAU); c.stroke(); }
     c.setLineDash([]);
     const plan = wallPlan(); let n = 0, cost = 0, why = '';
     for (const r of plan) {

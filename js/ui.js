@@ -33,7 +33,7 @@ const BAR_GROUPS = [
   { id: 'def', name: '제어', ks: () => STRUCT_ORDER.concat(ADV_ORDER).filter(k => STRUCTS[k].cat === 'def') },
   { id: 'sup', name: '지원', ks: () => STRUCT_ORDER.concat(ADV_ORDER).filter(k => STRUCTS[k].cat === 'sup') },
 ];
-function barSig() { return Object.keys(S.unlocks).filter(k => S.unlocks[k] && STRUCTS[k]).sort().join(','); }
+function barSig() { return Object.keys(S.unlocks).filter(k => S.unlocks[k] && STRUCTS[k]).sort().join(',') + (S.story.ch > 0 ? '|base' : ''); }
 function buildHud() {
   const bar = $('buildbar'), prev = G.barKnown, sl = bar.scrollLeft; bar.innerHTML = '';
   if (!bar._wheel) { bar._wheel = true; bar.addEventListener('wheel', e => { if (bar.scrollWidth > bar.clientWidth && !G.build) { e.preventDefault(); e.stopPropagation(); bar.scrollLeft += e.deltaY + e.deltaX; } }, { passive: false }); }
@@ -63,6 +63,14 @@ function buildHud() {
     const g = group('기지');
     if (walls.length) slot(g, walls.includes(G.wallType) ? G.wallType : walls[0], 'Z', 'wallslot', walls.some(lit));
     if (prods.length) slot(g, prods.includes(G.prodType) ? G.prodType : prods[0], 'P', 'prodslot', prods.some(lit));
+  }
+  if (S.story.ch > 0) {
+    const g = group('거점'), b = document.createElement('button');
+    b.className = 'bslot'; b.id = 'b_baseslot'; b.dataset.k = 'base';
+    b.innerHTML = `<span class="hk">N</span><span class="ic"></span><span class="nm">거점</span><span class="ct">${BASE_COST}</span>`;
+    const ic = document.createElement('canvas'); ic.width = ic.height = 36; const gx = ic.getContext('2d'); gx.drawImage(SPR.outpost, 0, 0, 36, 36); b.querySelector('.ic').appendChild(ic);
+    b.title = `거점 건설 (N) — 고철 ${BASE_COST}\n유효한 지형 어디에나 설치. 개수 제한 없음. 반경 600이 아군 영역이 된다.`;
+    b.onclick = () => startBasePlace(); g.appendChild(b);
   }
   bar.scrollLeft = sl;
   // 새로 해금된 시설 알림
@@ -163,6 +171,7 @@ function updateHud(dt) {
   if (G.barSig !== barSig()) buildHud();
   for (const b of $('buildbar').querySelectorAll('.bslot')) {
     const k = b.dataset.k;
+    if (!STRUCTS[k]) { b.classList.toggle('sel', !!G.basePlace); b.classList.toggle('poor', S.scrap < BASE_COST); continue; }
     b.classList.toggle('sel', !!G.build && G.build.k === k);
     b.classList.toggle('poor', S.scrap < STRUCTS[k].cost);
   }
@@ -252,6 +261,7 @@ function drawWorldMapTo(g, W, opt) {
   const vis = (x, y) => !fogged(x, y);
   S.sectors.forEach((s, i) => {
     for (const n of s.nests) if (n.alive && vis(n.x, n.y)) { g.fillStyle = '#ff3a2a'; g.beginPath(); g.arc(n.x * sc, n.y * sc, 3.5 * R, 0, TAU); g.fill(); g.strokeStyle = '#200'; g.stroke(); }
+    if (S.bases) for (const b of S.bases) if (b.sec === i && vis(b.x, b.y)) { g.fillStyle = b.state === 'active' ? '#7fd8ff' : '#666'; g.fillRect(b.x * sc - 3 * R, b.y * sc - 3 * R, 6 * R, 6 * R); g.strokeStyle = '#000'; g.strokeRect(b.x * sc - 3 * R, b.y * sc - 3 * R, 6 * R, 6 * R); }
     if (s.outpost && vis(s.outpost.x, s.outpost.y)) { g.fillStyle = s.outpost.state === 'active' ? '#7fd8ff' : '#666'; g.fillRect(s.outpost.x * sc - 4 * R, s.outpost.y * sc - 4 * R, 8 * R, 8 * R); g.strokeStyle = '#000'; g.strokeRect(s.outpost.x * sc - 4 * R, s.outpost.y * sc - 4 * R, 8 * R, 8 * R); }
     else if (s.owner === 'neutral' && vis(s.site.x, s.site.y)) { g.strokeStyle = '#ffd36a'; g.strokeRect(s.site.x * sc - 3 * R, s.site.y * sc - 3 * R, 6 * R, 6 * R); }
     if (s.survivor && s.survivor.state === 'waiting' && vis(s.survivor.x, s.survivor.y)) { g.fillStyle = (G.t * 2 | 0) % 2 ? '#7cff9a' : '#2a6'; g.beginPath(); g.arc(s.survivor.x * sc, s.survivor.y * sc, 2.5 * R, 0, TAU); g.fill(); }
@@ -412,7 +422,7 @@ function friendlyAt(x, y) {
   const sec = S.sectors[sectorAt(x, y)];
   if (sec.owner === 'player') return true;
   if (d2(x, y, S.fortress.x, S.fortress.y) < 700 * 700) return true;
-  return S.sectors.some(s => s.outpost && s.outpost.state === 'active' && d2(x, y, s.outpost.x, s.outpost.y) < 600 * 600);
+  return allBases().some(b => d2(x, y, b.x, b.y) < 600 * 600);
 }
 function areaClear(x, y, r) {
   for (let cy = cellX(y - r); cy <= cellX(y + r); cy++) for (let cx = cellX(x - r); cx <= cellX(x + r); cx++) if (NAVD[cy * NAVN + cx] && d2(cellC(cx), cellC(cy), x, y) < (r + 18) ** 2) return false;
@@ -437,7 +447,8 @@ function buildCheck(k, x, y) {
   if (Math.abs(x - S.fortress.x) < FORT_HW + 20 && Math.abs(y - S.fortress.y) < FORT_HH + 20) return { ok: false, why: '요새와 겹친다' };
   if (!areaClear(x, y, d.r - 8)) return { ok: false, why: '지형·방벽·시설과 겹친다' };
   for (const s of G.sGrid.query(x, y, 80, G.tmp2)) if (s.home !== 'f' && !STRUCTS[s.type].grid && d2(x, y, s.x, s.y) < (STRUCTS[s.type].r + d.r - 2) ** 2) return { ok: false, why: '다른 시설과 겹친다' };
-  for (const s of S.sectors) { if (s.outpost && d2(x, y, s.outpost.x, s.outpost.y) < 90 * 90) return { ok: false, why: '거점과 겹친다' }; for (const n of s.nests) if (n.alive && d2(x, y, n.x, n.y) < 120 * 120) return { ok: false, why: '군락과 너무 가깝다' }; }
+  for (const b of allBases()) if (d2(x, y, b.x, b.y) < 90 * 90) return { ok: false, why: '거점과 겹친다' };
+  for (const s of S.sectors) { for (const n of s.nests) if (n.alive && d2(x, y, n.x, n.y) < 120 * 120) return { ok: false, why: '군락과 너무 가깝다' }; }
   if (S.scrap < d.cost) return { ok: false, why: '고철 부족' };
   if (d.mat && !matOk(d.mat)) return { ok: false, why: '재료 부족 (' + matTxt(d.mat) + ')' };
   return { ok: true, slot: -1, x, y, temp };
@@ -500,6 +511,7 @@ function renderPanel() {
   const body = $('pbody');
   if (p.kind === 'struct') { if (!S.structs.includes(p.data)) return closePanel(); body.innerHTML = structPanelHtml(p.data); }
   else if (p.kind === 'fort') body.innerHTML = fortPanelHtml();
+  else if (p.kind === 'base') { const b = baseById(p.data); if (!b || b.state !== 'active') return closePanel(); body.innerHTML = basePanelHtml(b); }
   else if (p.kind === 'outpost') { if (!S.sectors[p.data].outpost || S.sectors[p.data].outpost.state !== 'active') return closePanel(); body.innerHTML = outpostPanelHtml(p.data); }
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { panelAct(b.dataset.act, b.dataset.v); });
 }
@@ -659,6 +671,7 @@ function panelAct(act, v) {
   }
   else if (act === 'map') { closePanel(); openMap(); return; }
   else if (act === 'colony') { closePanel(); openColony(); return; }
+  else if (act === 'brepair') { const o = baseById(v), c = o ? Math.ceil((OUTPOST_HP - o.hp) * 0.08) : 1e9; if (S.scrap < c) return; S.scrap -= c; o.hp = OUTPOST_HP; SFX.play('build'); }
   else if (act === 'orepair') { const o = S.sectors[+v].outpost, c = Math.ceil((OUTPOST_HP - o.hp) * 0.08); if (S.scrap < c) return; S.scrap -= c; o.hp = OUTPOST_HP; SFX.play('build'); }
   saveGame(true);
   renderPanel();
@@ -683,6 +696,7 @@ function findInteract() {
     for (const c of s.caches) if (!c.done) cand(c.x, c.y, 80, '[F] 폐허 탐색 (유지)', () => startChannel(1.3, '폐허 탐색 중…', () => lootCache(c, i)), true);
     if (s.survivor && s.survivor.state === 'waiting') cand(s.survivor.x, s.survivor.y, 80, '[F] 생존자 구조 (유지)', () => startChannel(2, '생존자 구조 중…', () => rescue(s, i)), true);
   });
+  if (S.bases) for (const b of S.bases) if (b.state === 'active') cand(b.x, b.y, 140, `[F] ${baseName(b)} 관리`, () => openPanel('base', b.id));
   storyInteracts(cand);
   tpoiInteracts(cand); terrWevInteracts(cand);
   dungeonWorldInteracts(cand);

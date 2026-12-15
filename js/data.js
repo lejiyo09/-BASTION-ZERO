@@ -337,7 +337,7 @@ const ENEMIES = {
 const ENEMY_CAP = 380;
 
 // ---------- 거점 / 이동 요새 ----------
-const OUTPOST_COST = 150, OUTPOST_REBUILD = 100, OUTPOST_HP = 1500;
+const OUTPOST_COST = 100, OUTPOST_REBUILD = 100, OUTPOST_HP = 1500;
 const FORT_SLOTS = [
   { id: 'FL', name: '전방 좌측', x: -72, y: -58 }, { id: 'FR', name: '전방 우측', x: 72, y: -58 },
   { id: 'L',  name: '좌측 측면', x: -98, y: 2 },   { id: 'R',  name: '우측 측면', x: 98, y: 2 },
