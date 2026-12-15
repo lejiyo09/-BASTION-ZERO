@@ -1,6 +1,6 @@
 // BASTION ZERO 서비스 워커 — 오프라인 실행용 캐시
 // 배포할 때마다 VERSION 을 올리면 새 파일로 교체된다 (저장 데이터는 localStorage 라 영향 없음)
-const VERSION = 'bz-2026-12-15o';
+const VERSION = 'bz-2026-12-15p';
 const CORE = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',

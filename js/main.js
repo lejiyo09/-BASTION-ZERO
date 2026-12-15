@@ -161,7 +161,7 @@ function showTitle() {
   $('contbtn').style.display = hasSave() ? '' : 'none';
   $('wpick').style.display = 'none'; $('tmain').style.display = '';
   if (hasSave()) {
-    try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); $('contbtn').innerHTML = `세계 이어하기<small>연구 ${Object.keys((d.research && d.research.done) || {}).length}개 · 영토 ${d.sectors.filter(s => s.owner === 'player').length}/${d.sectors.length} · ${Math.floor(d.time / 60)}분${d.v === 1 ? ' · 확장 세계로 변환됨' : ''}</small>`; } catch (e) { }
+    try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); $('contbtn').innerHTML = `세계 이어하기<small>${d.growthV ? `연구 ${Object.keys((d.research && d.research.done) || {}).length}개` : `레벨 ${d.player.lv || 1} 기록 → 연구소로 이관 예정`} · 영토 ${d.sectors.filter(s => s.owner === 'player').length}/${d.sectors.length} · ${Math.floor(d.time / 60)}분${d.v === 1 ? ' · 확장 세계로 변환됨' : ''}</small>`; } catch (e) { }
   }
 }
 function showWeaponPick() {

@@ -49,6 +49,7 @@ Object.assign(RESEARCH, {
   w_modlib:  { field: 'weapon', name: '모듈 설계 라이브러리', tier: 1, cost: { alloy: 3, crystal: 2 }, rp: 60, bp: ['mod:m_rate', 'mod:m_lens', 'mod:m_mag'], desc: '장비 모듈 설계 등록: 속사 기관 · 정밀 렌즈 · 확장 탄창 (무기 제작소에서 제작)' },
   w_gun2:    { field: 'weapon', name: '총기 교범 II',    tier: 2, cost: { alloy: 6, crystal: 2 }, rp: 100, need: ['w_gun1'], desc: '모든 총기 숙련 Lv5 (피해 +48%)' },
   w_arc2:    { field: 'weapon', name: '공명 장비 이론 II', tier: 2, cost: { crystal: 6, bio: 2 }, rp: 100, need: ['w_arc1'], desc: '모든 판타지 장비 숙련 Lv5 — 번개창 2발 동시 투척, 화구 +1' },
+  w_aim:     { field: 'weapon', name: '정밀 조준 보정',  tier: 2, cost: { alloy: 4, crystal: 3 }, rp: 100, need: ['w_gun1'], desc: '지휘관의 모든 무기·능력 피해 +20%' },
   w_heat:    { field: 'weapon', name: '과열 탄두',       tier: 2, cost: { alloy: 3, bio: 3 }, rp: 90, need: ['w_gun1'], desc: '화염 피해 +25%, 화상 지속 +1초' },
   w_chain:   { field: 'weapon', name: '연쇄 반응 회로',  tier: 2, cost: { crystal: 5 }, rp: 90, need: ['w_arc1'], desc: '번개 연쇄로 처치한 적이 작은 번개를 한 번 더 방출' },
   w_ammo:    { field: 'weapon', name: '특수 탄약 화학',  tier: 2, cost: { alloy: 4, bio: 2 }, rp: 90, need: ['w_gun1'], desc: '탄약 공장 중탄·특수탄 생산량 +50%, 모든 총기 재장전 -20%' },
@@ -61,7 +62,7 @@ Object.assign(RESEARCH, {
   w_evo_censer:  { field: 'weapon', name: '진화: 용광로 왕관', tier: 3, cost: { crystal: 6, bio: 6 }, rp: 160, need: ['w_arc2'], gate: () => hasStructG('gen'), gateText: '발전기 1기 이상 보유', evo: 'censer', desc: '모든 화염 향로가 「용광로 왕관」으로 진화: 화구 +2, 화염 장판, 발전기 근처 피해 +40%' },
   w_evo_scatter: { field: 'weapon', name: '진화: 파쇄 포격기', tier: 3, cost: { alloy: 8, crystal: 4 }, rp: 160, need: ['w_gun2'], gate: () => hasStructG('frost'), gateText: '빙결 장치 1기 이상 보유', evo: 'scatter', desc: '모든 증기 산탄총이 「파쇄 포격기」로 진화: 산탄 3명 관통, 빙결된 적 파편 폭발' },
   // ③ 방어 공학
-  d_frame2:  { field: 'defense', name: '포탑 구조 강화 II', tier: 1, cost: { alloy: 6, crystal: 2 }, rp: 80, need: ['plating'], desc: '모든 공격·방어 시설과 방벽(기존·신규)이 구조 Lv2 — 체력·사거리·위력 상승, 특화 개조 선택 개방' },
+  d_frame2:  { field: 'defense', name: '포탑 구조 강화 II', tier: 1, cost: { alloy: 4 }, rp: 45, desc: '모든 공격·방어 시설과 방벽(기존·신규)이 구조 Lv2 — 체력·사거리·위력 상승, 특화 개조 선택 개방' },
   d_eng:     { field: 'defense', name: '공병 교본',       tier: 2, cost: { alloy: 5, bio: 2 }, rp: 100, need: ['ammo'], desc: '시설 피해 +12%, 시설 체력 +10%' },
   d_fieldfix:{ field: 'defense', name: '응급 수리 프로토콜', tier: 2, cost: { alloy: 4, bio: 4 }, rp: 110, need: ['autorep'], desc: '모든 시설이 초당 최대 체력 1% 추가 회복' },
   d_design:  { field: 'defense', name: '포탑 설계 해석',  tier: 2, cost: { alloy: 6, crystal: 4 }, rp: 120, need: ['ammo'], bpItem: ['tesla', 'frost', 'mortar'], desc: '전격탑 · 빙결 장치 · 중포 설계도 중 아직 없는 것을 지급 (본진·연구소에서 등록)' },
@@ -129,7 +130,7 @@ function applyGrowthStats(ps) {
   ps.speed *= 1 + mx(0.08 * (p.speed || 0), RS('c_thrust') ? 0.12 : 0);
   ps.magnet *= 1 + mx(0.3 * (p.magnet || 0), RS('c_magnet') ? 0.6 : 0);
   ps.cdr *= Math.min(Math.pow(0.93, p.cdr || 0), RS('c_overclk') ? 0.88 : 1);
-  ps.dmg += 0.1 * (p.dmg || 0); // 연구에 같은 효과가 없는 이관 보존 효과
+  ps.dmg += mx(0.1 * (p.dmg || 0), RS('w_aim') ? 0.2 : 0);
   ps.sdmg += mx(0.12 * (p.eng || 0), RS('d_eng') ? 0.12 : 0);
   ps.shp += mx(0.1 * (p.eng || 0), RS('d_eng') ? 0.1 : 0);
   ps.beaconR *= 1 + mx(0.15 * (p.cmd || 0), RS('f_cmd') ? 0.15 : 0);
@@ -174,16 +175,16 @@ function researchUnlockFx(id, silent) {
 
 // ---------- 저장 데이터 이관 (1회) ----------
 // 플레이어 레벨/경험치 · 무기 숙련/진화 · 패시브 · 특성 · 포탑 개별 레벨을 연구/보존 하한으로 옮긴다.
-const GROWTH_V = 1;
+const GROWTH_V = 2;
 function growthNormalize() {
   const P = S.player;
   S.research.slot2 = S.research.slot2 || null;
-  if ((S.growthV || 0) < GROWTH_V) {
+  if ((S.growthV || 0) < 1) {
     const rec = { lv: P.lv || 1, xp: Math.floor(P.xp || 0), passives: Object.assign({}, P.passives || {}), traits: Object.keys(P.traits || {}).filter(k => P.traits[k]), weapons: (P.weapons || []).map(w => ({ id: w.id, lv: w.lv || 1, evo: !!w.evo })), structs: 0 };
     // 특성 → 같은 효과의 연구 완료
     for (const k of rec.traits) if (TRAIT_RES[k]) S.research.done[TRAIT_RES[k]] = true;
     // 패시브: 효과는 보존(applyGrowthStats 에서 연구와 큰 쪽만 적용), 연구 효과 이상이면 해당 연구를 완료 처리
-    const pv = P.passives || {}, th = { armor: ['c_exo', 2], speed: ['c_thrust', 2], magnet: ['c_magnet', 2], cdr: ['c_overclk', 2], eng: ['d_eng', 1], cmd: ['f_cmd', 1], salv: ['i_salv', 2], heat: ['w_heat', 2] };
+    const pv = P.passives || {}, th = { armor: ['c_exo', 2], speed: ['c_thrust', 2], magnet: ['c_magnet', 2], cdr: ['c_overclk', 2], dmg: ['w_aim', 2], eng: ['d_eng', 1], cmd: ['f_cmd', 1], salv: ['i_salv', 2], heat: ['w_heat', 2] };
     for (const k in th) if ((pv[k] || 0) >= th[k][1]) S.research.done[th[k][0]] = true;
     // 무기 진화 → 진화 연구 완료 / 숙련도는 계열별 하한으로 보존(P.weapons)
     for (const w of rec.weapons) if (w.evo) for (const k in RESEARCH) if (RESEARCH[k].evo === w.id) S.research.done[k] = true;
@@ -192,9 +193,11 @@ function growthNormalize() {
     // 남은 경험치(다음 레벨까지 모은 양)는 고철로 환산
     if (rec.xp > 0) S.scrap += rec.xp;
     delete P.lv; delete P.xp;
-    S.growthV = GROWTH_V; S.growthRec = rec;
+    S.growthV = 1; S.growthRec = rec;
     if (rec.lv > 1 || rec.traits.length || Object.keys(rec.passives).length) S.log.unshift({ t: Math.floor(S.time), text: `성장 체계 개편: 레벨 ${rec.lv} 성장 기록을 연구소로 이관했다 (특성 ${rec.traits.length} · 패시브 보존 · 무기 숙련 하한 보존 · 포탑 ${rec.structs}기 등급 보존${rec.xp ? ` · 남은 경험치 → 고철 ${rec.xp}` : ''}).`, kind: 'good' });
   }
+  // v2: 「정밀 조준」 패시브에 대응하는 연구(정밀 조준 보정) 추가 — v1 으로 이미 이관된 저장에도 1회 적용
+  if (S.growthV < 2) { if (((P.passives || {}).dmg || 0) >= 2) S.research.done.w_aim = true; S.growthV = 2; }
   delete P.lv; delete P.xp;
   // 완료된 연구의 설계 등록은 매번 보장 (bpReg 는 덮어쓰기만 하므로 중복 지급 없음)
   for (const k in RESEARCH) if (RS(k) && RESEARCH[k].bp) for (const tg of RESEARCH[k].bp) S.bpReg[tg] = true;
