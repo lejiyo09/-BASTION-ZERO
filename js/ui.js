@@ -592,8 +592,8 @@ function fortPanelHtml() {
   <h4>탄약 보급 (고철) <small>보유: ${AMMO_ORDER.map(a => AMMO[a].name + ' ' + S.inv.ammo[a]).join(' · ')}</small></h4><div class="acts">${AMMO_ORDER.map(a => `<button data-act="ammo" data-v="${a}" ${S.scrap < AMMO_BUY[a] ? 'disabled' : ''}>${AMMO[a].name} +${AMMO[a].pack} <i>${AMMO_BUY[a]}</i><em>${AMMO[a].desc}</em></button>`).join('')}</div>`;
   h += travelHtml({ kind: 'fort' });
   if (st.flags.leap) {
-    const outs = S.sectors.map((s, i) => i).filter(i => S.sectors[i].outpost && S.sectors[i].outpost.state === 'active');
-    h += `<h4>공명 도약 ${st.leapT > 0 ? '(재충전 ' + Math.ceil(st.leapT) + 's)' : ''}</h4><div class="acts">${outs.map(i => `<button data-act="leap" data-v="${i}" ${st.leapT > 0 || f.crippled > 0 ? 'disabled' : ''}>요새 → ${SECTORS[i].name} 거점 <i>즉시</i></button>`).join('') || '<p class="dsc">가동 중인 거점이 없다.</p>'}</div>`;
+    const outs = allBases();
+    h += `<h4>공명 도약 ${st.leapT > 0 ? '(재충전 ' + Math.ceil(st.leapT) + 's)' : ''}</h4><div class="acts">${outs.map(b => `<button data-act="leap" data-v="${b.id}" ${st.leapT > 0 || f.crippled > 0 ? 'disabled' : ''}>요새 → ${esc(baseName(b))} <i>즉시</i></button>`).join('') || '<p class="dsc">가동 중인 거점이 없다.</p>'}</div>`;
   }
   h += `<h4>요새 개조</h4><div class="acts">`;
   for (const k in FORT_UPGRADES) {
@@ -605,8 +605,9 @@ function fortPanelHtml() {
   }
   return h + '</div>';
 }
+function nodeKey(n) { return n.kind === 'fort' ? 'f' : n.kind === 'base' ? 'b:' + n.id : String(n.i); }
 function travelHtml(from) {
-  const nodes = safeNodes(), src = from.kind === 'fort' ? nodes[0] : nodes.find(n => n.i === from.i);
+  const nodes = safeNodes(), src = from.kind === 'fort' ? nodes[0] : from.kind === 'base' ? nodes.find(n => n.kind === 'base' && n.id === from.id) : nodes.find(n => n.kind === 'outpost' && n.i === from.i);
   if (!src) return '';
   const others = nodes.filter(n => n !== src);
   if (!others.length) return '';
@@ -614,7 +615,7 @@ function travelHtml(from) {
   return `<h4>빠른 이동 (연결된 안전 거점)</h4><div class="acts">${others.map((n, j) => {
     const con = nodesConnected(src, n), bl = nodeBlocked(n);
     const why = sb ? '출발지: ' + sb : !con ? '경로 끊김 — 아군 영토로 이어져 있지 않음' : bl || '';
-    return `<button data-act="travel" data-v="${n.kind === 'fort' ? 'f' : n.i}" ${why ? 'disabled' : ''}>${esc(n.name)} <i>${why ? '불가' : '이동'}</i>${why ? `<em>${esc(why)}</em>` : ''}</button>`;
+    return `<button data-act="travel" data-v="${nodeKey(n)}" ${why ? 'disabled' : ''}>${esc(n.name)} <i>${why ? '불가' : '이동'}</i>${why ? `<em>${esc(why)}</em>` : ''}</button>`;
   }).join('')}</div>`;
 }
 function outpostPanelHtml(i) {
@@ -662,16 +663,16 @@ function panelAct(act, v) {
     logEvent(`요새 개조: ${u.name}${u.max > 1 ? ' ' + (lv + 1) : ''}`, 'good');
   }
   else if (act === 'leap') {
-    const st = S.story, o = S.sectors[+v].outpost; if (st.leapT > 0 || !o) return;
+    const st = S.story, o = baseById(v); if (st.leapT > 0 || !o || o.state !== 'active') return;
     const f = S.fortress; f.route = []; f.tx = f.ty = null;
     let best = null; for (const [dx, dy] of [[320, 0], [-320, 0], [0, 300], [0, -300], [340, 240], [-340, 240]]) { const x = o.x + dx, y = o.y + dy; let ok = true; for (let yy = y - FORT_HH; yy <= y + FORT_HH && ok; yy += 40) for (let xx = x - FORT_HW; xx <= x + FORT_HW; xx += 40) if (NAVS[cellX(yy) * NAVN + cellX(xx)]) { ok = false; break; } if (ok) { best = { x, y }; break; } }
     if (!best) { notify('거점 주변에 요새를 내릴 공간이 없다.', 'warn'); return; }
     f.x = best.x; f.y = best.y; st.leapT = 180; G.navDirty = true;
     addFx('nova', f.x, f.y, 300, '#7fe0ff'); SFX.play('zap'); G.flash = 0.5;
-    logEvent(`공명 도약: 요새가 ${SECTORS[+v].name} 거점으로 이동했다.`, 'good');
+    logEvent(`공명 도약: 요새가 ${baseName(o)}(으)로 이동했다.`, 'good');
   }
   else if (act === 'travel') {
-    const n = safeNodes().find(x => v === 'f' ? x.kind === 'fort' : x.i === +v);
+    const n = safeNodes().find(x => nodeKey(x) === String(v));
     if (n) { closePanel(); travelTo(n); saveGame(true); return; }
   }
   else if (act === 'map') { closePanel(); openMap(); return; }

@@ -109,8 +109,10 @@ function genBuildings(ctx) {
       const vr = rng(), cl = k < 2 || rng() < 0.5;
       let pos = S.bldPos[id] && S.bldPos[id].t === type ? S.bldPos[id] : null;
       if (!pos) {
+        // 위치 후보는 건물마다 고정된 난수열로 뽑는다 — 앞 건물이 저장돼 있든 없든 같은 결과 (로드할 때마다 새 건물이 생기던 문제)
+        const pr = bldRng(id + ':pos');
         for (let t = 0; t < 40 && !pos; t++) {
-          const x = cl ? cx + (rng() - 0.5) * 900 : o.x + 320 + rng() * (SECT - 640), y = cl ? cy + (rng() - 0.5) * 900 : o.y + 320 + rng() * (SECT - 640);
+          const x = cl ? cx + (pr() - 0.5) * 900 : o.x + 320 + pr() * (SECT - 640), y = cl ? cy + (pr() - 0.5) * 900 : o.y + 320 + pr() * (SECT - 640);
           if (x < o.x + 220 || x > o.x + SECT - 220 || y < o.y + 220 || y > o.y + SECT - 260) continue;
           if (ctx.free(x, y, T.w, T.h)) pos = { x: Math.round(x), y: Math.round(y), t: type };
         }

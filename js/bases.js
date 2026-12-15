@@ -78,8 +78,16 @@ function extraBaseDestroyed(b) {
   for (const st of S.structs) if (!st.wreck && st.home !== 'f' && d2(st.x, st.y, b.x, b.y) < 300 * 300) { st.wreck = true; st.hp = 0; }
   addFx('boom', b.x, b.y, 160); G.navDirty = true;
   logEvent(`${baseName(b)}이(가) 함락되었다.`, 'bad');
-  if (!secHasBase(b.sec)) for (const r of S.colony.residents) if (r.home === b.sec) { r.home = 'f'; r.state = 'injured'; r.injT = 60; r._x = S.fortress.x; r._y = S.fortress.y; }
+  evacuateResidents(b.sec);
   saveGame(true);
+}
+// 거점 함락 후 숙소가 사라지거나 줄어든 지역의 주민 → 요새로 대피 (사망 없음, 재배치는 주민 관리 [C])
+function evacuateResidents(sec) {
+  const all = S.colony.residents.filter(r => r.home === sec);
+  const keep = secHasBase(sec) ? homeSlots(sec) : 0, out = [];
+  for (const r of all.slice(keep)) { r.home = 'f'; if (r.state !== 'expedition') { r.state = 'injured'; r.injT = 60; r.hp = 0; r._x = S.fortress.x; r._y = S.fortress.y; } out.push(r.name); }
+  if (out.length) logEvent(`${out.join(', ')} — 숙소를 잃고 이동 요새로 대피했다. 주민 관리 [C]에서 다른 거점으로 재배치할 수 있다.`, 'warn');
+  return out.length;
 }
 // 주 거점 함락 시: 같은 지역의 추가 거점을 주 거점으로 승격 (주민 거처 유지)
 function promoteBase(i) {
@@ -136,5 +144,6 @@ function basePanelHtml(b) {
   <div class="row"><span>지역 위협</span><b>${Math.round(s.threat)}${s.nests.some(n => n.alive) ? ' · 군락 잔존' : ''}</b></div>
   <p class="dsc">추가 거점: 반경 600 안에 시설·방벽을 영구 설치할 수 있고, 자체 방어포가 있다. 주 거점이 함락되면 이 거점이 주 거점 역할을 이어받는다.</p>
   <div class="acts"><button data-act="brepair" data-v="${b.id}" ${b.hp >= OUTPOST_HP || S.scrap < c ? 'disabled' : ''}>거점 수리 <i>${c}</i></button><button data-act="colony">주민 관리 (C)</button></div>
-  ${baseBeaconSectionHtml(b)}`;
+  ${baseBeaconSectionHtml(b)}
+  ${travelHtml({ kind: 'base', id: b.id })}`;
 }

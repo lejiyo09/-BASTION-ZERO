@@ -1,13 +1,13 @@
 'use strict';
 // ============================================================
 // 정착민 — 구조한 생존자는 실제로 기지에서 움직이며 일하는 주민이 된다.
-// 직업: 기술자(수리) · 수집가(고철) · 경비병(방어 사격) · 정찰병(원정 파견) · 의무병(치료)
+// 직업: 기술자(수리) · 수집가(고철) · 전투원(방어 사격, 내부 키 guard) · 정찰병(원정 파견) · 의무병(치료)
 // (연구원 직업은 연구소 시스템과 함께 다음 단계에서 추가한다)
 // ============================================================
 const JOBS = {
   engineer: { name: '기술자', col: '#ffb347', desc: '거주 기지 주변의 손상된 시설·방벽·요새·거점을 직접 걸어가 수리한다.' },
   gatherer: { name: '수집가', col: '#c8913a', desc: '기지 주변에서 고철을 모으고, 근처에 떨어진 고철을 회수한다.' },
-  guard:    { name: '경비병', col: '#e0503a', desc: '기지 주변을 순찰하며 접근한 적을 사격한다. 비상시 앞으로 나선다.' },
+  guard:    { name: '전투원', col: '#e0503a', desc: '기지 주변을 순찰하며 접근한 적을 사격한다. 비상시 앞으로 나선다.' },
   scout:    { name: '정찰병', col: '#9be15d', desc: '원정 탭에서 다른 영토로 파견한다. 돌아오면 그 영토의 지도와 정보를 공개한다.' },
   medic:    { name: '의무병', col: '#f0f0f0', desc: '부상당한 주민의 회복을 3배 빠르게 하고, 근처의 지휘관을 치료한다.' },
 };
@@ -45,7 +45,7 @@ function addResident(special, job, name, silent) {
   const C = S.colony;
   // 빈 숙소 슬롯이 있는 기지 (요새 우선)
   let home = 'f';
-  if (homeCount('f') >= homeSlots('f')) { const i = S.sectors.findIndex(s => s.outpost && s.outpost.state === 'active' && homeCount(S.sectors.indexOf(s)) < 3); if (i >= 0) home = i; }
+  if (homeCount('f') >= homeSlots('f')) { const i = S.sectors.findIndex(s => s.outpost && s.outpost.state === 'active' && homeCount(S.sectors.indexOf(s)) < homeSlots(S.sectors.indexOf(s))); if (i >= 0) home = i; }
   const used = new Set(C.residents.map(r => r.name));
   const nm = name && !used.has(name) ? name : (NAMES.find(n => !used.has(n)) || '주민 ' + C.nextId);
   const r = { id: C.nextId++, name: nm, job: job || (C.auto ? autoJob() : 'gatherer'), lv: special === 'taeo' ? 3 : special === 'harin' ? 2 : 1, xp: 0, hp: 100, state: 'idle', home, special: special || null };
@@ -111,7 +111,7 @@ function updateColony(dt) {
     for (const e of near) if (!e.dead && !e.air && !e.under && !e.still && d2(e.x, e.y, r._x, r._y) < (e.r + 10) ** 2) { r.hp -= e.dmg * (r.comp ? 0.8 : 1.2) * dt; if (r.comp) r._fight = 3; if (r.hp <= 0) { if (r.comp) companionDown(r); else { r.state = 'injured'; r.injT = 60; r.hp = 0; notify(`${r.name}이(가) 부상당했다! 기지로 후퇴한다.`, 'bad'); } } break; }
     if (r.state === 'injured') continue;
     if (r.comp) { updateCompanion(r, dt, compIdx++); continue; }
-    // 비상: 거주 기지가 습격 대상이고 습격이 진행 중이면 경비병 외에는 대피
+    // 비상: 거주 기지가 습격 대상이고 습격이 진행 중이면 전투원 외에는 대피
     const raidHere = G.raid && S.raidT <= 0 && ((r.home === 'f' && G.raid.tg.kind === 'fort') || (G.raid.tg.kind === 'outpost' && G.raid.tg.sec === r.home));
     if ((raidHere || G.shelterT > 0) && r.job !== 'guard') { r.state = 'shelter'; moveTo(r, h.x, h.y, dt, 30, 1.5); continue; }
     if (r.state === 'shelter') r.state = 'idle';

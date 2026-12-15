@@ -40,6 +40,9 @@ function genLinkPOI(poi) {
     const o = sectorOrigin(i), bp = S.bldPos ? Object.values(S.bldPos) : [];
     let x, y;
     for (let t = 0; t < 30; t++) { x = o.x + 500 + rng() * 1000; y = o.y + 1250 + rng() * 300; if (!bp.some(q => Math.abs(q.x - x) < 380 && Math.abs(q.y - y) < 360) && !poi.some(p => d2(p.x, p.y, x, y) < (p.r + 250) ** 2)) break; }
+    // 처음 정해진 위치를 저장해 고정 (건물 위치가 저장된 뒤 다시 계산하면 터널이 옮겨지던 문제)
+    S.linkPos = S.linkPos || {}; const lk = id + ':' + i;
+    if (S.linkPos[lk]) { x = S.linkPos[lk][0]; y = S.linkPos[lk][1]; } else S.linkPos[lk] = [Math.round(x), Math.round(y)];
     poi.push({ k: 'tunnel', id, sec: i, x, y, r: 90 });
   }
   for (const L in RAIL_LINES) RAIL_LINES[L].st.forEach((x, j) => poi.push({ k: 'rail', id: L + j, line: L, idx: j, sec: sectorAt(x, RAIL_LINES[L].y), x, y: RAIL_LINES[L].y - 120, r: 150 }));

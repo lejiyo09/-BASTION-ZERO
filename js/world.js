@@ -724,7 +724,7 @@ function outpostDestroyed(i) {
   S.scrap = Math.max(0, S.scrap - 40);
   for (const st of S.structs) if (!st.wreck && d2(st.x, st.y, o.x, o.y) < 450 * 450 && st.home !== 'f') { st.wreck = true; st.hp = 0; }
   const promoted = promoteBase(i);
-  if (!promoted) for (const r of S.colony.residents) if (r.home === i) { r.home = 'f'; r.state = 'injured'; r.injT = 60; r._x = S.fortress.x; r._y = S.fortress.y; }
+  evacuateResidents(i);
   const a = rand(0, TAU), n = { x: o.x + Math.cos(a) * 320, y: o.y + Math.sin(a) * 320, hp: ENEMIES.nest.hp, alive: true, lvl: 1 };
   s.nests.push(n); spawnNestEntity(n, i);
   G.navDirty = true;
@@ -738,6 +738,8 @@ function outpostDestroyed(i) {
 function safeNodes() {
   const f = S.fortress, n = [{ kind: 'fort', x: f.x, y: f.y + FORT_HH + 60, name: '이동 요새', sec: sectorAt(f.x, f.y) }];
   S.sectors.forEach((s, i) => { if (s.outpost && s.outpost.state === 'active') n.push({ kind: 'outpost', i, x: s.outpost.x, y: s.outpost.y + 100, name: SECTORS[i].name + ' 거점', sec: i, o: s.outpost }); });
+  // 자유 건설한 추가 거점 (같은 영토의 2호 이후)
+  if (S.bases) for (const b of S.bases) if (b.state === 'active') n.push({ kind: 'base', id: b.id, x: b.x, y: b.y + 100, name: baseName(b), sec: b.sec, o: b });
   return n;
 }
 // 아군 영토(또는 요새가 있는 영토)를 따라 이어져 있는가
@@ -751,7 +753,7 @@ function nodesConnected(a, b) {
   return false;
 }
 function nodeBlocked(n) {
-  if (n.kind === 'outpost' && n.o._hitT && G.t - n.o._hitT < 8) return '공격받는 중';
+  if (n.o && n.o._hitT && G.t - n.o._hitT < 8) return '공격받는 중';
   if (n.kind === 'fort' && S.fortress.crippled > 0) return '요새 기능 저하';
   const P = S.player;
   if (nearestEnemy(n.x, n.y, 300, e => !e.still)) return '주변에 적';
