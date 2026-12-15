@@ -191,7 +191,7 @@ function update(dt, rdt) {
   updateChannel(dt);
   if (G.ib) updateInterior(dt);
   S.recallT = Math.max(0, S.recallT - dt);
-  if (G.beacon) { G.beacon.t += dt; if (P.traits.beaconpulse) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
+  if (G.beacon) { G.beacon.t += dt; if (G.beacon.jamT > 0) G.beacon.jamT -= dt; if (P.traits.beaconpulse) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
   if (!dg) {
     updateRaids(dt);
     updateBossSpawn(); checkBossLeash();
@@ -296,7 +296,7 @@ function drawEnemy(c, e) {
   const sc = (e.elite ? 1.35 : 1) * (e.dsc || 1);
   if (e.warden && G.dg && e.dsc) drawDgBossFx(c, e);
   if (e.elite) { c.strokeStyle = `rgba(255,210,90,${0.5 + Math.sin(G.t * 6) * 0.3})`; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, e.r + 6, 0, TAU); c.stroke(); }
-  if (t === 'guardian') { spr(c, SPR.guard[e.gk ? RELAYS[e.gk].guardian : 'iron'], e.x, e.y, e.face); if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, SPR.guard[RELAYS[e.gk].guardian], e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; } return; }
+  if (t === 'guardian') { spr(c, SPR.guard[e.gk ? RELAYS[e.gk].guardian : 'iron'], e.x, e.y, e.face); if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, SPR.guard[RELAYS[e.gk].guardian], e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; } drawBossParts(c, e); return; }
   if (t === 'pylon') { spr(c, SPR.pylon, e.x, e.y - 40); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y - 116 + 40, 34 + Math.sin(G.t * 4 + e.pi) * 6, 'rgba(194,122,255,0.6)'); c.globalCompositeOperation = 'source-over'; if (G.core && !G.core.dead) { c.strokeStyle = 'rgba(194,122,255,0.35)'; c.lineWidth = 3; c.beginPath(); c.moveTo(e.x, e.y - 76); c.lineTo(G.core.x, G.core.y); c.stroke(); } hpBar(c, e.x, e.y - 140, 80, e.hp / e.maxhp, '#c27aff'); return; }
   if (t === 'core') { spr(c, SPR.core, e.x, e.y, G.t * 0.2); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, 70 + Math.sin(G.t * 3) * 10, 'rgba(255,90,122,0.6)'); if (e.shielded) { c.strokeStyle = `rgba(194,122,255,${0.5 + Math.sin(G.t * 5) * 0.2})`; c.lineWidth = 6; c.beginPath(); c.arc(e.x, e.y, e.r + 30, 0, TAU); c.stroke(); } c.globalCompositeOperation = 'source-over'; return; }
   if (t === 'nest') {
@@ -330,6 +330,7 @@ function drawBoss(c, e) {
   c.globalCompositeOperation = 'lighter';
   const r = (e.stun > 0 ? 50 : 26) + Math.sin(G.t * 8) * 5; glow(c, bx, by, r, e.stun > 0 ? 'rgba(255,220,90,0.9)' : 'rgba(255,140,40,0.5)');
   c.globalCompositeOperation = 'source-over';
+  drawBossParts(c, e);
   if (e.stun > 0) { for (let i = 0; i < 4; i++) { const a = G.t * 4 + i * TAU / 4; c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(e.x + Math.cos(a) * 40, e.y - 80 + Math.sin(a) * 10, 4, 0, TAU); c.fill(); } }
 }
 const PICK = {};
@@ -422,6 +423,7 @@ function render(rdt) {
   // 전원 해치(프롤로그)
   if (S.story.ch === 0 && S.story.step === 'power') { const hx = S.fortress.x - FORT_HW - 30, hy = S.fortress.y + 40; c.fillStyle = '#2a2420'; c.fillRect(hx - 16, hy - 12, 32, 24); c.strokeStyle = '#ffd36a'; c.lineWidth = 2; c.strokeRect(hx - 16, hy - 12, 32, 24); c.globalCompositeOperation = 'lighter'; glow(c, hx, hy, 24 + Math.sin(G.t * 5) * 4, 'rgba(255,211,106,0.6)'); c.globalCompositeOperation = 'source-over'; }
   // 비콘
+  drawBeaconJam(c);
   if (G.beacon) {
     const b = G.beacon, col = ELEM[mainElem()].color, R = G.ps.beaconR;
     c.strokeStyle = col; c.globalAlpha = 0.5; c.lineWidth = 3; c.setLineDash([14, 10]); c.lineDashOffset = -G.t * 30;

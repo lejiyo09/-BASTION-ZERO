@@ -414,53 +414,11 @@ function spawnGuardian(k) {
 function guardianKilled(e) {
   const r = S.story.relays[e.gk]; r.st = 'ready'; r.ghp = 0; G.guardian = null;
   for (let i = 0; i < 20; i++) dropPickup('scrap', e.x + rand(-80, 80), e.y + rand(-80, 80), 6);
-  G.shake = 18; SFX.play('roar');
+  G.shake = 18; SFX.play('roar'); bossKillBonus(e);
   logEvent(`수호자 ${e.gd.name} 처치! ${RELAYS[e.gk].name}을(를) 가동할 수 있다.`, 'good');
   saveGame(true);
 }
-function updateGuardian(e, dt) {
-  const P = S.player, gd = e.gd, p = poiOf('relay', e.gk);
-  // 이탈: 플레이어가 멀어지면 체력을 보존하고 물러난다
-  if (P._down || d2(P.x, P.y, p.x, p.y) > 2300 * 2300) { S.story.relays[e.gk].ghp = e.hp; S.story.relays[e.gk].st = 'weak'; e.dead = true; G.guardian = null; notify(`${gd.name}이(가) 중계 장치로 물러났다.`, 'info'); return; }
-  const dx = P.x - e.x, dy = P.y - e.y, dd = Math.hypot(dx, dy) || 1;
-  e.face = Math.atan2(dy, dx);
-  if (dd > 180 && !e.casting) { e.x += dx / dd * e.spd * dt; e.y += dy / dd * e.spd * dt; pushOutStatic(e, e.r * 0.8); pushOutWalls(e, e.r * 0.8, false); }
-  if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(12)) P._iframe = 0.6; }
-  for (const s of G.sGrid.query(e.x, e.y, e.r + 40, G.tmp2)) if (!s.wreck && s.home !== 'f' && d2(s.x, s.y, e.x, e.y) < (e.r + STRUCTS[s.type].r) ** 2) damageStruct(s, 60 * dt);
-  if (!e.summoned && e.hp < e.maxhp * 0.5) { e.summoned = true; guardianAttack(e, 'summon'); }
-  e.atkT -= dt;
-  if (e.atkT <= 0) { e.atkT = e.hp < e.maxhp * 0.5 ? 2.4 : 3.2; guardianAttack(e, gd.attacks[e.ai++ % gd.attacks.length]); }
-}
-function guardianAttack(e, kind) {
-  const P = S.player, col = ELEM[e.gd.elem].color;
-  if (kind === 'volley') {
-    const a0 = Math.atan2(P.y - e.y, P.x - e.x);
-    for (let k = -2; k <= 2; k++) G.tele.push({ k: 'lane', x: e.x, y: e.y, a: a0 + k * 0.22, len: 620, w: 26, t: 0.8, t0: 0.8 });
-    e.casting = true;
-    setTimeoutGame(0.8, () => { e.casting = false; if (e.dead) return; for (let k = -2; k <= 2; k++) { const a = a0 + k * 0.22; proj({ kind: 'glob', col, x: e.x + Math.cos(a) * e.r, y: e.y + Math.sin(a) * e.r, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 10, dmg: 15, life: 1.3, elem: e.gd.elem }); } SFX.play('scatter'); });
-  } else if (kind === 'barrage') {
-    for (let k = 0; k < 5; k++) {
-      const x = P.x + rand(-230, 230), y = P.y + rand(-230, 230), r = 95;
-      G.tele.push({ k: 'circle', x, y, r, t: 1.1 + k * 0.1, t0: 1.1 + k * 0.1, fn: () => {
-        addFx('boom', x, y, r, col);
-        if (!P._down && d2(x, y, P.x, P.y) < r * r) { hurtPlayer(24); if (e.gd.elem === 'poison') P._poison = 3; }
-        for (const s of G.sGrid.query(x, y, r + 30, G.tmp2)) if (!s.wreck && d2(s.x, s.y, x, y) < (r + 20) ** 2) damageStruct(s, 70);
-      } });
-    }
-  } else if (kind === 'ring') {
-    const r = 280;
-    e.casting = true;
-    G.tele.push({ k: 'circle', x: e.x, y: e.y, r, t: 1.0, t0: 1.0, fn: () => {
-      e.casting = false; addFx('nova', e.x, e.y, r, col); G.shake = Math.max(G.shake, 10); SFX.play('boom');
-      if (!P._down && d2(e.x, e.y, P.x, P.y) < r * r) { hurtPlayer(26); const a = Math.atan2(P.y - e.y, P.x - e.x); P.x += Math.cos(a) * 90; P.y += Math.sin(a) * 90; }
-    } });
-  } else if (kind === 'summon') {
-    notify(`${e.gd.name}이(가) 하수인을 부른다!`, 'warn');
-    const types = e.gd.elem === 'poison' ? ['bloater', 'spitter', 'swarm'] : e.gd.elem === 'bolt' ? ['flyer', 'swarm'] : ['brute', 'swarm'];
-    for (let k = 0; k < 7; k++) { const a = rand(0, TAU); spawnEnemy(pick(types), e.x + Math.cos(a) * 140, e.y + Math.sin(a) * 140, 50); }
-    addFx('ring', e.x, e.y, 160, col);
-  }
-}
+// updateGuardian · guardianAttack 은 bosses2.js (단계 · 부위 파괴 · 구조물 공격)
 
 // ---------- 선택 모달 ----------
 function openChoice(title, text, opts, noCancel) {

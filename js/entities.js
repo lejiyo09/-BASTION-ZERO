@@ -107,21 +107,13 @@ function hurtEnemy(e, dmg, elem, src, o) {
       if (o.shatter || hasShardFrost(e)) { e.frozen = 0; addText(e.x, e.y - e.r - 10, '파쇄!', '#bdf0ff', 1.1); shardBurst(e.x, e.y, 45 * (G.ps.sdmg)); }
     }
   }
-  // 보스 장갑: 전면 피해 70% 감소, 기절 중에는 약점 노출(1.8배)
-  if (e.type === 'boss') {
-    if (e.stun > 0) m *= 1.8;
-    else if (o.ap) m *= 0.85;   // 철갑 · 레일: 전면 장갑 무시
-    else {
-      const sx = o.sx ?? S.player.x, sy = o.sy ?? S.player.y;
-      const a = Math.atan2(sy - e.y, sx - e.x);
-      if (Math.abs(angDiff(e.face, a)) < 1.25) { m *= 0.3; if (Math.random() < 0.15) addFx('spark', e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r, 6, '#fff'); }
-      else if (Math.abs(angDiff(e.face + Math.PI, a)) < 0.9) m *= 1.5;
-    }
-  }
+  // 보스 · 수호자: 부위 · 방향 · 단계 보정 (bosses2.js)
+  if (e.type === 'boss' || e.type === 'guardian') m *= bossDefMul(e, o, dmg);
   if (e.type === 'shieldbug') m *= foeShieldMul(e, elem, o);
   if (e.type === 'nest' && e.guards) m *= nestGuardMul(e);
   const dd = dmg * m;
   e.hp -= dd; e.flash = 0.08;
+  if (e._pz) bossAfterHit(e, dd);
   if (src === 's' || src === 'f') S.adapt.sd += dd; else S.adapt.pd += dd;
   if (elem === 'fire' && o.burn !== false) { e.burnT = 2.5 + G.ps.burnExtra; e.burnD = Math.max(e.burnD, (o.burnD || dmg * 0.4) * (ENEMIES[e.type].fireproof ? 0.4 : 1)); }
   if (elem === 'ice') addChill(e, (o.chill || 20) * (bio === 'snow' ? 1.25 : 1));
@@ -556,7 +548,7 @@ function computePower() {
   G.shields = live.filter(s => s.type === 'shield');
 }
 function isPowered(s) { return s._pw || 0; }
-function beaconLink(s) { return G.beacon && d2(s.x, s.y, G.beacon.x, G.beacon.y) < 650 * 650; }
+function beaconLink(s) { return G.beacon && !(G.beacon.jamT > 0) && d2(s.x, s.y, G.beacon.x, G.beacon.y) < 650 * 650; }
 function turretTarget(s, range, air, mode) {
   const bl = beaconLink(s);
   let best = null, bd = 1e12;
@@ -1062,55 +1054,7 @@ function spawnBoss() {
   SFX.play('roar'); G.shake = 14;
   notify('⚠ 보스 출현: 파쇄자 — 전면 장갑은 공격을 막는다. 돌진을 벽·시설에 부딪히게 해 약점을 노출시켜라!', 'warn');
 }
-function updateBoss(e, dt) {
-  const P = S.player, f = S.fortress;
-  e.stun = Math.max(0, e.stun - dt);
-  if (e.stun > 0) { e.state = 'walk'; e.st = Math.max(e.st, 0.6); return; }
-  const fortNear = d2(e.x, e.y, f.x, f.y) < 1000 * 1000;
-  const t = !P._down ? P : f;
-  const tgt = fortNear && Math.random() < 0.002 ? f : t;
-  e.target = e.target && Math.random() > 0.004 ? e.target : tgt;
-  const tt = e.target, dx = tt.x - e.x, dy = tt.y - e.y, dd = Math.hypot(dx, dy) || 1;
-  const enr = e.hp < e.maxhp * 0.5 ? 1.25 : 1;
-  if (!e.summoned && e.hp < e.maxhp * 0.5) { e.summoned = true; for (let k = 0; k < 14; k++) { const m = spawnEnemy(k % 3 ? 'swarm' : 'brute', e.x + rand(-120, 120), e.y + rand(-120, 120), 50); } notify('파쇄자가 격노했다! 무리를 불러낸다.', 'warn'); SFX.play('roar'); }
-  e.st -= dt;
-  switch (e.state) {
-    case 'walk': {
-      const want = Math.atan2(dy, dx); e.face += clamp(angDiff(e.face, want), -1.6 * dt, 1.6 * dt);
-      if (dd > 140) { e.x += Math.cos(e.face) * e.spd * enr * dt; e.y += Math.sin(e.face) * e.spd * enr * dt; }
-      pushBossSolids(e, false);
-      if (e.st <= 0) {
-        if (dd < 230) { e.state = 'slamT'; e.st = 0.9; G.tele.push({ k: 'circle', x: e.x, y: e.y, r: 210, t: 0.9, t0: 0.9 }); }
-        else if (dd < 800) { e.state = 'chargeT'; e.st = 1.1; e.face = Math.atan2(dy, dx); G.tele.push({ k: 'lane', x: e.x, y: e.y, a: e.face, len: 720, w: e.r * 1.8, t: 1.1, t0: 1.1 }); SFX.play('roar'); }
-        else e.st = 1;
-      }
-      // 근접 접촉 피해
-      if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(10)) P._iframe = 0.6; }
-      break;
-    }
-    case 'chargeT': if (e.st <= 0) { e.state = 'charge'; e.st = 0.95; e.hitP = false; } break;
-    case 'charge': {
-      const sp = 760 * enr; e.x += Math.cos(e.face) * sp * dt; e.y += Math.sin(e.face) * sp * dt;
-      e.x = clamp(e.x, 80, PHYS - 80); e.y = clamp(e.y, 80, WORLD - 80);
-      if (Math.random() < 0.6) addFx('smoke', e.x - Math.cos(e.face) * 50, e.y - Math.sin(e.face) * 50, 22, 'rgba(120,100,80,0.5)');
-      if (!e.hitP && !P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 18) ** 2) { e.hitP = true; hurtPlayer(38); P.x += Math.cos(e.face) * 80; P.y += Math.sin(e.face) * 80; }
-      const hit = pushBossSolids(e, true);
-      if (hit) {
-        e.state = 'walk'; e.st = 3; e.stun = 2.8; G.shake = 16; SFX.play('boom');
-        addFx('boom', e.x + Math.cos(e.face) * e.r, e.y + Math.sin(e.face) * e.r, 110, '#ffd27a');
-        addText(e.x, e.y - 90, '약점 노출!', '#ffd36a', 1.5);
-      } else if (e.st <= 0) { e.state = 'walk'; e.st = 1.6; e.stun = 0.9; }
-      break;
-    }
-    case 'slamT': if (e.st <= 0) {
-      e.state = 'walk'; e.st = 2.2; G.shake = 12; SFX.play('boom');
-      addFx('nova', e.x, e.y, 210, '#ff8a3d');
-      if (!P._down && d2(e.x, e.y, P.x, P.y) < 210 * 210) hurtPlayer(30);
-      for (const s of S.structs) if (!s.wreck && d2(s.x, s.y, e.x, e.y) < 230 * 230) damageStruct(s, 140, e);
-      if (fortressContact(e, f, 120)) damageFortress(160);
-    } break;
-  }
-}
+// updateBoss 는 bosses2.js (단계 · 부위 파괴 · 공성)
 function pushBossSolids(e, charging) {
   let hit = null;
   for (const s of S.structs) {
@@ -1138,6 +1082,7 @@ function bossKilled(e) {
   const avail = Object.keys(RELICS).filter(r => !S.relics.includes(r));
   if (avail.length) { const r = pick(avail); S.relics.push(r); refreshStats(); }
   S.sectors[LAIR_SECTOR].threat = Math.max(0, S.sectors[LAIR_SECTOR].threat - 30);
+  bossKillBonus(e);
   logEvent('파쇄자를 쓰러뜨렸다! 화염 포탑 설계도, 요새 강화 부품, 유물을 획득했다.', 'good');
   saveGame(true);
 }
