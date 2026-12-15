@@ -96,12 +96,16 @@ function genBuildings(ctx) {
     if (m.core || m.start) return;
     const rng = mulberry32((S.seed ^ Math.imul(i + 13, 0x27d4eb2d)) >>> 0);
     const o = sectorOrigin(i), core = m.c25 !== undefined;
-    const n = core ? (rng() < 0.75 ? 1 : 2) : 2 + Math.floor(rng() * 2.6);
-    const wt = BTYPE_BY_BIOME[m.biome] || BTYPE_BY_BIOME.city;
+    const T = terrOf(i);
+    let n = core ? (rng() < 0.75 ? 1 : 2) : 2 + Math.floor(rng() * 2.6);
+    // 지형별 건물 밀도 (황무지는 비워 둔다). 이미 들어가 본 건물은 남긴다
+    if (!core) { n = Math.round(n * (T.bld ?? 1)); for (let k = 5; k >= n; k--) if (S.bld && S.bld[`b${i}_${k}`] && S.bldPos[`b${i}_${k}`]) { n = k + 1; break; } }
+    const wt = T.btype || BTYPE_BY_BIOME[m.biome] || BTYPE_BY_BIOME.city;
+    const wpr = (w) => { let s = 0; for (const k in w) s += w[k]; let r = rng() * s; for (const k in w) { r -= w[k]; if (r <= 0) return k; } return Object.keys(w)[0]; };
     // 군집 중심 하나 + 흩어진 건물
     const cx = o.x + 450 + rng() * 1100, cy = o.y + 450 + rng() * 1100;
     for (let k = 0; k < n; k++) {
-      const id = `b${i}_${k}`, type = wpick(wt), T = BTYPES[type];
+      const id = `b${i}_${k}`, rt = wpr(wt), type = S.bldPos[id] && BTYPES[S.bldPos[id].t] ? S.bldPos[id].t : rt, T = BTYPES[type];
       const vr = rng(), cl = k < 2 || rng() < 0.5;
       let pos = S.bldPos[id] && S.bldPos[id].t === type ? S.bldPos[id] : null;
       if (!pos) {

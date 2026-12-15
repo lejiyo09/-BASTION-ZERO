@@ -419,7 +419,7 @@ function updatePlayer(dt) {
   P._moving = l > 0.1;
   const hz = hazAt(P.x, P.y);
   const bogFree = ps.fx && ps.fx.bio;
-  let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : 1);
+  let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P);
   sp *= ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
   P._hasteT = Math.max(0, (P._hasteT || 0) - dt);
   if (P._dash > 0) { P._dash -= dt; sp = 820; mx = P._dx; my = P._dy; if (Math.random() < 0.8) addFx('smoke', P.x, P.y, 10, 'rgba(200,190,170,0.5)'); }
@@ -437,6 +437,7 @@ function updatePlayer(dt) {
       if (hz.k === 'lava') { P._lavaT = 0.4; hurtPlayer(7, 'hazard'); notifyOnce('lava', '용암 위에 서 있다! 화상 피해', 'warn'); }
       else if (hz.k === 'bog') { P._lavaT = 0.5; if (!S.story.flags.ecoTruth && !bogFree) P._poison = Math.max(P._poison || 0, 1.2); notifyOnce('bog', '독성 늪 — 이동 둔화' + (S.story.flags.ecoTruth ? '' : ' · 중독'), 'warn'); }
       else if (hz.k === 'ice') { P._lavaT = 1; notifyOnce('ice', '빙판 — 이동 둔화', 'info'); }
+      else if (TERR_HAZ_FX[hz.k]) { const fx = TERR_HAZ_FX[hz.k]; P._lavaT = 0.5; if (fx.dmg) hurtPlayer(fx.dmg, 'hazard'); notifyOnce('hz' + hz.k, fx.note, fx.dmg ? 'warn' : 'info'); }
     }
   }
   // 독
@@ -540,11 +541,11 @@ function computePower() {
   G.powerUse = 0; G.powerCap = 0;
   for (const g of gens) {
     const core = g.type === 'pwrcore';
-    let cap = core ? pwrcoreCap(g) : (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0); G.powerCap += cap;
+    let cap = core ? pwrcoreCap(g) : (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0) + terrGenBonus(g); G.powerCap += cap;
     const r = core ? pwrcoreRange(g) : STRUCTS.gen.range * (g.mod === 'amp' ? 1.25 : 1);
     const want = live.filter(s => !s._pw && !s.off && s !== g && sEnergy(s) > 0 && d2(g.x, g.y, s.x, s.y) < r * r).sort((a, b) => d2(g.x, g.y, a.x, a.y) - d2(g.x, g.y, b.x, b.y));
     for (const s of want) { const e = sEnergy(s); if (cap < e) continue; cap -= e; s._pw = 1; s._oc = g.mod === 'overcharge' || g.mod === 'overdrive'; s._gen = g; G.powerUse += e; }
-    g._load = (core ? pwrcoreCap(g) : (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0)) - cap;
+    g._load = (core ? pwrcoreCap(g) : (g.mod === 'amp' ? 10 : STRUCTS.gen.cap) + (g.lv - 1) * 2 + (RS('rescoil') ? 2 : 0) + terrGenBonus(g)) - cap;
   }
   // 보루형 강화 방벽: 인접 포탑 피해 +20%
   for (const w of live) if (w.type === 'wallR' && w.mod === 'bulwark') for (const s of live) if (STRUCTS[s.type].cat === 'atk' && d2(w.x, w.y, s.x, s.y) < 120 * 120) s._bw = true;
@@ -929,7 +930,7 @@ function updateEnemies(dt0) {
     if (e.type === 'guardian') { updateGuardian(e, dt); continue; }
     if (e.type === 'pylon') { updatePylon(e, dt); continue; }
     if (e.type === 'core') { updateCore(e, dt); continue; }
-    if (!e.air && !e.under && !d.fireproof) { const hz = hazAt(e.x, e.y); if (hz && hz.k === 'lava') { e.hp -= 12 * dt; if (e.hp <= 0) { killEnemy(e, 'fire', 'env'); continue; } } }
+    if (!e.air && !e.under && !d.fireproof) { const hz = hazAt(e.x, e.y); if (hz && (hz.k === 'lava' || TERR_HAZ_ENEMY[hz.k])) { e.hp -= (hz.k === 'lava' ? 12 : TERR_HAZ_ENEMY[hz.k]) * dt; if (e.hp <= 0) { killEnemy(e, hz.k === 'lava' ? 'fire' : 'phys', 'env'); continue; } } }
     for (const p of G.patches) if (!e.air && d2(e.x, e.y, p.x, p.y) < p.r * p.r) { e.hp -= p.dps * dt * G.ps.fireMul; e.burnT = Math.max(e.burnT, 1); e.burnD = Math.max(e.burnD, 4); if (e.hp <= 0) { killEnemy(e, 'fire', p.src); break; } }
     if (e.dead) continue;
     e.retarget -= dt;

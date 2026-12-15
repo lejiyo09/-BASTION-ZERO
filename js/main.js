@@ -462,7 +462,7 @@ function render(rdt) {
   // 입체 장애물(바위·나무·첨탑·결정·산맥·랜드마크): 유닛 위에 그려 깊이감
   if (G.dg) drawDungeonWalls(c, v);
   if (!G.dg && !G.ib) drawBuildings(c, v);
-  drawWorldEvents(c, v); drawPrologue(c, v);
+  drawWorldEvents(c, v); drawPrologue(c, v); drawTerrPOI(c, v);
   for (const o of obs) {
     if (!o.c || o.kind === 'chasm') continue;
     const R = o.r * 1.35; if (o.x + R < v.x0 || o.x - R > v.x1 || o.y + R < v.y0 - 60 || o.y - R > v.y1) continue;
@@ -474,6 +474,7 @@ function render(rdt) {
       case 'tree': spr(c, SPR.ob.tree[sd % 4], o.x, o.y, (sd % 628) / 100, o.r / 30); break;
       case 'spire': spr(c, SPR.ob.spire[sd % 3], o.x, o.y - o.r * 0.6, 0, o.r / 34); break;
       case 'crystal': spr(c, SPR.ob.crystal[sd % 2], o.x, o.y - o.r * 0.4, 0, o.r / 34); break;
+      default: drawTerrObs(c, o);
     }
   }
   if (!G.dg) for (const p of G.landmarks) { if (p.x < v.x0 - 200 || p.x > v.x1 + 200 || p.y < v.y0 - 260 || p.y > v.y1 + 200) continue; const sp = SPR.lm[p.id]; if (sp) spr(c, sp, p.x, p.y - (p.id === 'monolith' || p.id === 'tower' || p.id === 'spires' ? 50 : 0), 0, p.id === 'spires' ? 1.25 : 1); }
@@ -695,7 +696,7 @@ function frame(ts) {
 // ---------- 부트 ----------
 function boot() {
   resize();
-  buildAllArt(); buildAllArt2(); buildArt3(); buildGroundTextures(); buildBiomeDecor(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildTurretArt(); buildGunHeld(); buildFoeSprites(); buildFacilitySprites(); buildFortressSprite({});
+  buildAllArt(); buildAllArt2(); buildArt3(); buildGroundTextures(); buildBiomeDecor(); buildTerrainArt(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildTurretArt(); buildGunHeld(); buildFoeSprites(); buildFacilitySprites(); buildFortressSprite({});
   applyCursorSettings(); SFX.on = SETTINGS.sound;
   $('newbtn').onclick = () => { SFX.init(); showWeaponPick(); };
   $('contbtn').onclick = () => { SFX.init(); if (loadGame()) startGame(true); else notify('저장 데이터를 읽을 수 없다.', 'bad'); };

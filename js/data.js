@@ -40,6 +40,62 @@ const BIOMES = {
              enemy: { flyer: 1.3, brute: 1.3 } },
 };
 
+// ---------- 지형 유형 (생물군계 계열 위에 얹는 세부 지형) ----------
+// fam: 기존 생물군계 계열(시스템 호환용) · gk: 바닥 텍스처 키 · haz/obs: 위험 지대·장애물 구성
+// res: 이 지형의 기지가 5초마다 얻는 특화 자원 · enemy: 몬스터 구성 가중치(계열 가중치에 곱한다)
+// bld: 건물 밀도(0 이면 황무지) · btype: 건물 종류 가중치 · build: 건설 보정(유리/불리) · lm: 랜드마크
+// wev: 세계 이벤트 가중치 · tpoi: 지형 고유 탐험 지점
+const TERRAINS = {
+  volcanic:  { fam: 'volcano', gk: 'volcano', name: '화산 황무지', col: '#4a2e22', fx: '용암 지대 · 화염 피해 +15%',
+               haz: [['lava', 3, 60, 170]], obs: [['rock', 6, 38, 66]], res: { alloy: 0.12 }, enemy: { brute: 1.2 }, bld: 0.6,
+               build: { txt: '현무암 기반 — 시설 체력 +10%', shp: 1.1 }, lm: ['skull', 'forge', 'wreck'], wev: { crystal: 1.4 }, tpoi: 'vent' },
+  desert:    { fam: 'volcano', gk: 'desert', name: '사막', col: '#7a6640', fx: '모래 언덕 — 이동 둔화 · 탁 트인 시야',
+               haz: [['sand', 4, 110, 220]], obs: [['mesa', 4, 50, 90]], res: { alloy: 0.08, scrap: 1.5 }, enemy: { burrower: 2.2, swarm: 1.3, flyer: 0.7 }, bld: 0.25,
+               btype: { bunker: 2, garage: 2, house: 1.5, power: 1 },
+               build: { txt: '무른 모래 — 방벽 체력 -15%', whp: 0.85 }, lm: ['arch', 'wreck'], wev: { drop: 1.6, sandstorm: 2.2 }, tpoi: 'buried' },
+  canyon:    { fam: 'volcano', gk: 'canyon', name: '산악 협곡', col: '#5a3a2a', fx: '좁은 통로 · 절벽 — 방어에 유리',
+               haz: [], obs: [['cliff', 9, 60, 110]], res: { alloy: 0.15 }, enemy: { flyer: 1.5, artillery: 1.4 }, bld: 0.2,
+               btype: { bunker: 2, power: 1.5, comms: 1 },
+               build: { txt: '천연 절벽 엄폐 — 방벽 체력 +30%', whp: 1.3 }, lm: ['arch'], wev: { horde: 1.3 }, tpoi: 'nest_cave' },
+  snowpeak:  { fam: 'snow', gk: 'snow', name: '설산', col: '#7a8894', fx: '빙판(이동 둔화) · 얼음 효과 +25% · 화염 -15%',
+               haz: [['ice', 3, 90, 190]], obs: [['spire', 9, 34, 62]], res: { crystal: 0.06 }, enemy: {}, bld: 0.5,
+               build: { txt: '혹한 — 동력 없는 시설 공격 속도 -15%' }, lm: ['colossus', 'spires', 'observatory'], wev: { distress: 1.3 }, tpoi: 'frozen' },
+  crystal:   { fam: 'snow', gk: 'crystal', name: '수정 평원', col: '#5a6a9a', fx: '공명 수정 — 결정 자원 풍부 · 발전기 용량 +2',
+               haz: [['shard', 3, 70, 140]], obs: [['crystalB', 10, 30, 58]], res: { crystal: 0.18 }, enemy: { disruptor: 2, flyer: 1.3 }, bld: 0.15,
+               btype: { lab: 3, comms: 1 },
+               build: { txt: '공명 지맥 — 발전기 용량 +2', gen: 2 }, lm: ['geode'], wev: { crystal: 2.5 }, tpoi: 'geode' },
+  blight:    { fam: 'forest', gk: 'forest', name: '오염된 삼림', col: '#2e3c22', fx: '독성 늪 · 독구름 지속 2배',
+               haz: [['bog', 3, 90, 170]], obs: [['tree', 30, 24, 40]], res: { bio: 0.12 }, enemy: {}, bld: 0.7,
+               build: { txt: '빽빽한 숲 — 특별한 보정 없음' }, lm: ['deadtree'], wev: { caravan: 1.2 }, tpoi: 'spore' },
+  flooded:   { fam: 'forest', gk: 'flooded', name: '침수 지역', col: '#2a4446', fx: '깊은 물(통과·건설 불가) · 얕은 물 이동 둔화',
+               haz: [['water', 5, 120, 240]], obs: [['reed', 14, 24, 38]], res: { bio: 0.15 }, enemy: { bloater: 1.8, sapper: 1.4 }, bld: 0.45,
+               btype: { house: 3, shop: 1.5, hospital: 1, garage: 1 },
+               build: { txt: '물먹은 지반 — 시설 체력 -15%', shp: 0.85 }, lm: ['dam'], wev: { distress: 1.8, flood: 2 }, tpoi: 'sunken' },
+  metro:     { fam: 'city', gk: 'city', name: '대도시 폐허', col: '#4a4a4e', fx: '금속 잔해 · 번개 연쇄 +1',
+               haz: [], obs: [['bldg', 9, 60, 120], ['rubble', 4, 30, 50]], res: { scrap: 2 }, enemy: {}, bld: 1.3,
+               build: { txt: '포장 지반 — 특별한 보정 없음' }, lm: ['tower'], wev: { caravan: 1.3, drop: 1.2 }, tpoi: 'vault' },
+  industrial:{ fam: 'city', gk: 'industrial', name: '산업 단지', col: '#4e4436', fx: '화학 폐수 · 공장 지대 — 합금 생산 유리',
+               haz: [['acid', 3, 70, 130]], obs: [['tank', 7, 40, 70], ['rubble', 3, 30, 50]], res: { alloy: 0.2, scrap: 1 }, enemy: { sapper: 1.8, shieldbug: 1.4, brute: 1.2 }, bld: 1.0,
+               btype: { factory: 5, power: 3, garage: 2, armory: 1, comms: 1 },
+               build: { txt: '산업 전력망 잔재 — 발전기 용량 +1 · 시설 체력 +10%', gen: 1, shp: 1.1 }, lm: ['stacks'], wev: { horde: 1.2 }, tpoi: 'control' },
+  ancient:   { fam: 'city', gk: 'ancient', name: '고대 시설 지대', col: '#3a3a52', fx: '정체불명의 고대 구조물 — 공명 반응',
+               haz: [['field', 2, 70, 120]], obs: [['pillar', 8, 30, 50]], res: { crystal: 0.1, alloy: 0.05 }, enemy: { disruptor: 1.6, nestguard: 1.3, splitter: 1.3 }, bld: 0.35,
+               btype: { lab: 3, bunker: 2, comms: 1.5 },
+               build: { txt: '고대 기초 — 방벽·시설 체력 +20%', shp: 1.2, whp: 1.2 }, lm: ['gate'], wev: { relic: 2.5 }, tpoi: 'terminal' },
+  abyss:     { fam: 'abyss', gk: 'abyss', name: '심연', col: '#2a1838', fx: '심연 오염', haz: [], obs: [['crystal', 6, 40, 70]], res: {}, enemy: {}, bld: 0, build: { txt: '심연 — 건설 불가' }, lm: [], wev: {} },
+};
+const TERR_BY_FAM = { volcano: [['volcanic', 0.42], ['desert', 0.33], ['canyon', 0.25]], snow: [['snowpeak', 0.55], ['crystal', 0.45]], forest: [['blight', 0.55], ['flooded', 0.45]], city: [['metro', 0.4], ['industrial', 0.35], ['ancient', 0.25]], abyss: [['abyss', 1]] };
+const TERR_DEFAULT = { volcano: 'volcanic', snow: 'snowpeak', forest: 'blight', city: 'metro', abyss: 'abyss' };
+const TERR_NAMES = {
+  desert: { a: ['모래', '불모의', '태양', '마른', '바람의', '황금', '사구', '먼지'], b: ['사막', '사구', '모래벌', '황야', '오아시스 터', '모래 분지'] },
+  canyon: { a: ['붉은', '깎아지른', '메아리', '바람길', '쪼개진', '높은', '검붉은'], b: ['협곡', '절벽', '골짜기', '협로', '단애', '암벽 지대'] },
+  crystal:{ a: ['수정', '공명', '빛나는', '푸른 결정', '노래하는', '프리즘'], b: ['평원', '들판', '결정밭', '분지', '광맥 지대'] },
+  flooded:{ a: ['물에 잠긴', '가라앉은', '범람한', '안개 낀', '잿빛 물', '썩은 물'], b: ['저지대', '마을', '습원', '수로', '하구', '침수 구역'] },
+  industrial:{ a: ['녹슨', '멈춘', '검은 연기', '폐쇄된', '불 꺼진', '오염된'], b: ['산업단지', '공장 지대', '정유 시설', '조선소', '화학 단지', '물류 기지'] },
+  ancient:{ a: ['봉인된', '잊혀진', '고대의', '침묵의', '이름 없는', '별빛'], b: ['유적', '신전 터', '석조 회랑', '고대 시설', '기둥 숲', '관문 지대'] },
+};
+function pickTerr(i, fam) { const L = TERR_BY_FAM[fam] || [[TERR_DEFAULT[fam] || 'volcanic', 1]]; let r = sectorHash(i, 31); for (const [k, w] of L) { if (r < w) return k; r -= w; } return L[0][0]; }
+
 // ---------- 중앙 영토 (이전 세계, index = gy*5 + gx) ----------
 // region: center(중앙 영역: 초기 활동) / outer(외곽) / core(핵심 위험)
 // old: 이전 버전(3×3) 구역 번호 — 저장 데이터 변환에 사용
@@ -97,11 +153,14 @@ function outerSector(i) {
   const N = OUTER_NAMES[biome], a = N.a[(sectorHash(i, 11) * N.a.length) | 0], b = N.b[(sectorHash(i, 12) * N.b.length) | 0];
   const lm = sectorHash(i, 13) < 0.45 ? OUTER_LANDMARK[biome][(sectorHash(i, 14) * OUTER_LANDMARK[biome].length) | 0] : 'none';
   const threat = Math.round(22 + ring * 9 + sectorHash(i, 15) * 10);
-  return { name: a + ' ' + b, biome, region: ring >= 4 ? 'far' : 'outer', owner: 'enemy', threat, nests: 1 + ((sectorHash(i, 16) * (ring >= 3 ? 3 : 2)) | 0) + (ring >= 5 ? 1 : 0), landmark: lm, ring, outer: true };
+  const terr = pickTerr(i, biome), TN = TERR_NAMES[terr];
+  const nm = TN ? TN.a[(sectorHash(i, 11) * TN.a.length) | 0] + ' ' + TN.b[(sectorHash(i, 12) * TN.b.length) | 0] : a + ' ' + b;
+  const lmT = TERRAINS[terr].lm; const lm2 = lm === 'none' || !lmT.length ? lm : lmT[(sectorHash(i, 14) * lmT.length) | 0];
+  return { name: nm, biome, terr, region: ring >= 4 ? 'far' : 'outer', owner: 'enemy', threat, nests: 1 + ((sectorHash(i, 16) * (ring >= 3 ? 3 : 2)) | 0) + (ring >= 5 ? 1 : 0), landmark: lm2, ring, outer: true };
 }
 const SECTORS = (() => {
   const a = new Array(GW * GH);
-  CORE25.forEach((m, k) => { a[SI(k)] = Object.assign({ c25: k, ring: 0 }, m); });
+  CORE25.forEach((m, k) => { a[SI(k)] = Object.assign({ c25: k, ring: 0, terr: TERR_DEFAULT[m.biome] }, m); });
   const used = new Set(CORE25.map(m => m.name));
   for (let i = 0; i < a.length; i++) if (!a[i]) {
     const m = outerSector(i);

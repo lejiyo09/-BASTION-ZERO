@@ -94,6 +94,7 @@ function chasmSprite(seed) {
 }
 function hazSprite(k, seed, r) {
   if (k === 'lava') return makeLavaPool(seed, r);
+  if (TERR_HAZ_FX[k]) return terrHazSprite(k, seed, r);
   return mk1(r * 2 + 30, r * 2 + 30, (g) => {
     const rng = mulberry32(seed); g.translate(r + 15, r + 15);
     const sh = noisy(rng, 22, r, 0.3);

@@ -93,6 +93,7 @@ function structMaxHp(s) {
   const d = STRUCTS[s.type];
   let h = d.hp * (1 + 0.35 * (s.lv - 1)) * (G.ps ? G.ps.shp : 1);
   if (s.mod === 'reinforce') h *= 2;
+  if (s.home !== 'f' && typeof terrHpMul === 'function') h *= terrHpMul(s);
   if (d.cat === 'wall') h *= (1 + 0.2 * (S.fortress.up.wallwork || 0) + 0.1 * (S.fortress.up.command || 0)) * (RS('wallres') ? 1.25 : 1);
   return h;
 }
@@ -129,6 +130,7 @@ function genPOI() {
   });
   genDungeonPOI(poi);
   genLinkPOI(poi);
+  genTerrPOI(poi);
   SECTORS.forEach((m, i) => { if (m.outer) secPOI(m, i, mulberry32((S.seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0)); });
   G.poi = poi;
 }
@@ -184,23 +186,27 @@ function genTerrain() {
   // 3) 생물군계별 장애물 + 위험 지대 (중앙 25개 → 이전과 같은 난수열, 바깥 → 영토별 난수열)
   const biomeSector = (m, i, rng, blk) => {
     const o = sectorOrigin(i);
+    const fits = (x, y, r, pad) => {
+      if (blk(x, y, r + pad)) return false;
+      if (m.core && d2(x, y, CORE_C.x, CORE_C.y) < (CHASM_R + 180) ** 2) return false;
+      for (const c of PG.query(x, y, r + pad + 220, pq)) {
+        if (c.k) { if (d2(x, y, c.x, c.y) < (c.r + r + pad) ** 2) return false; }
+        else if (c.c) { if (d2(x, y, c.x, c.y) < (c.r + r + pad) ** 2) return false; }
+        else if (Math.abs(x - c.x) < c.w / 2 + r + pad && Math.abs(y - c.y) < c.h / 2 + r + pad) return false;
+      }
+      return true;
+    };
     const place = (n, rmin, rmax, pad, fn) => {
       for (let k = 0; k < n; k++) for (let tries = 0; tries < 25; tries++) {
         const r = rmin + rng() * (rmax - rmin), x = o.x + 140 + rng() * (SECT - 280), y = o.y + 140 + rng() * (SECT - 280);
-        if (blk(x, y, r + pad)) continue;
-        if (m.core && d2(x, y, CORE_C.x, CORE_C.y) < (CHASM_R + 180) ** 2) continue;
-        let hit = false;
-        for (const c of PG.query(x, y, r + pad + 220, pq)) {
-          if (c.k) { if (d2(x, y, c.x, c.y) < (c.r + r + pad) ** 2) { hit = true; break; } }
-          else if (c.c) { if (d2(x, y, c.x, c.y) < (c.r + r + pad) ** 2) { hit = true; break; } }
-          else if (Math.abs(x - c.x) < c.w / 2 + r + pad && Math.abs(y - c.y) < c.h / 2 + r + pad) { hit = true; break; }
-        }
-        if (hit) continue;
+        if (!fits(x, y, r, pad)) continue;
         fn(x, y, r); break;
       }
     };
+    place.at = (x, y, r, pad, fn) => { if (fits(x, y, r, pad)) fn(x, y, r); };
     const hz = (k) => (x, y, r) => { const h = { x, y, r, k, ph: rng() * TAU, seed: (rng() * 1e9) | 0 }; G.haz.push(h); G.hazGrid.add(h); PG.add(h); if (k === 'lava') G.lava.push(h); };
     const far = m.ring >= 3 ? 1 : 0;
+    if (isNewTerr(i)) { genTerrSector(m, i, rng, place, hz, circ); return; }
     switch (m.biome) {
       case 'volcano':
         place(m.start ? 1 : 3 + Math.floor(rng() * 3) + far, 60, 170, 50, hz('lava'));
@@ -349,7 +355,7 @@ function updateFog(dt) {
     if (p.k === 'tunnel' && !S.tunnels[p.id] && d2(p.x, p.y, P.x, P.y) < 260 * 260) { S.tunnels[p.id] = true; buildSectorGraph(); logEvent(`숨겨진 통로 발견: ${TUNNEL_NAME[p.id]} — 지하로 연결된 다른 출구가 있다.`, 'good'); }
   }
 }
-const LANDMARK_NAME = { colossus: '얼어붙은 거상', spires: '서리 첨탑군', observatory: '관측소', deadtree: '고사한 세계수', monolith: '균열 비석', tower: '무너진 송신탑', skull: '거대 짐승 두개골', forge: '고대 용광로', wreck: '추락한 수송선' };
+const LANDMARK_NAME = { arch: '바람이 깎은 석문', geode: '거대 공명 정동', dam: '무너진 댐', stacks: '세 개의 굴뚝', gate: '고대 고리문', colossus: '얼어붙은 거상', spires: '서리 첨탑군', observatory: '관측소', deadtree: '고사한 세계수', monolith: '균열 비석', tower: '무너진 송신탑', skull: '거대 짐승 두개골', forge: '고대 용광로', wreck: '추락한 수송선' };
 
 // ---------- 저장 / 로드 ----------
 function syncForSave() {
@@ -513,7 +519,7 @@ function compWeights(threat, sec) {
   w.sapper = threat > 24 ? 0.25 + threat / 60 : 0;
   w.disruptor = threat > 26 ? 0.2 + threat / 70 : 0;
   w.artillery = threat > 32 ? 0.2 + threat / 70 : 0;
-  if (sec !== undefined) { const bm = BIOMES[SECTORS[sec].biome].enemy; for (const k in bm) w[k] = (w[k] || 0.3) * bm[k]; }
+  if (sec !== undefined) { const bm = BIOMES[SECTORS[sec].biome].enemy; for (const k in bm) w[k] = (w[k] || 0.3) * bm[k]; terrEnemyMul(w, sec); }
   if (a.turretHeavy) { w.brute *= 1.7; w.flyer *= 1.4; intel.push('포탑 의존도 높음 → 공성형 브루트·플라이어 증가'); }
   if (a.turretHeavy && w.disruptor) { w.disruptor *= 2.2; intel.push('포탑 화력 의존 → 교란체 증가'); }
   if (a.walls >= 10 && w.artillery) { w.artillery *= 1.8; w.sapper *= 1.4; intel.push('방벽 방어 → 곡사 포격체·자폭충 증가'); }
@@ -543,7 +549,7 @@ function worldTick() {
       s.survivor.state = 'lost'; S.stats.lost++;
       logEvent(`${SECTORS[i].name}의 생존자 신호가 끊겼다. (영구 상실)`, 'bad');
     } else if (s.survivor && s.survivor.state === 'waiting' && s.seen && s.threat >= 80) pushEvent('sv' + i, `${SECTORS[i].name} 생존자 신호 약화`, s.survivor.x, s.survivor.y, 30);
-    if (s.outpost && s.outpost.state === 'active') S.scrap += 3 * (1 + 0.2 * S.stats.rescued) * G.ps.scrapMul * (S.story.faction === 'ember' ? 1.25 : 1);
+    if (s.outpost && s.outpost.state === 'active') { S.scrap += 3 * (1 + 0.2 * S.stats.rescued) * G.ps.scrapMul * (S.story.faction === 'ember' ? 1.25 : 1); terrBaseYield(S.sectors.indexOf(s)); }
   });
   // 군락 확장 (공존 엔딩 이후에는 아군 영토로 확장하지 않는다)
   S.sectors.forEach((s, i) => {

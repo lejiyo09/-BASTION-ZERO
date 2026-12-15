@@ -111,7 +111,7 @@ function updateHud(dt) {
   else {
   const si = sectorAt(P.x, P.y), sec = S.sectors[si];
   $('secname').textContent = SECTORS[si].name;
-  $('secbio').textContent = BIOMES[SECTORS[si].biome].name + ' — ' + BIOMES[SECTORS[si].biome].fx;
+  { const T = terrOf(si); $('secbio').textContent = T.name + ' — ' + T.fx; }
   const ow = { player: '아군 영토', neutral: '확보 가능', enemy: '적 영역' }[sec.owner];
   $('secown').textContent = ow; $('secown').className = 'own ' + sec.owner;
   $('thfill').style.width = sec.threat + '%';
@@ -198,8 +198,8 @@ function mapBase() {
   if (G.mapBase) return G.mapBase;
   const n = WORLD / MAPB, cv = document.createElement('canvas'); cv.width = cv.height = n;
   const g = cv.getContext('2d'), sc = 1 / MAPB;
-  SECTORS.forEach((m, i) => { const o = sectorOrigin(i); g.fillStyle = BIOME_MAPCOL[m.biome]; g.fillRect(o.x * sc, o.y * sc, SECT * sc, SECT * sc); });
-  for (const h of G.haz) { g.fillStyle = h.k === 'lava' ? 'rgba(255,100,30,0.7)' : h.k === 'ice' ? 'rgba(220,245,255,0.6)' : 'rgba(150,200,60,0.5)'; g.beginPath(); g.arc(h.x * sc, h.y * sc, Math.max(1.2, h.r * sc), 0, TAU); g.fill(); }
+  SECTORS.forEach((m, i) => { const o = sectorOrigin(i); g.fillStyle = terrOf(i).col || BIOME_MAPCOL[m.biome]; g.fillRect(o.x * sc, o.y * sc, SECT * sc, SECT * sc); });
+  for (const h of G.haz) { g.fillStyle = h.k === 'lava' ? 'rgba(255,100,30,0.7)' : h.k === 'ice' ? 'rgba(220,245,255,0.6)' : h.k === 'water' ? 'rgba(40,110,140,0.8)' : h.k === 'sand' ? 'rgba(230,200,140,0.5)' : h.k === 'acid' ? 'rgba(200,240,60,0.6)' : h.k === 'shard' ? 'rgba(160,200,255,0.5)' : h.k === 'field' ? 'rgba(110,230,220,0.4)' : 'rgba(150,200,60,0.5)'; g.beginPath(); g.arc(h.x * sc, h.y * sc, Math.max(1.2, h.r * sc), 0, TAU); g.fill(); }
   for (const c of OBST.circles) { if (c.off) continue; g.fillStyle = c.kind === 'chasm' ? '#0a0410' : c.kind === 'tree' ? 'rgba(20,30,10,0.8)' : 'rgba(15,12,10,0.75)'; g.beginPath(); g.arc(c.x * sc, c.y * sc, Math.max(1, c.r * sc), 0, TAU); g.fill(); }
   g.fillStyle = 'rgba(20,20,22,0.85)'; for (const r of OBST.rects) g.fillRect((r.x - r.w / 2) * sc, (r.y - r.h / 2) * sc, r.w * sc, r.h * sc);
   drawLinksOnMap(g, sc);
@@ -656,6 +656,7 @@ function findInteract() {
     if (s.survivor && s.survivor.state === 'waiting') cand(s.survivor.x, s.survivor.y, 80, '[F] 생존자 구조 (유지)', () => startChannel(2, '생존자 구조 중…', () => rescue(s, i)), true);
   });
   storyInteracts(cand);
+  tpoiInteracts(cand); terrWevInteracts(cand);
   dungeonWorldInteracts(cand);
   buildingWorldInteracts(cand);
   wevInteracts(cand);

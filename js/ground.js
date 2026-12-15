@@ -22,7 +22,7 @@ function groundBiome(x0, y0) {
   const x = x0 - CORE_OX, y = y0 - CORE_OX; // 중앙(이전 세계) 원점 기준 노이즈 — 이전 버전과 같은 경계
   const wx = x0 + (vnoise(x / 760, y / 760, 1) - 0.5) * 300 + (vnoise(x / 230, y / 230, 3) - 0.5) * 130 + (vnoise(x / 46, y / 46, 5) - 0.5) * 34;
   const wy = y0 + (vnoise(x / 760, y / 760, 2) - 0.5) * 300 + (vnoise(x / 230, y / 230, 4) - 0.5) * 130 + (vnoise(x / 46, y / 46, 6) - 0.5) * 34;
-  return SECTORS[sectorAt(clamp(wx, 0, WORLD - 1), clamp(wy, 0, WORLD - 1))].biome;
+  return SECTOR_GK[sectorAt(clamp(wx, 0, WORLD - 1), clamp(wy, 0, WORLD - 1))];
 }
 
 // ---------- 512 무이음 텍스처 ----------

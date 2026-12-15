@@ -31,7 +31,8 @@ function wevSpot(minD, maxD, ox, oy) {
 function wevNew(k) {
   const P = S.player, d = WEV[k];
   let ev = null;
-  if (k === 'horde') {
+  if (WEV[k].only) { ev = terrWevMake(k); if (!ev) return null; }
+  else if (k === 'horde') {
     // 위협 높은 적 영토에서 이웃 영토로 이동하는 무리 — 플레이어 주변(대략 3영토 이내)에서만 고른다
     const ps = sectorAt(P.x, P.y), pc = sectorCenter(ps), cand = [];
     S.sectors.forEach((s, i) => {
@@ -54,7 +55,7 @@ function wevNew(k) {
   ev.id = ++S.wev.n; ev.t = d.life;
   S.wev.list.push(ev);
   const where = SECTORS[k === 'horde' ? ev.from : ev.sec].name;
-  const msg = {
+  const msg = TERR_WEV_MSG[k] ? TERR_WEV_MSG[k](ev, where) : {
     drop: () => `보급 투하 신호 — ${where}. 투하물을 먼저 확보하라. 군락도 냄새를 맡았다.`,
     caravan: () => `상단 「${ev.name}」이(가) ${where}에서 포위됐다! 다가가서 1분간 지켜 주면 합류한다.`,
     crystal: () => `${where} 상공에 공명 결정 낙하 궤적 감지. 충돌 지점에 결정 광맥이 생긴다.`,
@@ -80,7 +81,8 @@ function updateWorldEvents(dt) {
     if (W.nextT <= 0) {
       W.nextT = rand(140, 220);
       if (W.list.filter(e => !e.dead).length < 2) {
-        const ws = {}; for (const k in WEV) if (!W.list.some(e => !e.dead && e.k === k)) ws[k] = WEV[k].w;
+        const tk = terrKeyAt(P.x, P.y), tw = TERRAINS[tk].wev || {}, ws = {};
+        for (const k in WEV) { if (W.list.some(e => !e.dead && e.k === k)) continue; if (WEV[k].only && !WEV[k].only.includes(tk)) continue; ws[k] = WEV[k].w * (tw[k] || 1); }
         if (Object.keys(ws).length) wevNew(wpick(ws));
       }
     }
@@ -276,6 +278,7 @@ function drawWorldEvents(c, v) {
   for (const ev of S.wev.list) {
     if (ev.dead || ev.x < v.x0 - 300 || ev.x > v.x1 + 300 || ev.y < v.y0 - 300 || ev.y > v.y1 + 300) continue;
     const x = ev.x, y = ev.y;
+    if (TERR_WEV_MSG[ev.k]) { drawTerrWev(c, ev); continue; }
     if (ev.k === 'drop') {
       if (ev.fall > 0) { // 낙하 중: 연기 꼬리를 단 상자와 신호탄 기둥
         const h = ev.fall * 220; c.globalCompositeOperation = 'lighter'; glow(c, x, y, 40 + Math.sin(G.t * 10) * 6, 'rgba(255,90,40,0.5)'); c.globalCompositeOperation = 'source-over';

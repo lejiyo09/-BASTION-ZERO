@@ -23,7 +23,7 @@ const BX_SC = 1.25, BX_TOP = 86, BX_SIDE = 18; // 외관 스프라이트 배율 
 function bxCanvas(w, h, fn) { const c = document.createElement('canvas'); c.width = Math.ceil(w * BX_SC); c.height = Math.ceil(h * BX_SC); const g = c.getContext('2d'); g.scale(BX_SC, BX_SC); g.lineJoin = 'round'; g.lineCap = 'round'; fn(g, w, h); c.w = w; c.h = h; return c; }
 // 외관: 발자국(충돌 사각형) 위에 3/4 시점의 지붕 + 앞면 벽(아래쪽)을 그린다
 function bldgSprite(b) {
-  const key = b.type + ':' + b.v; SPR.bx = SPR.bx || {};
+  const gk = SECTOR_GK[b.sec], key = b.type + ':' + b.v + ':' + gk; SPR.bx = SPR.bx || {};
   if (SPR.bx[key]) return SPR.bx[key];
   const T = BTYPES[b.type], pals = BPAL[b.type], P = pals[b.v % pals.length], rng = mulberry32(b.v * 7919 + b.type.length * 131);
   const W = T.w, H = T.h, FH = T.under ? 26 : b.type === 'apartment' || b.type === 'hospital' ? 62 : b.type === 'factory' || b.type === 'power' ? 58 : 48;
@@ -54,6 +54,7 @@ function bldgSprite(b) {
     for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(40,30,20,${0.1 + rng() * 0.15})`; const x = rng() * W, y = fY + rng() * FH; g.beginPath(); g.ellipse(x, y, 4 + rng() * 10, 3 + rng() * 6, 0, 0, TAU); g.fill(); }
     // 덩굴 · 눈 · 재 (지역감)
     const bio = SECTORS[b.sec].biome;
+    bxTerrainOverlay(g, gk, W, H, fY, FH, roofY, rng);
     if (bio === 'forest') { g.strokeStyle = 'rgba(70,110,40,0.75)'; g.lineWidth = 2; for (let k = 0; k < 5; k++) { let x = rng() * W, y = H; g.beginPath(); g.moveTo(x, y); for (let s = 0; s < 6; s++) { x += (rng() - 0.5) * 12; y -= 6 + rng() * 6; g.lineTo(x, y); } g.stroke(); } }
     if (bio === 'snow') { g.fillStyle = 'rgba(235,245,255,0.85)'; g.beginPath(); g.moveTo(-4, roofY + 2); for (let x = 0; x <= W + 8; x += 12) g.lineTo(x - 4, roofY + 4 + Math.sin(x * 0.3) * 3 + rng() * 3); g.lineTo(W + 4, roofY + 14); g.lineTo(-4, roofY + 14); g.fill(); }
   });
@@ -398,4 +399,14 @@ function drawInteriorOverlay(c, v) {
   for (const o of F.objs) if (o.kind === 'reactor' || (o.fuse && !st.pw) || o.to) { const X = sx(o.x), Y = sy(o.y), rr = (o.kind === 'reactor' ? 160 : 60) * z / 2; g.fillStyle = rg(g, X, Y, 0, rr, [[0, 'rgba(0,0,0,0.6)'], [1, 'rgba(0,0,0,0)']]); g.beginPath(); g.arc(X, Y, rr, 0, TAU); g.fill(); }
   g.globalCompositeOperation = 'source-over';
   const m = c.getTransform(); c.setTransform(DPR, 0, 0, DPR, 0, 0); c.imageSmoothingEnabled = true; c.drawImage(cv, 0, 0, VW, VH); c.setTransform(m);
+}
+
+// 지형별 외관 덧칠: 모래 언덕 · 수위 자국 · 녹물 · 고대 문양 · 결정 · 협곡 먼지
+function bxTerrainOverlay(g, gk, W, H, fY, FH, roofY, rng) {
+  if (gk === 'desert') { g.fillStyle = 'rgba(214,180,120,0.9)'; g.beginPath(); g.moveTo(-6, H + 2); for (let x = -6; x <= W + 6; x += 10) g.lineTo(x, H - 6 - Math.abs(Math.sin(x * 0.05 + rng() * 2)) * 16); g.lineTo(W + 6, H + 2); g.closePath(); g.fill(); g.fillStyle = 'rgba(230,200,140,0.35)'; g.fillRect(0, roofY, W, 6); }
+  else if (gk === 'flooded') { const wl = fY + FH * 0.55; g.fillStyle = 'rgba(40,60,40,0.35)'; g.fillRect(0, wl, W, H - wl); g.strokeStyle = 'rgba(30,40,24,0.7)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, wl); for (let x = 0; x <= W; x += 8) g.lineTo(x, wl + Math.sin(x * 0.2) * 1.5); g.stroke(); g.fillStyle = 'rgba(50,100,110,0.55)'; g.fillRect(-8, H - 6, W + 16, 10); }
+  else if (gk === 'industrial') { for (let k = 0; k < 7; k++) { const x = rng() * W; g.fillStyle = 'rgba(150,70,20,0.35)'; g.fillRect(x, fY + rng() * FH * 0.4, 3 + rng() * 3, FH * (0.3 + rng() * 0.5)); } g.strokeStyle = '#5a524a'; g.lineWidth = 5; g.beginPath(); g.moveTo(-4, fY + 10); g.lineTo(W + 4, fY + 10); g.stroke(); g.strokeStyle = 'rgba(200,110,40,0.5)'; g.lineWidth = 1.5; g.stroke(); }
+  else if (gk === 'ancient') { g.strokeStyle = 'rgba(110,230,220,0.55)'; g.lineWidth = 1.5; for (let k = 0; k < 3; k++) { const x = 20 + rng() * (W - 40), y = fY + 12 + rng() * (FH - 24); g.beginPath(); g.arc(x, y, 6, 0, TAU); g.moveTo(x - 9, y); g.lineTo(x + 9, y); g.stroke(); } g.fillStyle = 'rgba(70,110,60,0.5)'; for (let k = 0; k < 8; k++) { g.beginPath(); g.ellipse(rng() * W, fY + FH - rng() * 10, 6 + rng() * 8, 3, 0, 0, TAU); g.fill(); } }
+  else if (gk === 'crystal') { for (let k = 0; k < 4; k++) facetShard(g, 10 + rng() * (W - 20), H + 2, 4 + rng() * 4, 10 + rng() * 16, (rng() - 0.5) * 6, rng() < 0.5 ? ICE_C : VOID_C, true); }
+  else if (gk === 'canyon') { g.fillStyle = 'rgba(160,90,60,0.35)'; g.fillRect(0, fY + FH - 12, W, 12); g.fillStyle = 'rgba(120,60,30,0.3)'; g.fillRect(0, roofY, W, 5); }
 }
