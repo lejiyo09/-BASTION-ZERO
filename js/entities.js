@@ -976,14 +976,18 @@ function updateNest(e, dt) {
   const near = !P._down && d2(e.x, e.y, P.x, P.y) < 1300 * 1300;
   const fortNear = d2(e.x, e.y, S.fortress.x, S.fortress.y) < 1300 * 1300;
   e.burstT -= dt;
-  if (e.hp < e.maxhp && e.burstT <= 0 && near) { e.burstT = 5; for (let k = 0; k < 3; k++) spawnFromNest(e, th, true); }
+  // 군락이 동시에 거느릴 수 있는 개체 수 상한 — 끝없이 쏟아내지 않게
+  e.kidT = (e.kidT || 0) - dt;
+  if (e.kidT <= 0) { e.kidT = 0.5; let c = 0; for (const o of G.enemies) if (o.home === e && !o.dead && o.type !== 'nestguard') c++; e.kids = c; }
+  const cap = Math.min(7, 2 + Math.floor(th / 30) + (e.ref.lvl || 0));
+  if (e.hp < e.maxhp && e.burstT <= 0 && near) { e.burstT = 9; for (let k = 0; k < 2 && e.kids < cap + 1; k++, e.kids++) spawnFromNest(e, th, true); }
   if (near && !e.guards) nestGuardSpawn(e, th); // 플레이어가 다가오면 수호체가 깨어난다
   if (!near && !fortNear) { e.hp = Math.min(e.maxhp, e.hp + 3 * dt); return; }
   e.spawnT -= dt;
   if (e.spawnT <= 0) {
-    e.spawnT = clamp(5.5 - th / 28, 2.2, 5.5);
-    const n = 2 + Math.floor(th / 22) + (e.ref.lvl || 0);
-    for (let k = 0; k < n; k++) spawnFromNest(e, th);
+    e.spawnT = clamp(9 - th / 20, 4.5, 9);
+    const n = 1 + Math.floor(th / 45) + ((e.ref.lvl || 0) >= 3 ? 1 : 0);
+    for (let k = 0; k < n && e.kids < cap; k++, e.kids++) spawnFromNest(e, th);
   }
 }
 function spawnFromNest(e, th, defender) {

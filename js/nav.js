@@ -50,13 +50,13 @@ const navAt = (x, y) => NAVD[cellX(y) * NAVN + cellX(x)];
 const wallAt = (x, y) => WALLMAP.get(cellX(y) * NAVN + cellX(x));
 
 // 직선 경로가 막혔는지 (목표 주변 ignore 반경 무시)
-function lineBlocked(x0, y0, x1, y1, ignoreR, wallsOk) {
+function lineBlocked(x0, y0, x1, y1, ignoreR, wallsOk, gateOk) {
   const L = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(L / 25);
   for (let i = 1; i < n; i++) {
     const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
     if (ignoreR && d2(x, y, x1, y1) < ignoreR * ignoreR) return false;
     const v = navAt(x, y);
-    if (v === 1 || (v && !wallsOk)) return true;
+    if (v === 1 || (v && !wallsOk && !(gateOk && v === 3))) return true;
   }
   return false;
 }
@@ -64,7 +64,8 @@ function lineBlocked(x0, y0, x1, y1, ignoreR, wallsOk) {
 // ---------- A* ----------
 const AS = { g: new Float32Array(NAVN * NAVN), from: new Int32Array(NAVN * NAVN), stamp: new Uint32Array(NAVN * NAVN), closed: new Uint32Array(NAVN * NAVN), gen: 1, heap: [], budget: 0 };
 // breakCost: 파괴 가능 셀(방벽 등)을 지나는 비용 (Infinity = 통과 안 함)
-function findPath(sx, sy, tx, ty, goalR, breakCost, maxNodes) {
+// gateOk: 게이트(3)를 빈칸처럼 지난다 (주민·동료)
+function findPath(sx, sy, tx, ty, goalR, breakCost, maxNodes, gateOk) {
   const gen = ++AS.gen, N = NAVN;
   const s = cellX(sy) * N + cellX(sx), tcx = cellX(tx), tcy = cellX(ty), gr = Math.max(1, Math.ceil(goalR / NAV));
   const heap = AS.heap; heap.length = 0;
@@ -83,9 +84,9 @@ function findPath(sx, sy, tx, ty, goalR, breakCost, maxNodes) {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-      const ni = ny * N + nx, v = NAVD[ni];
+      const ni = ny * N + nx, v0 = NAVD[ni], v = gateOk && v0 === 3 ? 0 : v0;
       if (v === 1) continue;
-      if (dx && dy && (NAVD[cy * N + nx] === 1 || NAVD[ny * N + cx] === 1 || NAVD[cy * N + nx] >= 2 || NAVD[ny * N + cx] >= 2)) continue; // 모서리 끼어들기 금지
+      if (dx && dy) { const a1 = NAVD[cy * N + nx], a2 = NAVD[ny * N + cx]; if ((a1 && !(gateOk && a1 === 3)) || (a2 && !(gateOk && a2 === 3))) continue; } // 모서리 끼어들기 금지
       let c = dx && dy ? 1.414 : 1;
       if (v >= 2) { if (!isFinite(breakCost)) continue; c += breakCost; }
       const ng = AS.g[cur] + c;
@@ -101,7 +102,7 @@ function findPath(sx, sy, tx, ty, goalR, breakCost, maxNodes) {
   while (a < cells.length - 1) {
     let b = Math.min(cells.length - 1, a + 14);
     const ax = cellC(cells[a] % N), ay = cellC((cells[a] / N) | 0);
-    while (b > a + 1) { const bx = cellC(cells[b] % N), by = cellC((cells[b] / N) | 0); if (!lineBlocked(ax, ay, bx, by, 0, false)) break; b--; }
+    while (b > a + 1) { const bx = cellC(cells[b] % N), by = cellC((cells[b] / N) | 0); if (!lineBlocked(ax, ay, bx, by, 0, false, gateOk)) break; b--; }
     pts.push([cellC(cells[b] % N), cellC((cells[b] / N) | 0)]); a = b;
   }
   return pts;

@@ -5,7 +5,7 @@
 // (연구원 직업은 연구소 시스템과 함께 다음 단계에서 추가한다)
 // ============================================================
 const JOBS = {
-  engineer: { name: '기술자', col: '#ffb347', desc: '거주 기지 주변의 손상된 시설·방벽·요새·거점을 직접 걸어가 수리한다.' },
+  engineer: { name: '기술자', col: '#ffb347', desc: '거주 기지 주변의 손상된 시설·방벽·요새·거점을 직접 걸어가 수리하고, 부서진 시설은 고철(직접 재건 비용의 절반)을 들여 다시 세운다.' },
   gatherer: { name: '수집가', col: '#c8913a', desc: '기지 주변에서 고철을 모으고, 근처에 떨어진 고철을 회수한다.' },
   guard:    { name: '전투원', col: '#e0503a', desc: '기지 주변을 순찰하며 접근한 적을 사격한다. 비상시 앞으로 나선다.' },
   scout:    { name: '정찰병', col: '#9be15d', desc: '원정 탭에서 다른 영토로 파견한다. 돌아오면 그 영토의 지도와 정보를 공개한다.' },
@@ -86,6 +86,7 @@ function scoutReturn(sc) {
 // ---------- 주민 행동 ----------
 function updateColony(dt) {
   const C = S.colony, P = S.player;
+  G.resPathB = 4; // 프레임당 경로 탐색 횟수 제한
   if (!G.dg) for (let i = C.scouts.length - 1; i >= 0; i--) { const sc = C.scouts[i]; sc.t -= dt; if (sc.t <= 0) { C.scouts.splice(i, 1); scoutReturn(sc); } }
   const medics = {};
   for (const r of C.residents) if (r.job === 'medic' && (r.state === 'idle' || r.state === 'work')) medics[r.home] = (medics[r.home] || 0) + skillMul(r);
@@ -122,33 +123,131 @@ function updateColony(dt) {
     JOB_FN[r.job](r, h, dt, medics);
   }
 }
+// 주민·동료 이동: 직선이 막히면 A* 경로(게이트 통과, 시설·방벽 우회)를 따라가고,
+// 끼이면 경로를 다시 찾거나 옆으로 비켜 선다. 서로 겹치지 않게 살짝 밀어낸다.
 function moveTo(r, x, y, dt, stop, mul) {
-  const dx = x - r._x, dy = y - r._y, l = Math.hypot(dx, dy);
+  const dx0 = x - r._x, dy0 = y - r._y, l0 = Math.hypot(dx0, dy0);
   r._mv = false;
-  if (l <= (stop || 8)) return true;
-  const sp = 95 * (mul || 1);
-  r._x += dx / l * Math.min(l, sp * dt); r._y += dy / l * Math.min(l, sp * dt); r._face = Math.atan2(dy, dx); r._mv = true;
+  if (l0 <= (stop || 8)) { r._path = null; return true; }
+  // 경로 갱신: 목표가 바뀌었거나, 주기가 지났거나, 끼였을 때 (프레임당 계산 횟수 제한)
+  const tgMoved = !r._pt || d2(r._pt.x, r._pt.y, x, y) > 48 * 48;
+  r._pT = (r._pT || 0) - dt;
+  if ((tgMoved || r._pT <= 0 || r._stuck > 0.8) && (G.resPathB === undefined || G.resPathB > 0)) {
+    r._pT = rand(1.6, 2.4); r._pt = { x, y };
+    if (l0 > 40 && lineBlocked(r._x, r._y, x, y, (stop || 8) + 20, false, true)) {
+      if (G.resPathB !== undefined) G.resPathB--;
+      const pts = findPath(r._x, r._y, x, y, Math.max(60, (stop || 8) + 30), Infinity, 2500, true) || findPath(r._x, r._y, x, y, Math.max(60, (stop || 8) + 30), 30, 2500, true);
+      r._path = pts && pts.length ? pts.map(p => ({ x: p[0], y: p[1] })) : null;
+      if (r._path) r._path[r._path.length - 1] = { x, y };
+    } else r._path = null;
+    if (r._stuck > 0.8) { r._stuck = 0; if (!r._path) r._side = rand(0.8, 1.4) * (Math.random() < 0.5 ? -1 : 1); }
+  }
+  // 다음 경유점
+  let wx = x, wy = y;
+  if (r._path) {
+    while (r._path.length > 1 && d2(r._x, r._y, r._path[0].x, r._path[0].y) < 22 * 22) r._path.shift();
+    // 다음 다음 점이 보이면 바로 건너뛴다 (부드러운 코너)
+    if (r._path.length > 1 && !lineBlocked(r._x, r._y, r._path[1].x, r._path[1].y, 0, false, true)) r._path.shift();
+    wx = r._path[0].x; wy = r._path[0].y;
+  }
+  let dx = wx - r._x, dy = wy - r._y, l = Math.hypot(dx, dy) || 1;
+  // 끼였을 때 잠깐 옆으로 비켜 걷기
+  if (r._side) { const a = Math.atan2(dy, dx) + r._side; dx = Math.cos(a) * l; dy = Math.sin(a) * l; r._sideT = (r._sideT || 0.6) - dt; if (r._sideT <= 0) { r._side = 0; r._sideT = 0; } }
+  const sp = 95 * (mul || 1), step = Math.min(r._path ? l : l0, sp * dt);
+  const ox = r._x, oy = r._y;
+  r._x += dx / l * step; r._y += dy / l * step;
+  // 다른 주민과 겹치지 않게
+  for (const q of S.colony.residents) {
+    if (q === r || q._x === undefined || q.state === 'expedition') continue;
+    const ex = r._x - q._x, ey = r._y - q._y, dd = ex * ex + ey * ey;
+    if (dd < 18 * 18 && dd > 0.01) { const k = (18 - Math.sqrt(dd)) * 0.5 / Math.sqrt(dd); r._x += ex * k; r._y += ey * k; }
+  }
   const o = { x: r._x, y: r._y }; pushOutStatic(o, 8); pushOutWalls(o, 8, true); r._x = o.x; r._y = o.y;
+  // 방향은 부드럽게 돌린다
+  const fa = Math.atan2(r._y - oy, r._x - ox);
+  if (r._face === undefined) r._face = fa; else { let df = fa - r._face; while (df > Math.PI) df -= TAU; while (df < -Math.PI) df += TAU; r._face += df * Math.min(1, dt * 12); }
+  r._mv = true;
+  // 끼임 감지: 이동하려 했는데 거의 못 움직였다
+  const moved = Math.hypot(r._x - ox, r._y - oy);
+  r._stuck = moved < step * 0.25 ? (r._stuck || 0) + dt : Math.max(0, (r._stuck || 0) - dt * 0.5);
   return false;
 }
 function wander(r, h, dt, R) {
   if (!r._wp || r._t <= 0) { const a = rand(0, TAU), d = rand(60, R); r._wp = { x: h.x + Math.cos(a) * d, y: h.y + Math.sin(a) * d }; r._t = rand(3, 7); }
   moveTo(r, r._wp.x, r._wp.y, dt, 10, 0.6);
 }
+// ---------- 기술자 재건 ----------
+const REBUILD_T = 10; // 초 (기술 숙련도로 단축)
+function rebuildCost(s) { return Math.ceil(repairCost(s) * 0.5); }
+// 시설 옆 설 자리: 방벽 사이에 끼인 시설이면 비어 있는 쪽을 고른다 (주민 쪽에 가까운 칸 우선)
+function approachPt(r, t) {
+  if (r._ap && r._ap.t === t) return r._ap;
+  let best = null, bd = Infinity;
+  const tryPt = (x, y, bonus) => { const v = navAt(x, y); if (v === 1 || v === 2) return; const d = d2(x, y, r._x, r._y) + bonus; if (d < bd) { bd = d; best = { x, y }; } };
+  if (STRUCTS[t.type].grid) {
+    // 방벽: 이웃 칸 중심 (상하좌우 우선)
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dx || dy) tryPt(t.x + dx * NAV, t.y + dy * NAV, dx && dy ? 4000 : 0);
+  } else {
+    const R = STRUCTS[t.type].r + 22;
+    for (let k = 0; k < 12; k++) { const a = k / 12 * TAU; tryPt(t.x + Math.cos(a) * R, t.y + Math.sin(a) * R, k === 3 ? -2500 : 0); }
+  }
+  r._ap = Object.assign(best || { x: t.x, y: t.y + 40 }, { t });
+  return r._ap;
+}
+function wreckTarget(r, h) {
+  let best = null, bd = Infinity;
+  for (const s of S.structs) {
+    if (!s.wreck || s.temp) continue;
+    if (s.home === 'f' ? r.home !== 'f' : d2(s.x, s.y, h.x, h.y) > 650 * 650) continue;
+    if (s.rbNo && s.rbNo > G.t) continue; // 고철이 모자라 잠시 미룸
+    if (!s.rbp && S.scrap < rebuildCost(s)) { s.rbNo = G.t + 15; continue; }
+    // 다른 기술자가 이미 맡은 곳은 피한다 (한 곳에 몰리지 않게)
+    if (S.colony.residents.some(q => q !== r && q._tg === s)) continue;
+    const d = d2(s.x, s.y, r._x, r._y) + (s.rbt ? -1e6 : 0); // 진행 중인 재건 우선
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+function engineerRebuild(r, t, dt) {
+  const ap = t.home === 'f' ? { x: t.x, y: t.y + 30 } : approachPt(r, t);
+  r.state = 'work';
+  if (!moveTo(r, ap.x, ap.y, dt, 24)) return;
+  if (!t.rbp) { // 도착하면 비용 지불
+    const c = rebuildCost(t);
+    if (S.scrap < c) { t.rbNo = G.t + 15; r._tg = null; return; }
+    S.scrap -= c; t.rbp = c; t.rbt = 0;
+    addText(t.x, t.y - 30, `재건 시작 −${c} 고철`, '#ffb347', 1.2);
+  }
+  t.rbt = (t.rbt || 0) + dt * skillMul(r);
+  r.work += dt; giveXp(r, dt * 0.6); r._face = Math.atan2(t.y - r._y, t.x - r._x);
+  if (Math.random() < dt * 5) addFx('spark', t.x + rand(-14, 14), t.y - rand(4, 24), 4, '#ffd27a');
+  if (t.rbt >= REBUILD_T) {
+    t.wreck = false; t.hp = structMaxHp(t) * 0.5; delete t.rbt; delete t.rbp; delete t.rbNo;
+    if (STRUCTS[t.type].grid || STRUCTS[t.type].cat === 'wall') G.navDirty = true;
+    addFx('ring', t.x, t.y, 40, '#9fffb0'); addText(t.x, t.y - 34, `${STRUCTS[t.type].name} 재건 완료`, '#9fffb0', 1.4);
+    logEvent(`${r.name}이(가) ${STRUCTS[t.type].name}을(를) 재건했다.`, 'good');
+    r._tg = null; G.pwT = 0;
+  }
+}
 const JOB_FN = {
   engineer(r, h, dt) {
     // 가장 손상이 심한 대상 (기지 반경 650)
-    if (!r._tg || r._t <= 0) {
+    const keep = r._tg && r._tg.wreck && S.structs.includes(r._tg); // 재건 중인 대상은 끝까지 맡는다
+    if (!keep && (!r._tg || r._t <= 0)) {
       r._t = 1.5; r._tg = repairOrderTarget(r, h); let worst = r._tg ? -1 : 0.98;
       if (worst >= 0) for (const s of S.structs) { if (s.wreck || s.home === 'f') continue; if (d2(s.x, s.y, h.x, h.y) > 650 * 650) continue; const f = s.hp / structMaxHp(s); if (f < worst) { worst = f; r._tg = s; } }
       const f = S.fortress; if (r.home === 'f' && f.hp / fortMaxHp() < worst) { r._tg = f; worst = f.hp / fortMaxHp(); }
       if (r.home !== 'f' && worst >= 0) { const o = S.sectors[r.home].outpost; if (o.hp / OUTPOST_HP < worst) r._tg = o; }
+      // 급한 수리가 없으면 부서진 시설을 다시 세운다 (고철 소모 — 직접 재건 비용의 절반)
+      if (worst > 0.6 || !r._tg) { const w = wreckTarget(r, h); if (w) r._tg = w; }
     }
     const t = r._tg;
     if (!t) { r.state = 'idle'; wander(r, h, dt, 160); return; }
-    const isF = t === S.fortress, tx = isF ? t.x : t.x, ty = isF ? t.y + FORT_HH + 20 : t.y + 26;
+    if (t.wreck !== undefined && !S.structs.includes(t)) { r._tg = null; return; } // 철거된 시설
+    if (t.wreck) { engineerRebuild(r, t, dt); return; }
+    const isF = t === S.fortress, ap = isF || t.state ? null : approachPt(r, t), tx = ap ? ap.x : t.x, ty = ap ? ap.y : isF ? t.y + FORT_HH + 20 : t.y + 26;
     r.state = 'work';
-    if (moveTo(r, tx, ty, dt, isF ? 30 : 28)) {
+    if (moveTo(r, tx, ty, dt, isF ? 30 : 24)) {
       const amt = 12 * skillMul(r) * dt;
       if (isF) t.hp = Math.min(fortMaxHp(), t.hp + amt * 2);
       else if (t.state) t.hp = Math.min(OUTPOST_HP, t.hp + amt * 2);

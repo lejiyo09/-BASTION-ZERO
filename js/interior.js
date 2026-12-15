@@ -97,9 +97,9 @@ function genBuildings(ctx) {
     const key = SKEY(i), rng = mulberry32((S.seed ^ Math.imul(key + 13, 0x27d4eb2d)) >>> 0);
     const o = sectorOrigin(i), core = m.c25 !== undefined;
     const T = terrOf(i);
-    let n = core ? (rng() < 0.75 ? 1 : 2) : 3 + Math.floor(rng() * 3); // 건물 3~5채 (총·도면 파밍의 주 무대)
+    let n = core ? (rng() < 0.75 ? 1 : 2) : 7 + Math.floor(rng() * 4); // 건물 7~10채 (총·도면 파밍의 주 무대)
     // 지형별 건물 밀도 (황무지는 비워 둔다). 이미 들어가 본 건물은 남긴다
-    if (!core) { n = Math.round(n * (T.bld ?? 1)); for (let k = 5; k >= n; k--) if (S.bld && S.bld[`b${key}_${k}`] && S.bldPos[`b${key}_${k}`]) { n = k + 1; break; } }
+    if (!core) { n = Math.round(n * (0.5 + 0.5 * (T.bld ?? 1))); for (let k = 13; k >= n; k--) if (S.bld && S.bld[`b${key}_${k}`] && S.bldPos[`b${key}_${k}`]) { n = k + 1; break; } }
     const wt = T.btype || BTYPE_BY_BIOME[m.biome] || BTYPE_BY_BIOME.city;
     const wpr = (w) => { let s = 0; for (const k in w) s += w[k]; let r = rng() * s; for (const k in w) { r -= w[k]; if (r <= 0) return k; } return Object.keys(w)[0]; };
     // 군집 중심 하나 + 흩어진 건물
@@ -111,7 +111,7 @@ function genBuildings(ctx) {
       if (!pos) {
         // 위치 후보는 건물마다 고정된 난수열로 뽑는다 — 앞 건물이 저장돼 있든 없든 같은 결과 (로드할 때마다 새 건물이 생기던 문제)
         const pr = bldRng(id + ':pos');
-        for (let t = 0; t < 40 && !pos; t++) {
+        for (let t = 0; t < 60 && !pos; t++) {
           const x = cl ? cx + (pr() - 0.5) * 900 : o.x + 320 + pr() * (SECT - 640), y = cl ? cy + (pr() - 0.5) * 900 : o.y + 320 + pr() * (SECT - 640);
           if (x < o.x + 220 || x > o.x + SECT - 220 || y < o.y + 220 || y > o.y + SECT - 260) continue;
           if (ctx.free(x, y, T.w, T.h)) pos = { x: Math.round(x), y: Math.round(y), t: type };

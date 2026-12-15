@@ -39,6 +39,7 @@ function dungeonPoi(id) { return G.poi && G.poi.find(p => p.k === 'dungeon' && p
 // genPOI 끝에서 호출: 시드로만 정해지는 입구 위치 (전용 난수열 — 기존 지점 위치는 바뀌지 않는다)
 function genDungeonPOI(poi) {
   const rng = mulberry32((S.seed ^ 0x1d0c4e55) >>> 0);
+  S.dungeon = S.dungeon || {}; const saved = S.dungeon.pos = S.dungeon.pos || {}; // 한 번 정해진 입구는 저장해 고정 (건물이 늘어도 움직이지 않게)
   for (const d of DUNGEONS) {
     const secs = SECTORS.map((m, i) => i).filter(i => (d.outer ? SECTORS[i].outer && SECTORS[i].k15 !== undefined : SECTORS[i].c25 !== undefined) && SECTORS[i].biome === d.biome && !SECTORS[i].start && !SECTORS[i].core && !SECTORS[i].relay && !SECTORS[i].lair);
     const sec = secs[Math.floor(rng() * secs.length)], o = sectorOrigin(sec), s = S.sectors[sec];
@@ -53,7 +54,9 @@ function genDungeonPOI(poi) {
       best = { x, y }; break;
     }
     if (!best) best = { x: o.x + SECT * 0.3, y: o.y + SECT * 0.7 };
-    poi.push({ k: 'dungeon', id: d.id, sec, x: best.x, y: best.y, r: 110 });
+    const sv = saved[d.id];
+    if (sv && SECTORS[sv.sec]) poi.push({ k: 'dungeon', id: d.id, sec: sv.sec, x: sv.x, y: sv.y, r: 110 });
+    else { saved[d.id] = { sec, x: Math.round(best.x), y: Math.round(best.y) }; poi.push({ k: 'dungeon', id: d.id, sec, x: best.x, y: best.y, r: 110 }); }
   }
 }
 
