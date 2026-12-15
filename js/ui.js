@@ -151,13 +151,13 @@ function updateHud(dt) {
   setCd('ab_b', S.recallT / 90);
   $('ab_e').classList.toggle('on', !!G.beacon);
   // 보스/수호자 바
-  const boss = G.dgBoss && !G.dgBoss.dead ? G.dgBoss : G.ibBoss && !G.ibBoss.dead && !G.ibBoss.dorm ? G.ibBoss : G.boss && !G.boss.dead ? G.boss : G.guardian && !G.guardian.dead ? G.guardian : G.core && !G.core.dead ? G.core : null;
+  const boss = G.dgBoss && !G.dgBoss.dead ? G.dgBoss : G.ibBoss && !G.ibBoss.dead && !G.ibBoss.dorm ? G.ibBoss : G.boss && !G.boss.dead ? G.boss : G.queen && !G.queen.dead && !G.dg && !G.ib ? G.queen : G.guardian && !G.guardian.dead ? G.guardian : G.core && !G.core.dead ? G.core : null;
   const bb = $('bossbar');
   if (boss) {
     bb.style.display = 'block';
-    $('bossname').textContent = boss.warden ? boss.wname : boss.type === 'boss' ? '파쇄자' : boss.type === 'guardian' ? boss.gd.name : 'ORPHEUS 방어기';
+    $('bossname').textContent = boss.warden ? boss.wname : boss.type === 'boss' ? '파쇄자' : boss.type === 'queen' ? '균열 여왕' : boss.type === 'guardian' ? boss.gd.name : 'ORPHEUS 방어기';
     $('bossfill').style.width = (boss.hp / boss.maxhp * 100) + '%';
-    $('bossstate').textContent = boss.ibBoss ? '실내 수호 개체 — 좁은 통로를 이용하라' : boss.warden && boss.bph !== undefined && G.dg ? `${boss.bph + 1}/${DG_THEME[G.dg.id].boss.phases.length}단계 — 붉은 예고를 피하라${boss.vulnT > 0 && !boss.dash ? ' · 기절! 지금 공격하라' : ''}${boss.dgInv > 0 ? ' · 단계 전환 중' : ''}` : boss.warden ? (boss.enr ? '격노 — 충격파가 연달아 떨어진다' : '붉은 원을 피하라 · 하수인 소환') : boss.type === 'boss' || boss.type === 'guardian' ? bossHudText(boss) : boss.type === 'core' ? (boss.shielded ? '방어막 — 첨탑을 먼저 파괴' : '방어막 해제!') : '경고 구역을 피하라';
+    $('bossstate').textContent = boss.ibBoss ? '실내 수호 개체 — 좁은 통로를 이용하라' : boss.warden && boss.bph !== undefined && G.dg ? `${boss.bph + 1}/${DG_THEME[G.dg.id].boss.phases.length}단계 — 붉은 예고를 피하라${boss.vulnT > 0 && !boss.dash ? ' · 기절! 지금 공격하라' : ''}${boss.dgInv > 0 ? ' · 단계 전환 중' : ''}` : boss.warden ? (boss.enr ? '격노 — 충격파가 연달아 떨어진다' : '붉은 원을 피하라 · 하수인 소환') : isBossE(boss) ? bossHudText(boss) : boss.type === 'core' ? (boss.shielded ? '방어막 — 첨탑을 먼저 파괴' : '방어막 해제!') : '경고 구역을 피하라';
   } else bb.style.display = 'none';
   // 건설 바
   if (G.barSig !== barSig()) buildHud();

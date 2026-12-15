@@ -329,6 +329,7 @@ const ENEMIES = {
   splitter: { name: '분열체',   hp: 120, spd: 58,  dmg: 16, r: 20, xp: 6,  scrap: 2,    target: 'player', desc: '죽으면 스웜 4마리로 갈라진다. 불에 탄 채 죽으면 분열하지 못한다.' },
   nest:     { name: '네스트',   hp: 900, spd: 0,   dmg: 0,  r: 46, xp: 40, scrap: 30,   target: 'none', still: true, desc: '주변에 몬스터를 계속 생산하는 군락.' },
   boss:     { name: '파쇄자',   hp: 9000,spd: 62,  dmg: 40, r: 62, xp: 300,scrap: 250,  target: 'player', heavy: true, desc: '거대한 장갑 괴물. 돌진이 벽에 막히면 약점이 드러난다.' },
+  queen:    { name: '균열 여왕', hp: 15000, spd: 62, dmg: 35, r: 72, xp: 400, scrap: 300, target: 'player', heavy: true, desc: '변경 북동부의 산란 개체. 알주머니 · 땅굴 습격 · 비상 3단계로 싸운다.' },
   guardian: { name: '수호자',   hp: 5000,spd: 50,  dmg: 30, r: 56, xp: 200,scrap: 150,  target: 'player', heavy: true, desc: '중계 장치를 지키는 거대 개체. 공격 전에 경고 표시가 나타난다.' },
   pylon:    { name: '공명 첨탑', hp: PYLON_HP, spd: 0, dmg: 0, r: 44, xp: 60, scrap: 40, target: 'none', still: true, desc: '심연의 핵을 보호하는 첨탑. 몬스터를 생산한다.' },
   core:     { name: 'ORPHEUS 방어기', hp: CORE_HP, spd: 0, dmg: 0, r: 92, xp: 800, scrap: 600, target: 'none', still: true, heavy: true, desc: '공명핵을 지키는 ORPHEUS 의 최종 방어 기계. 첨탑이 모두 무너지면 방어막이 사라진다.' },

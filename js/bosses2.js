@@ -39,8 +39,8 @@ const GUARD_PH = {
 const GUARD_PH_NAME = ['탐색', '구조물 공격', '폭주'];
 const BOSS_PH_NAME = ['장갑 단계', '장갑 파괴 · 공성', '격노'];
 
-function bossFam(e) { return { boss: 'mil', echo: 'lab', plague: 'bio', iron: 'mil' }[gKey(e)] || 'mil'; }
-function gKey(e) { return e.type === 'boss' ? 'boss' : RELAYS[e.gk].guardian; }
+function bossFam(e) { return { boss: 'mil', echo: 'lab', plague: 'bio', iron: 'mil', queen: 'bio' }[gKey(e)] || 'mil'; }
+function gKey(e) { return e.type === 'boss' ? 'boss' : e.type === 'queen' ? 'queen' : RELAYS[e.gk].guardian; }
 function partMax(e, k) { const d = BOSS_PARTS[gKey(e)][k]; return d.hp < 1 ? d.hp * e.maxhp : d.hp; }
 function partBroken(e, k) { return !e.parts || !(e.parts[k] > 0); }
 // 부위 초기화 (저장된 상태가 있으면 이어서)
@@ -55,6 +55,7 @@ function bossDefMul(e, o, dmg) {
   if (e.phInv > 0) { if (Math.random() < 0.2) addText(e.x, e.y - e.r, '단계 전환', '#ffffff', 0.8); e._pz = null; return 0; }
   const P = S.player, sx = o.sx ?? P.x, sy = o.sy ?? P.y, a = Math.atan2(sy - e.y, sx - e.x), df = angDiff(e.face, a), rel = Math.abs(df);
   e._pz = rel < 1.2 ? 'front' : rel > 2.3 ? 'rear' : df > 0 ? 'right' : 'left'; e._praw = dmg; e._pap = !!o.ap;
+  if (e.type === 'queen') return (e.stun > 0 ? 1.5 : 1) * (e._pz === 'front' && !partBroken(e, 'carapace') ? 0.6 : e._pz === 'rear' ? 1.2 : 1);
   if (e.type !== 'boss') return e._pz === 'rear' ? 1.15 : 1;
   const armored = !partBroken(e, 'armor');
   if (e.stun > 0) return e._pz === 'rear' ? 2.2 : 1.8;            // 기절: 후방 핵 치명
@@ -110,6 +111,7 @@ function bossPartWorld(e, k) {
 }
 function bossSyncSave(e) {
   if (e.type === 'boss') S.boss.parts = Object.assign({}, e.parts);
+  else if (e.type === 'queen') S.queen.parts = Object.assign({}, e.parts);
   else if (e.gk) S.story.relays[e.gk].gparts = Object.assign({}, e.parts);
 }
 function bossAllBroken(e) { return e.parts && Object.keys(e.parts).every(k => !(e.parts[k] > 0)); }
@@ -429,8 +431,8 @@ function drawBeaconJam(c) {
   c.fillStyle = '#ff8a5a'; c.font = 'bold 12px sans-serif'; c.textAlign = 'center'; c.fillText(`교란 ${Math.ceil(b.jamT)}`, b.x, b.y - 52);
 }
 function bossHudText(e) {
-  const n = e.type === 'boss' ? BOSS_PH_NAME : GUARD_PH_NAME;
+  const n = e.type === 'boss' ? BOSS_PH_NAME : e.type === 'queen' ? QUEEN_PH_NAME : GUARD_PH_NAME;
   const def = BOSS_PARTS[gKey(e)], parts = e.parts ? Object.keys(def).map(k => `${def[k].name} ${e.parts[k] > 0 ? Math.ceil(e.parts[k] / partMax(e, k) * 100) + '%' : '파괴'}`).join(' · ') : '';
-  const st = e.phInv > 0 ? ' · 단계 전환 중' : e.type === 'boss' && e.stun > 0 ? ' · 약점 노출!' : e.type === 'boss' && !partBroken(e, 'armor') ? ' · 정면 장갑(벽에 돌진 유도)' : '';
+  const st = e.phInv > 0 ? ' · 단계 전환 중' : e.type === 'queen' ? (e.under ? ' · 땅속 이동 — 붉은 원에서 솟구친다' : e.air ? ' · 비행 중 — 대공 공격만 닿는다' : e.stun > 0 ? ' · 무방비!' : '') : e.type === 'boss' && e.stun > 0 ? ' · 약점 노출!' : e.type === 'boss' && !partBroken(e, 'armor') ? ' · 정면 장갑(벽에 돌진 유도)' : '';
   return `${(e.bph || 0) + 1}/3 ${n[e.bph || 0]}${st} | ${parts}`;
 }

@@ -36,6 +36,7 @@ function enemyLoot(e, src) {
   const fam = G.dg ? (DUN_FAM[G.dg.id] || 'mil') : lootFamily(e.x, e.y), t = e.type;
   if (t === 'boss') { bossLoot(e); return; }
   if (t === 'guardian') { guardianLoot(e); return; }
+  if (t === 'queen') return; // queenKilled 가 고유 보상을 떨어뜨린다
   if (t === 'nest') {
     const items = [rollLoot(fam, { kind: Math.random() < 0.45 ? 'bp' : pick(['wpn', 'arm']), minR: 1 })];
     if (Math.random() < 0.5) items.push(rollLoot(fam, { w: { thr: 2, med: 2, tmod: 1, mod: 1 } }));

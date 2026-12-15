@@ -47,7 +47,7 @@ Object.assign(STRUCT_FN, {
     const R = d.range + (s.lv - 1) * 25, t = turretTarget(s, R, true, 'heavy'); if (!t) return;
     s._aim = ang(s, t); s._cd = d.rate / rate * (s.mod === 'warhead' ? 1.3 : 1);
     const fire = (tg, o) => { const a = ang(s, tg) + rand(-0.5, 0.5); proj(Object.assign({ kind: 'rocket', x: s.x, y: s.y, vx: Math.cos(a) * 360, vy: Math.sin(a) * 360, r: 6, dmg: d.dmg * dm, elem: 'phys', src: 's', life: 2.6, homing: tg, splash: 50, st: s }, o)); };
-    if (s.mod === 'warhead') { let tg = t; for (const e of G.enemies) if (!e.dead && (e.type === 'boss' || e.type === 'guardian') && d2(e.x, e.y, s.x, s.y) < R * R) tg = e; fire(tg, { big: true, dmg: d.dmg * dm * 4.5, splash: 110, r: 9 }); }
+    if (s.mod === 'warhead') { let tg = t; for (const e of G.enemies) if (!e.dead && isBossE(e) && d2(e.x, e.y, s.x, s.y) < R * R) tg = e; fire(tg, { big: true, dmg: d.dmg * dm * 4.5, splash: 110, r: 9 }); }
     else if (s.mod === 'multi') { const ts = nearestN(s.x, s.y, R, 8); for (let k = 0; k < 8; k++) setTimeoutGame(k * 0.06, () => fire(ts.length ? ts[k % ts.length] : t, { dmg: d.dmg * dm * 0.6, splash: 40, r: 4 })); }
     else for (let k = 0; k < 4; k++) setTimeoutGame(k * 0.1, () => fire(t, {}));
     SFX.play('shot');
@@ -85,8 +85,8 @@ Object.assign(STRUCT_FN, {
     const t = turretTarget(s, d.range + (s.lv - 1) * 20, false, 'heavy'); if (!t) return;
     s._aim = ang(s, t); s._cd = d.rate / rate;
     const hv = s.mod === 'heavy';
-    proj({ kind: 'harpoon', x: s.x, y: s.y, vx: Math.cos(s._aim) * 1100, vy: Math.sin(s._aim) * 1100, r: 7, dmg: d.dmg * dm * (hv && (ENEMIES[t.type].heavy || t.type === 'guardian') ? 2 : 1), elem: 'phys', src: 's', life: 0.5, st: s,
-      onHit: (b, e) => { if (hv && (ENEMIES[e.type].heavy || e.type === 'guardian') && e.type !== 'boss') e.pinT = Math.max(e.pinT || 0, 1.5); else pinE(e, 2); if (s.mod === 'conduct') e.condT = 3; G.tethers.push({ e, t: hv ? 2 : 2, s }); } });
+    proj({ kind: 'harpoon', x: s.x, y: s.y, vx: Math.cos(s._aim) * 1100, vy: Math.sin(s._aim) * 1100, r: 7, dmg: d.dmg * dm * (hv && (ENEMIES[t.type].heavy || isBossE(t)) ? 2 : 1), elem: 'phys', src: 's', life: 0.5, st: s,
+      onHit: (b, e) => { if (hv && (ENEMIES[e.type].heavy || e.type === 'guardian') && e.type !== 'boss' && e.type !== 'queen') e.pinT = Math.max(e.pinT || 0, 1.5); else pinE(e, 2); if (s.mod === 'conduct') e.condT = 3; G.tethers.push({ e, t: hv ? 2 : 2, s }); } });
     SFX.play('shot');
   },
   acid(s, dt, d, rate, dm) {
@@ -150,7 +150,7 @@ Object.assign(STRUCT_FN, {
     if (s.mod === 'share') for (const o of G.sGrid.query(s.x, s.y, 400, G.tmp2)) if (STRUCTS[o.type].cat === 'atk' && d2(o.x, o.y, s.x, s.y) < 400 * 400) o._cmdB = G.t + 0.8;
   },
 });
-function threatScore(e) { return (e.type === 'boss' || e.type === 'guardian' ? 1e6 : 0) + (e.elite ? 1e5 : 0) + (ENEMIES[e.type].heavy ? 5e4 : 0) + e.maxhp; }
+function threatScore(e) { return (isBossE(e) ? 1e6 : 0) + (e.elite ? 1e5 : 0) + (ENEMIES[e.type].heavy ? 5e4 : 0) + e.maxhp; }
 
 // ---------- 그림 ----------
 function buildTurretArt() {

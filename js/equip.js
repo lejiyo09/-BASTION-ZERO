@@ -530,7 +530,7 @@ const AUTO_FN = {
     w._t = 0.9 * G.ps.cdr * st.cdm;
     const a = Math.atan2(best.y - P.y, best.x - P.x), dmg = wdmg(st, 16 + 6 * w.lv);
     proj({ kind: 'ghost', x: P.x, y: P.y - 12, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 8, dmg, elem: 'abyss', src: 'p', life: 1.2, homing: best,
-      onHit: (b, e) => { if (it.sp === 'reaper' && !e.dead && !e.elite && !ENEMIES[e.type].still && e.type !== 'boss' && e.type !== 'guardian' && e.hp < e.maxhp * 0.15) { e.hp = 0; killEnemy(e, 'abyss', 'p'); addText(e.x, e.y - 20, '수확', '#c27aff', 1); }
+      onHit: (b, e) => { if (it.sp === 'reaper' && !e.dead && !e.elite && !ENEMIES[e.type].still && !isBossE(e) && e.hp < e.maxhp * 0.15) { e.hp = 0; killEnemy(e, 'abyss', 'p'); addText(e.x, e.y - 20, '수확', '#c27aff', 1); }
         if (e.dead) { w.souls = Math.min(10, w.souls + 1); if (w.souls >= 10) { w.souls = 0; explode(P.x, P.y, 220, (60 + 20 * w.lv) * st.mul, 'abyss', 'p'); addFx('nova', P.x, P.y, 220, '#c27aff'); SFX.play('nova'); } } } });
     autoWear(it);
   },
@@ -564,7 +564,7 @@ const AUTO_FN = {
     w._t = 6 * G.ps.cdr * st.cdm;
     const z = { k: 'time', x: best.x, y: best.y, r: 130 * st.rangeM, t: 3 * st.durM, t0: 3 * st.durM, acc: 0, dmg: (30 + 10 * w.lv) * st.mul, haste: it.sp === 'haste' };
     G.zones.push(z);
-    if (it.sp === 'stasis') for (const e of enemiesIn(z.x, z.y, z.r)) if (!e.still && e.type !== 'boss' && e.type !== 'guardian') stunE(e, 1.2);
+    if (it.sp === 'stasis') for (const e of enemiesIn(z.x, z.y, z.r)) if (!e.still && !isBossE(e)) stunE(e, 1.2);
     SFX.play('nova'); autoWear(it);
   },
   // 수정 정령: 플레이어 근처 위협 우선, 독액 차단
@@ -593,8 +593,8 @@ function voidBurst(e, w, st, it) {
   if (it.sp === 'siphon') S.player.hp = Math.min(G.ps.maxhp, S.player.hp + 4);
 }
 // 적 상태 이상
-function stunE(e, t) { if (e.type === 'boss') { e.stun = Math.max(e.stun || 0, t * 0.3); return; } if (e.still || e.type === 'guardian') return; e.stunT = Math.max(e.stunT || 0, t); }
-function pinE(e, t) { if (e.still) return; if (ENEMIES[e.type].heavy || e.type === 'guardian') { e.slowT = Math.max(e.slowT || 0, t); e.slowF = 0.3; } else e.pinT = Math.max(e.pinT || 0, t); }
+function stunE(e, t) { if (e.type === 'boss') { e.stun = Math.max(e.stun || 0, t * 0.3); return; } if (e.still || e.type === 'guardian' || e.type === 'queen') return; e.stunT = Math.max(e.stunT || 0, t); }
+function pinE(e, t) { if (e.still) return; if (ENEMIES[e.type].heavy || isBossE(e)) { e.slowT = Math.max(e.slowT || 0, t); e.slowF = 0.3; } else e.pinT = Math.max(e.pinT || 0, t); }
 
 // ---------- 회복품 · 투척 ----------
 function useMed() {
@@ -645,7 +645,7 @@ function detonate(g) {
   switch (g.id) {
     case 'frag': explode(x, y, r, 120, 'phys', 'p'); SFX.play('boom'); break;
     case 'molotov': G.patches.push({ x, y, r, t: 5, dps: 30, src: 'p' }); addFx('boom', x, y, r, '#ff7a2a'); SFX.play('boom'); break;
-    case 'ice': for (const e of enemiesIn(x, y, r)) { if (e.type === 'boss' || e.still || e.type === 'guardian') addChill(e, 60); else { e.frozen = e.elite ? 1.2 : 2.5; } hurtEnemy(e, 25, 'ice', 'p'); } addFx('ring', x, y, r, '#bdf0ff'); addFx('nova', x, y, r, '#bdf0ff'); SFX.play('nova'); break;
+    case 'ice': for (const e of enemiesIn(x, y, r)) { if (isBossE(e) || e.still) addChill(e, 60); else { e.frozen = e.elite ? 1.2 : 2.5; } hurtEnemy(e, 25, 'ice', 'p'); } addFx('ring', x, y, r, '#bdf0ff'); addFx('nova', x, y, r, '#bdf0ff'); SFX.play('nova'); break;
     case 'shock': for (const e of enemiesIn(x, y, r)) { hurtEnemy(e, 60, 'bolt', 'p'); chainLightning(e.x, e.y, 3, 25, 'p', null); } addFx('nova', x, y, r, '#8fe0ff'); SFX.play('zap'); break;
     case 'acid': G.zones.push({ k: 'acid', x, y, r, t: 6, t0: 6, dps: 14 }); addFx('splat', x, y, 40, '#b8ff5a'); SFX.play('break'); break;
     case 'emp': for (const e of enemiesIn(x, y, r)) { e.shieldHp = 0; stunE(e, 2); if (e.air) { e.grounded = 2; } hurtEnemy(e, 20, 'bolt', 'p'); } addFx('nova', x, y, r, '#7fe0ff'); G.zones.push({ k: 'emp', x, y, r, t: 0.5, t0: 0.5 }); SFX.play('zap'); break;

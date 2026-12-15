@@ -125,7 +125,7 @@ function startGame(fromSave, weapon) {
   G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
   if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0 }); S.ground = []; }
   G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null;
-  G.raid = null; G.boss = null; G.guardian = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
+  G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
   timers.length = 0;
   refreshStats();
   // 이전 버전 호환/보정
@@ -194,7 +194,7 @@ function update(dt, rdt) {
   if (G.beacon) { G.beacon.t += dt; if (G.beacon.jamT > 0) G.beacon.jamT -= dt; if (P.traits.beaconpulse) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
   if (!dg) {
     updateRaids(dt); updateOffensive(dt);
-    updateBossSpawn(); checkBossLeash();
+    updateBossSpawn(); checkBossLeash(); updateQueenSpawn();
     updateStory(dt);
     updateMerchant(dt); updateDungeonWorld(dt); updateWorldEvents(dt); updateLinks(dt);
     G.simT += dt; if (G.simT >= 5) { G.simT = 0; worldTick(); updateLootBags(); }
@@ -292,6 +292,7 @@ function rgGlow(c, x, y, r, col) { const g = c.createRadialGradient(x, y, 0, x, 
 
 function drawEnemy(c, e) {
   const t = e.type;
+  if (t === 'queen') { drawQueen(c, e); return; }
   if (e.under) { c.fillStyle = 'rgba(90,70,50,0.8)'; c.beginPath(); c.ellipse(e.x, e.y, 14, 9, e.face, 0, TAU); c.fill(); c.fillStyle = 'rgba(160,130,90,0.6)'; c.beginPath(); c.ellipse(e.x - 3, e.y - 3, 7, 4, e.face, 0, TAU); c.fill(); return; }
   const sc = (e.elite ? 1.35 : 1) * (e.dsc || 1);
   if (e.warden && G.dg && e.dsc) drawDgBossFx(c, e);
@@ -639,6 +640,7 @@ function drawIndicators(c) {
   else {
   const f = S.fortress; items.push({ x: f.x, y: f.y, col: '#ffd36a', label: '요새' });
   if (G.boss && !G.boss.dead) items.push({ x: G.boss.x, y: G.boss.y, col: '#ff5a3a', label: '파쇄자' });
+  if (G.queen && !G.queen.dead) items.push({ x: G.queen.x, y: G.queen.y, col: '#b4ff6a', label: '균열 여왕' });
   if (G.guardian && !G.guardian.dead) items.push({ x: G.guardian.x, y: G.guardian.y, col: '#c27aff', label: G.guardian.gd.name });
   if (G.core && !G.core.dead) items.push({ x: G.core.x, y: G.core.y, col: '#ff5a7a', label: 'ORPHEUS' });
   const tr = S.track || mainGoal(); if (tr && tr.x !== undefined) items.push({ x: tr.x, y: tr.y, col: '#9fe6ff', label: S.track ? '추적' : '목표' });

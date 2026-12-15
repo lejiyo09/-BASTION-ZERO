@@ -30,7 +30,7 @@ const hasStruct = t => S.structs.some(s => s.type === t && !s.wreck);
 
 // ---------- 적 생성 ----------
 function spawnEnemy(type, x, y, threat, elite) {
-  const BIG = type === 'nest' || type === 'boss' || type === 'guardian' || type === 'pylon' || type === 'core';
+  const BIG = type === 'nest' || type === 'boss' || type === 'guardian' || type === 'queen' || type === 'pylon' || type === 'core';
   if (G.enemies.length >= ENEMY_CAP && !BIG) return null;
   const d = ENEMIES[type];
   if (elite === undefined) elite = !BIG && Math.random() < threat / 380 + ddEliteBonus();
@@ -92,13 +92,13 @@ function hurtEnemy(e, dmg, elem, src, o) {
   if (src === 'p') m *= G.ps.dmg;
   if (src === 's') m *= G.ps.sdmg;
   if (e.markT || e.weakT) m *= compDamageMul(e);
-  if (RS('elitebane') && (e.elite || e.type === 'brute' || e.type === 'guardian' || e.type === 'boss')) m *= 1.18;
+  if (RS('elitebane') && (e.elite || e.type === 'brute' || isBossE(e))) m *= 1.18;
   if (RS('abyss') && (e.type === 'core' || e.type === 'pylon')) m *= 1.4;
   if (e.corrT > 0) m *= e.corrM || 1.35;                       // 부식(산성 웅덩이 · 부식성 박격포)
   if (src === 's' && e.tmark > 0) m *= e.tmarkM || 1.25;       // 표적 지휘탑 표식
   const st = o.st || (src === 's' ? G.curStruct : null);
-  if (st && st.tm === 't_ap' && (e.elite || ENEMIES[e.type].heavy || e.type === 'boss' || e.type === 'guardian')) m *= 1.4;
-  if (o.heavyM && (e.elite || ENEMIES[e.type].heavy || e.type === 'boss' || e.type === 'guardian')) m *= o.heavyM;
+  if (st && st.tm === 't_ap' && (e.elite || ENEMIES[e.type].heavy || isBossE(e))) m *= 1.4;
+  if (o.heavyM && (e.elite || ENEMIES[e.type].heavy || isBossE(e))) m *= o.heavyM;
   // 얼음 + 화염 = 열충격, 얼음 + 물리 = 파쇄
   if (e.frozen > 0) {
     if (elem === 'fire') { m *= 2.5; e.frozen = 0; addText(e.x, e.y - e.r - 10, '열충격!', '#ffb36a', 1.1); }
@@ -108,7 +108,7 @@ function hurtEnemy(e, dmg, elem, src, o) {
     }
   }
   // 보스 · 수호자: 부위 · 방향 · 단계 보정 (bosses2.js)
-  if (e.type === 'boss' || e.type === 'guardian') m *= bossDefMul(e, o, dmg);
+  if (isBossE(e)) m *= bossDefMul(e, o, dmg);
   if (e.type === 'shieldbug') m *= foeShieldMul(e, elem, o);
   if (e.type === 'nest' && e.guards) m *= nestGuardMul(e);
   const dd = dmg * m;
@@ -128,7 +128,7 @@ function hasShardFrost(e) {
   return false;
 }
 function addChill(e, amt) {
-  if (e.type === 'boss' || e.still || e.type === 'guardian') { e.chill = Math.min(60, e.chill + amt * 0.3); return; }
+  if (isBossE(e) || e.still) { e.chill = Math.min(60, e.chill + amt * 0.3); return; }
   e.chill += amt;
   if (e.chill >= 100) { e.chill = 0; e.frozen = e.elite ? 0.8 : 1.5; }
 }
@@ -146,7 +146,7 @@ function killEnemy(e, elem, src, o) {
   S.ult = Math.min(100, S.ult + (e.type === 'nest' ? 15 : e.elite ? 4 : 1));
   // 드롭
   const xp = d.xp * (e.elite ? 5 : 1);
-  if (e.type === 'nest' || e.type === 'boss' || e.type === 'guardian' || e.type === 'pylon' || e.type === 'core') { for (let i = 0; i < 12; i++) dropPickup('xp', e.x + rand(-40, 40), e.y + rand(-40, 40), xp / 12); }
+  if (e.type === 'nest' || isBossE(e) || e.type === 'pylon' || e.type === 'core') { for (let i = 0; i < 12; i++) dropPickup('xp', e.x + rand(-40, 40), e.y + rand(-40, 40), xp / 12); }
   else dropPickup('xp', e.x, e.y, xp);
   let sc = d.scrap * (e.elite ? 6 : 1) * (src === 's' && S.player.traits.scraprain ? 1.5 : 1);
   while (sc > 0) { if (sc >= 1 || Math.random() < sc) dropPickup('scrap', e.x + rand(-14, 14), e.y + rand(-14, 14), Math.min(sc, 5) >= 1 ? Math.min(Math.floor(sc), 5) : 1); sc -= 5; }
@@ -164,6 +164,7 @@ function killEnemy(e, elem, src, o) {
   if (e.ib) ibOnKill(e);
   if (e.type === 'boss') bossKilled(e);
   if (e.type === 'guardian') guardianKilled(e);
+  if (e.type === 'queen') queenKilled(e);
   if (e.type === 'core') coreKilled(e);
   if (e.type === 'pylon') { S.story.pylons[e.pi] = 0; addFx('boom', e.x, e.y, 180, '#c27aff'); logEvent(`공명 첨탑 파괴 (${S.story.pylons.filter(h => h > 0).length}기 남음)`, 'good'); if (!S.story.pylons.some(h => h > 0)) radio('lumen', '모든 첨탑 정지! 방어기의 방어막이 사라졌습니다!'); }
   storyHook('kill', e);
@@ -559,7 +560,7 @@ function turretTarget(s, range, air, mode) {
     if (dd > (range + e.r) ** 2) continue;
     let score = dd;
     if (bl && d2(e.x, e.y, G.beacon.x, G.beacon.y) < G.ps.beaconR ** 2) score -= 1e7;
-    if (e.type === 'boss' || e.type === 'guardian') score -= 2e5;
+    if (isBossE(e)) score -= 2e5;
     if (mode === 'heavy') score = -e.maxhp * (e.elite ? 3 : 1) - (bl && d2(e.x, e.y, G.beacon.x, G.beacon.y) < G.ps.beaconR ** 2 ? 1e7 : 0) + dd * 0.001;
     if (e.type === 'core' && e.shielded) score += 1e8;
     if (e.tmark > 0) score -= 5e6;   // 표적 지휘탑이 지정한 적 우선
@@ -611,7 +612,7 @@ const STRUCT_FN = {
     s._cd = d.rate / rate;
     let dmg = d.dmg * dm;
     const crit = s.mod === 'crit' && Math.random() < 0.35; if (crit) dmg *= 3;
-    const heavy = e => e.elite || e.type === 'boss' || e.type === 'guardian' || e.type === 'brute' || e.type === 'core' || e.type === 'pylon';
+    const heavy = e => e.elite || isBossE(e) || e.type === 'brute' || e.type === 'core' || e.type === 'pylon';
     const ex = s.x + Math.cos(s._aim) * range, ey = s.y + Math.sin(s._aim) * range;
     if (s.mod === 'pierce') {
       // 직선 관통
@@ -812,7 +813,7 @@ function pickTarget(e) {
   if (G.dg || e.ib) return pAlive ? P : null;
   const distP = pAlive ? d2(e.x, e.y, P.x, P.y) : 1e12;
   // 유인 장치: 범위 안의 지상 적은 유인 장치를 우선 공격
-  if (!e.air && !e.under && e.type !== 'boss' && e.type !== 'guardian') {
+  if (!e.air && !e.under && !isBossE(e)) {
     for (const s of G.sGrid.query(e.x, e.y, 340, G.tmp3)) if (s.type === 'decoy' && !s.wreck && d2(s.x, s.y, e.x, e.y) < STRUCTS.decoy.range ** 2) return s;
   }
   if (e.goal && !(e.goal.state === 'ruined')) {
@@ -926,6 +927,7 @@ function updateEnemies(dt0) {
     if (e.type === 'nest') { updateNest(e, dt); continue; }
     if (e.type === 'boss') { updateBoss(e, dt); continue; }
     if (e.type === 'guardian') { updateGuardian(e, dt); continue; }
+    if (e.type === 'queen') { updateQueen(e, dt); continue; }
     if (e.type === 'pylon') { updatePylon(e, dt); continue; }
     if (e.type === 'core') { updateCore(e, dt); continue; }
     if (!e.air && !e.under && !d.fireproof) { const hz = hazAt(e.x, e.y); if (hz && (hz.k === 'lava' || TERR_HAZ_ENEMY[hz.k])) { e.hp -= (hz.k === 'lava' ? 12 : TERR_HAZ_ENEMY[hz.k]) * dt; if (e.hp <= 0) { killEnemy(e, hz.k === 'lava' ? 'fire' : 'phys', 'env'); continue; } } }
