@@ -131,7 +131,7 @@ function genPOI() {
   genDungeonPOI(poi);
   genLinkPOI(poi);
   genTerrPOI(poi);
-  SECTORS.forEach((m, i) => { if (m.outer) secPOI(m, i, mulberry32((S.seed ^ Math.imul(i + 1, 0x9e3779b1)) >>> 0)); });
+  forSectors((m, i) => { if (m.outer) secPOI(m, i, mulberry32((S.seed ^ Math.imul(SKEY(i) + 1, 0x9e3779b1)) >>> 0)); });
   G.poi = poi;
 }
 function genTerrain() {
@@ -244,7 +244,7 @@ function genTerrain() {
   const m_coreChasm = (x, y, R) => d2(x, y, CORE_C.x, CORE_C.y) < (CHASM_R + 260 + R) ** 2;
   genLinksTerrain({ avoid: (x, y, r) => av(x, y, r, false), blocked, circ });
   genBuildings({ free: freeAt, rect, avoid: (x, y, r) => av(x, y, r, false) });
-  SECTORS.forEach((m, i) => { if (m.outer) biomeSector(m, i, mulberry32((S.seed ^ Math.imul(i + 7, 0x85ebca6b)) >>> 0), blocked); });
+  forSectors((m, i) => { if (m.outer) biomeSector(m, i, mulberry32((S.seed ^ Math.imul(SKEY(i) + 7, 0x85ebca6b)) >>> 0), blocked); });
   // 4) 랜드마크 (거대한 실루엣 + 충돌)
   for (const p of G.poi) if (p.k === 'landmark') { G.landmarks.push(p); circ(p.x, p.y, 70, 'landmark'); }
   // 5) 비충돌 장식 (중앙 영역 원점 기준 210 격자 — 이전 버전과 같은 배치)
@@ -393,6 +393,10 @@ function loadGame() {
       try { if (!localStorage.getItem(SAVE_KEY + '_v2_backup')) localStorage.setItem(SAVE_KEY + '_v2_backup', raw); } catch (e) { }
       d = migrateV2(d);
     }
+    if (d.v === 3) { // 15×15 → 30×30: 백업 후 변환
+      try { if (!localStorage.getItem(SAVE_KEY + '_v3_backup')) localStorage.setItem(SAVE_KEY + '_v3_backup', raw); } catch (e) { }
+      d = migrateV3(d);
+    }
     if (d.v !== SAVE_VERSION) return false;
     S = d; normalizeSave(); return true;
   } catch (e) { console.error(e); return false; }
@@ -437,23 +441,17 @@ function migrateV1(d) {
   d.log.unshift({ t: Math.floor(d.time), text: '세계가 확장되었다: 영토 9 → 25. 기존 영토·시설·기록은 그대로 보존되었다.', kind: 'good' });
   return d;
 }
-// v2(5×5, 10000px) → v3(15×15, 30000px): 이전 세계 전체를 중앙 5×5 로 옮긴다 (모든 좌표 +10000, 영토 번호 k → SI(k))
+// v2(5×5, 10000px) → v3(15×15, 30000px): 이전 세계 전체를 그 중앙 5×5 로 옮긴다 (모든 좌표 +10000, 영토 번호 k → v3 번호)
+// 결과는 v3 좌표계. 이어서 migrateV3 가 30×30 으로 옮긴다 (바깥 영토는 그때 생성된다)
 function migrateV2(d) {
-  const OFF = CORE_OX;
+  const OFF = 5 * SECT, SI3 = k => (((k / 5) | 0) + 5) * 15 + (k % 5) + 5;
   const mv = o => { if (o && typeof o.x === 'number' && typeof o.y === 'number') { o.x += OFF; o.y += OFF; } };
   const mvList = a => { if (Array.isArray(a)) a.forEach(mv); };
-  const remap = k => (typeof k === 'number' && k >= 0 && k < 25) ? SI(k) : k;
-  // 영토
-  const rng = mulberry32(((d.seed || 1) ^ 0x7a3c19e5) >>> 0);
-  const old = d.sectors || [];
-  d.sectors = SECTORS.map((m, i) => {
-    if (m.c25 !== undefined && old[m.c25]) {
-      const s = old[m.c25];
-      mv(s.site); mvList(s.nests); mvList(s.caches); mv(s.survivor); mv(s.outpost);
-      return s;
-    }
-    return genSector(i, rng, m);
-  });
+  const remap = k => (typeof k === 'number' && k >= 0 && k < 25) ? SI3(k) : k;
+  // 영토: 이전 25개만 v3 자리에 둔다 (나머지는 migrateV3 에서 생성)
+  const old = d.sectors || [], sec = new Array(225).fill(null);
+  old.forEach((s, k) => { if (!s) return; mv(s.site); mvList(s.nests); mvList(s.caches); mv(s.survivor); mv(s.outpost); sec[SI3(k)] = s; });
+  d.sectors = sec;
   // 플레이어 · 요새 · 시설
   mv(d.player);
   const f = d.fortress; mv(f); if (f.tx != null) { f.tx += OFF; f.ty += OFF; } mvList(f.route);
@@ -470,16 +468,65 @@ function migrateV2(d) {
   if (d.story) { mvList(d.story.extraCaches); }
   // 랜드마크 발견 기록 (영토 번호 키)
   if (d.landmarksSeen) { const n = {}; for (const k in d.landmarksSeen) n[remap(+k)] = d.landmarksSeen[k]; d.landmarksSeen = n; }
-  // 안개: 40×40(250px) → 120×120 의 중앙에 그대로 옮긴다
+  // 안개: 40×40(250px) → 120×120 의 중앙
   if (d.fog && d.fog.length === 1600) {
-    const N = WORLD / 250, a = new Array(N * N).fill('0');
+    const N = 120, a = new Array(N * N).fill('0');
     for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) a[(y + 40) * N + x + 40] = d.fog[y * 40 + x];
     d.fog = a.join('');
   } else d.fog = '';
   d.v = 3;
   d._migrated = true;
   d.log = d.log || [];
-  d.log.unshift({ t: Math.floor(d.time || 0), text: '세계가 확장되었다: 영토 25 → 225 (15×15). 기존 세계는 중앙에 그대로 보존되었고, 바깥으로 새 지역이 열렸다.', kind: 'good' });
+  d.log.unshift({ t: Math.floor(d.time || 0), text: '세계가 확장되었다: 영토 25 → 225 (15×15). 기존 세계는 중앙에 그대로 보존되었다.', kind: 'good' });
+  return d;
+}
+// v3(15×15, 30000px) → v4(30×30, 60000px): 15×15 세계 전체를 중앙(칸 7~21)으로 옮긴다.
+// 모든 바깥 세계 좌표 +14000, 영토 번호 j → S15(j). 저장된 영토 상태(둥지·보급·기지·생존자)는 그대로, 새 개척지 675칸만 생성한다.
+// 장비 · 가방 · 연구 · 설계도 · 동료 · 비콘 등 좌표가 없는 데이터는 손대지 않는다.
+function migrateV3(d) {
+  const OFF = O15X, OLDW = W15 * SECT;
+  const seen = new Set();
+  // 좌표 객체 하나 (바깥 세계 범위에 있는 것만)
+  const mv = o => { if (o && typeof o.x === 'number' && typeof o.y === 'number' && !seen.has(o) && o.x >= -50 && o.x <= OLDW + 50 && o.y >= -50 && o.y <= OLDW + 50) { seen.add(o); o.x += OFF; o.y += OFF; } };
+  // 하위 트리 전체에서 {x, y} 를 찾아 옮긴다 (tx/ty 쌍도)
+  const deep = (o, depth = 0) => {
+    if (!o || typeof o !== 'object' || depth > 6) return;
+    if (Array.isArray(o)) { for (const v of o) deep(v, depth + 1); return; }
+    mv(o);
+    if (typeof o.tx === 'number' && typeof o.ty === 'number') { o.tx += OFF; o.ty += OFF; }
+    for (const k in o) if (o[k] && typeof o[k] === 'object') deep(o[k], depth + 1);
+  };
+  const remap = j => (typeof j === 'number' && j >= 0 && j < 225) ? S15(j) : j;
+  // 영토
+  const rng = mulberry32(((d.seed || 1) ^ 0x3c6ef372) >>> 0), old = d.sectors || [];
+  d.sectors = SECTORS.map((m, i) => {
+    const s = m.k15 !== undefined ? old[m.k15] : null;
+    if (s) { deep(s); return s; }
+    return genSector(i, rng, m);
+  });
+  // 바깥 세계 좌표를 가진 모든 하위 트리
+  deep(d.player); deep(d.fortress); deep(d.structs); deep(d.cmd); deep(d.merchant); deep(d.track);
+  deep(d.ground); deep(d.lootBags); deep(d.story); deep(d.wev); deep(d.colony);
+  if (d.bldPos) for (const k in d.bldPos) mv(d.bldPos[k]);
+  // 영토 번호 참조
+  if (d.colony) {
+    for (const r of d.colony.residents || []) if (r.home !== 'f') r.home = remap(r.home);
+    for (const sc of d.colony.scouts || []) sc.sec = remap(sc.sec);
+  }
+  if (d.merchant) d.merchant.sec = remap(d.merchant.sec);
+  if (d.wev) for (const e of d.wev.list || []) { e.sec = remap(e.sec); e.from = remap(e.from); e.to = remap(e.to); }
+  if (d.story && typeof d.story.baseSec === 'number') d.story.baseSec = remap(d.story.baseSec);
+  if (d.landmarksSeen) { const n = {}; for (const k in d.landmarksSeen) n[remap(+k)] = d.landmarksSeen[k]; d.landmarksSeen = n; }
+  // 안개: 120×120 → 240×240 의 칸 56~175
+  if (d.fog && d.fog.length === 14400) {
+    const N = WORLD / FOGC, a = new Array(N * N).fill('0'), o = OFF / FOGC;
+    for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) a[(y + o) * N + x + o] = d.fog[y * 120 + x];
+    d.fog = a.join('');
+  } else d.fog = '';
+  d.v = 4;
+  d._migrated = true;
+  d.log = d.log || [];
+  d.log.unshift({ t: Math.floor(d.time || 0), text: '세계가 확장되었다: 영토 225 → 900 (30×30). 기존 세계는 중앙에 그대로 보존되었고, 바깥으로 미개척 변경이 열렸다.', kind: 'good' });
   return d;
 }
 // 누락 필드 보정 (구버전·부분 저장 대비)

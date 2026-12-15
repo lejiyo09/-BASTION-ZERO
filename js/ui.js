@@ -193,7 +193,7 @@ function fogCanvas() {
 }
 const BIOME_MAPCOL = { volcano: '#4a2e22', snow: '#7a8894', forest: '#2e3c22', city: '#4a4a4e', abyss: '#2a1838' };
 // 지도 지형층: 1px = 25 월드 단위로 한 번만 구워 둔다 (지형이 바뀔 때만 다시)
-const MAPB = 25;
+const MAPB = 50;
 function mapBase() {
   if (G.mapBase) return G.mapBase;
   const n = WORLD / MAPB, cv = document.createElement('canvas'); cv.width = cv.height = n;
@@ -270,7 +270,7 @@ function drawMinimap(dt) {
   drawWorldMapTo(c.getContext('2d'), c.width, { win: { x0: clamp(P.x - s / 2, 0, WORLD - s), y0: clamp(P.y - s / 2, 0, WORLD - s), s } });
 }
 // 큰 지도: 확대(휠) · 끌어서 이동 · 클릭으로 영토 선택
-const MAP_ZOOMS = [WORLD, 18000, 10000, 6000];
+const MAP_ZOOMS = [WORLD, 30000, 18000, 10000, 6000];
 function mapWin() {
   const s = MAP_ZOOMS[G.mapZ ?? 1];
   G.mapCx = clamp(G.mapCx ?? S.player.x, s / 2, WORLD - s / 2); G.mapCy = clamp(G.mapCy ?? S.player.y, s / 2, WORLD - s / 2);
@@ -716,7 +716,7 @@ function renderMap() {
   const relay = m.relay ? `<div class="row"><span>중계 장치</span><b>${RELAYS[m.relay].name} — ${{ unknown: '미발견', found: '발견', weak: '군락 약화', guardian: '수호자', ready: '가동 대기', done: '복구 완료' }[S.story.relays[m.relay].st]}</b></div>` : '';
   const pts = proute ? proute.filter(p => !p.tunnelExit) : null;
   $('mapside').innerHTML = `<h3>${m.name}</h3>
-    <p class="dsc">${BIOMES[m.biome].name} · ${m.region === 'center' ? '중앙 영역' : m.region === 'core' ? '핵심 위험 영역' : m.region === 'far' ? '변경 오지' : '외곽 영역'} — ${BIOMES[m.biome].fx}</p>
+    <p class="dsc">${BIOMES[m.biome].name} · ${m.region === 'center' ? '중앙 영역' : m.region === 'core' ? '핵심 위험 영역' : m.region === 'frontier' ? '미개척 변경' : m.region === 'far' ? '변경 오지' : '외곽 영역'} — ${BIOMES[m.biome].fx}</p>
     <div class="row"><span>상태</span><b>${known ? ow : '미탐사'}</b></div>
     <div class="row"><span>위협</span><b>${known ? Math.round(s.threat) : '?'}</b></div>
     ${known ? `<div class="row"><span>군락 · 폐허</span><b>${alive} · ${s.caches.filter(c => !c.done).length}</b></div>` : ''}

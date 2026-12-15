@@ -35,14 +35,14 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 class Grid {
   constructor(size, cell) {
     this.cell = cell; this.n = Math.ceil(size / cell);
-    this.cells = new Array(this.n * this.n);
-    for (let i = 0; i < this.cells.length; i++) this.cells[i] = [];
+    this.cells = new Array(this.n * this.n); // 셀 배열은 처음 쓸 때 만든다 (60000px 세계에서 메모리 절약)
     this.used = [];
   }
   clear() { for (const i of this.used) this.cells[i].length = 0; this.used.length = 0; }
   add(o) {
     const n = this.n, cx = clamp((o.x / this.cell) | 0, 0, n - 1), cy = clamp((o.y / this.cell) | 0, 0, n - 1);
-    const i = cy * n + cx, c = this.cells[i];
+    const i = cy * n + cx; let c = this.cells[i];
+    if (!c) c = this.cells[i] = [];
     if (c.length === 0) this.used.push(i);
     c.push(o);
   }
@@ -52,7 +52,7 @@ class Grid {
     const x0 = clamp(((x - r) / cs) | 0, 0, n - 1), x1 = clamp(((x + r) / cs) | 0, 0, n - 1);
     const y0 = clamp(((y - r) / cs) | 0, 0, n - 1), y1 = clamp(((y + r) / cs) | 0, 0, n - 1);
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
-      const c = this.cells[cy * n + cx];
+      const c = this.cells[cy * n + cx]; if (!c) continue;
       for (let k = 0; k < c.length; k++) out.push(c[k]);
     }
     return out;

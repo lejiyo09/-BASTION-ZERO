@@ -303,11 +303,11 @@ const TPOI = {
   terminal:  { name: '고대 단말기',      act: '문양 해독',    rew: { crystal: 5, parts: 1 }, amb: ['disruptor', 'splitter'], lore: '문양은 인간의 것이 아니다. 하지만 LUMEN 은 그 일부를 읽어 냈다: "망은 우리가 먼저 엮었다."' },
 };
 function genTerrPOI(poi) {
-  SECTORS.forEach((m, i) => {
+  forSectors((m, i) => {
     const T = terrOf(i); if (!m.outer || !T.tpoi || !TPOI[T.tpoi]) return;
-    const rng = mulberry32((S.seed ^ Math.imul(i + 29, 0x2545f491)) >>> 0), o = sectorOrigin(i);
+    const key = SKEY(i), rng = mulberry32((S.seed ^ Math.imul(key + 29, 0x2545f491)) >>> 0), o = sectorOrigin(i);
     if (rng() > 0.7) return; // 일부 영토만
-    poi.push({ k: 'tpoi', id: 'tp' + i, kind: T.tpoi, sec: i, x: o.x + 330 + rng() * (SECT - 660), y: o.y + 330 + rng() * (SECT - 660), r: 70 });
+    poi.push({ k: 'tpoi', id: 'tp' + key, kind: T.tpoi, sec: i, x: o.x + 330 + rng() * (SECT - 660), y: o.y + 330 + rng() * (SECT - 660), r: 70 });
   });
 }
 function tpoiInteracts(cand) {

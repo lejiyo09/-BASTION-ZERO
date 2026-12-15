@@ -5,16 +5,19 @@
 // ============================================================
 
 // ---------- 하나의 연속 세계 ----------
-// 15×15 영토 단위(각 2000px)로 나뉜 30000×30000 연속 월드. 영토는 전략 단위일 뿐 실제 공간은 이어져 있다.
-// 이전 세계(5×5)는 그대로 중앙 5×5 에 놓인다: 이전 영토 k → SI(k)
-const SECT = 2000, GW = 15, GH = 15, WORLD = SECT * GW;
-const CORE_N = 5, CORE_OFF = 5, CORE_OX = CORE_OFF * SECT; // 중앙 영역의 시작 칸 / 좌표 오프셋(10000)
-// 건물 내부 공간: 플레이 가능한 세계(WORLD) 동쪽 바깥의 별도 띠(x 30000~32000). 바깥 세계와 같은 좌표계라 실내에 있어도 바깥은 계속 돌아간다
+// 30×30 영토 단위(각 2000px)로 나뉜 60000×60000 연속 월드. 영토는 전략 단위일 뿐 실제 공간은 이어져 있다.
+// 이전 15×15 세계는 그대로 칸 7~21 에 놓인다: 이전 영토 j → S15(j), 이전 좌표 + 14000
+// 이전 5×5 세계(중앙 영역)는 그 안의 중앙 5×5 에 놓인다: 이전 영토 k → SI(k)
+const SECT = 2000, GW = 30, GH = 30, WORLD = SECT * GW;
+const W15 = 15, O15 = 7, O15X = O15 * SECT; // 이전 15×15 세계의 시작 칸 / 좌표 오프셋(14000)
+const S15 = j => (((j / W15) | 0) + O15) * GW + (j % W15) + O15;
+const CORE_N = 5, CORE_OFF = 5 + O15, CORE_OX = CORE_OFF * SECT; // 중앙 영역의 시작 칸 / 좌표 오프셋(24000)
+// 건물 내부 공간: 플레이 가능한 세계(WORLD) 동쪽 바깥의 별도 띠(x WORLD~WORLD+2000). 바깥 세계와 같은 좌표계라 실내에 있어도 바깥은 계속 돌아간다
 const PHYS = WORLD + 2000, IPLANE_X = WORLD + 1000;
 const SI = k => (((k / CORE_N) | 0) + CORE_OFF) * GW + (k % CORE_N) + CORE_OFF;
 const GRID = GW; // 이전 코드 호환
 const SAVE_KEY = 'bastion_zero_save_v1'; // 키는 유지: 기존 저장을 그대로 읽고 v2 로 변환
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 const SETTINGS_KEY = 'bastion_zero_settings';
 
 const ELEM = {
@@ -94,6 +97,8 @@ const TERR_NAMES = {
   industrial:{ a: ['녹슨', '멈춘', '검은 연기', '폐쇄된', '불 꺼진', '오염된'], b: ['산업단지', '공장 지대', '정유 시설', '조선소', '화학 단지', '물류 기지'] },
   ancient:{ a: ['봉인된', '잊혀진', '고대의', '침묵의', '이름 없는', '별빛'], b: ['유적', '신전 터', '석조 회랑', '고대 시설', '기둥 숲', '관문 지대'] },
 };
+// 개척지 전용 수식어 (이전 영토 이름 계산에는 쓰이지 않는다 — 이전 이름 보존)
+const FRONT_A = ['외딴', '끝자락', '최외곽', '잊힌', '흐린', '황폐한', '어두운', '깊은', '고요한', '저주받은', '무너진', '검은', '먼', '끝없는', '굶주린', '부서진', '울부짖는', '마지막', '그림자', '피로 물든'];
 function pickTerr(i, fam) { const L = TERR_BY_FAM[fam] || [[TERR_DEFAULT[fam] || 'volcanic', 1]]; let r = sectorHash(i, 31); for (const [k, w] of L) { if (r < w) return k; r -= w; } return L[0][0]; }
 
 // ---------- 중앙 영토 (이전 세계, index = gy*5 + gx) ----------
@@ -143,8 +148,9 @@ const OUTER_NAMES = {
 };
 const OUTER_LANDMARK = { snow: ['colossus', 'spires', 'observatory'], forest: ['deadtree'], city: ['tower'], volcano: ['skull', 'forge', 'wreck'] };
 function sectorHash(i, k) { let h = (i * 374761393 + k * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
-function outerSector(i) {
-  const gx = i % GW, gy = (i / GW) | 0, cx = gx - 7, cy = gy - 7, ring = Math.max(Math.abs(cx), Math.abs(cy)) - 2; // 1~5
+// i: 해시 키 (이전 15×15 영토는 이전 번호 — 이름·생물군계·지형이 그대로 유지된다) · gx, gy, C: 격자 좌표와 중심 칸
+function outerSector(i, gx, gy, C) {
+  const cx = gx - C, cy = gy - C, ring = Math.max(Math.abs(cx), Math.abs(cy)) - 2; // 1~5: 이전 세계 · 6~13: 개척지
   const ang = Math.atan2(cy, cx);
   // 방향 가중치 + 해시 흔들림
   const w = { city: Math.cos(ang), volcano: Math.sin(ang), forest: -Math.cos(ang), snow: -Math.sin(ang) };
@@ -152,23 +158,38 @@ function outerSector(i) {
   let biome = 'volcano', best = -9; for (const k in w) if (w[k] > best) { best = w[k]; biome = k; }
   const N = OUTER_NAMES[biome], a = N.a[(sectorHash(i, 11) * N.a.length) | 0], b = N.b[(sectorHash(i, 12) * N.b.length) | 0];
   const lm = sectorHash(i, 13) < 0.45 ? OUTER_LANDMARK[biome][(sectorHash(i, 14) * OUTER_LANDMARK[biome].length) | 0] : 'none';
-  const threat = Math.round(22 + ring * 9 + sectorHash(i, 15) * 10);
+  const threat = ring <= 5 ? Math.round(22 + ring * 9 + sectorHash(i, 15) * 10) : Math.round(Math.min(98, 60 + (ring - 6) * 4 + sectorHash(i, 15) * 10));
   const terr = pickTerr(i, biome), TN = TERR_NAMES[terr];
   const nm = TN ? TN.a[(sectorHash(i, 11) * TN.a.length) | 0] + ' ' + TN.b[(sectorHash(i, 12) * TN.b.length) | 0] : a + ' ' + b;
   const lmT = TERRAINS[terr].lm; const lm2 = lm === 'none' || !lmT.length ? lm : lmT[(sectorHash(i, 14) * lmT.length) | 0];
-  return { name: nm, biome, terr, region: ring >= 4 ? 'far' : 'outer', owner: 'enemy', threat, nests: 1 + ((sectorHash(i, 16) * (ring >= 3 ? 3 : 2)) | 0) + (ring >= 5 ? 1 : 0), landmark: lm2, ring, outer: true };
+  return { name: nm, biome, terr, region: ring >= 6 ? 'frontier' : ring >= 4 ? 'far' : 'outer', owner: 'enemy', threat, nests: 1 + ((sectorHash(i, 16) * (ring >= 3 ? 3 : 2)) | 0) + (ring >= 5 ? 1 : 0), landmark: lm2, ring, outer: true };
 }
 const SECTORS = (() => {
   const a = new Array(GW * GH);
   CORE25.forEach((m, k) => { a[SI(k)] = Object.assign({ c25: k, ring: 0, terr: TERR_DEFAULT[m.biome] }, m); });
   const used = new Set(CORE25.map(m => m.name));
+  const name = (m, gx, gy, C) => { if (used.has(m.name)) { m.name += ' ' + (gy < C ? '북' : gy > C ? '남' : '') + (gx < C ? '서' : gx > C ? '동' : '') + '부'; let n = 2; const b = m.name; while (used.has(m.name)) m.name = b + ' ' + n++; } used.add(m.name); };
+  // 1) 이전 15×15 세계 (이전 번호 순서로 — 이름이 그대로 유지된다)
+  for (let j = 0; j < W15 * W15; j++) {
+    const i = S15(j); if (a[i]) { a[i].k15 = j; continue; }
+    const gx = j % W15, gy = (j / W15) | 0, m = outerSector(j, gx, gy, 7);
+    name(m, gx, gy, 7); m.k15 = j; a[i] = m;
+  }
+  // 2) 개척지 (30×30 의 바깥 675칸)
   for (let i = 0; i < a.length; i++) if (!a[i]) {
-    const m = outerSector(i);
-    if (used.has(m.name)) { const gx = i % GW, gy = (i / GW) | 0; m.name += ' ' + (gy < 7 ? '북' : gy > 7 ? '남' : '') + (gx < 7 ? '서' : gx > 7 ? '동' : '') + '부'; let n = 2; const b = m.name; while (used.has(m.name)) m.name = b + ' ' + n++; }
-    used.add(m.name); a[i] = m;
+    const gx = i % GW, gy = (i / GW) | 0, m = outerSector(1000 + i, gx, gy, 14);
+    // 개척지: 이름이 겹치면 같은 지형 어휘의 다른 조합을 먼저 시도한다
+    const P = TERR_NAMES[m.terr] || OUTER_NAMES[m.biome], PA = P.a.concat(FRONT_A);
+    for (let t = 1; t < 60 && used.has(m.name); t++) m.name = PA[(sectorHash(1000 + i, 40 + t * 2) * PA.length) | 0] + ' ' + P.b[(sectorHash(1000 + i, 41 + t * 2) * P.b.length) | 0];
+    name(m, gx, gy, 14); m.frontier = true; a[i] = m;
   }
   return a;
 })();
+// 영토의 고정 키: 이전 15×15 영토는 이전 번호(시드·건물 번호가 그대로 유지된다), 개척지는 1000 + 번호
+// 생성 순서: 이전 15×15 영토를 이전 번호 순서로 먼저, 그다음 개척지 (이전 영토의 배치 충돌 판정이 그대로 유지된다)
+const SECT_ORDER = (() => { const o = []; for (let j = 0; j < 225; j++) o.push(S15(j)); for (let i = 0; i < GW * GH; i++) if (SECTORS[i].k15 === undefined) o.push(i); return o; })();
+function forSectors(fn) { for (const i of SECT_ORDER) fn(SECTORS[i], i); }
+function SKEY(i) { const k = SECTORS[i].k15; return k !== undefined ? k : 1000 + i; }
 const CORE_IDX = CORE25.map((m, k) => SI(k)); // 이전 세계 영토 순서(지형 생성 순서 보존용)
 const START_SECTOR = SI(22), CORE_SECTOR = SI(12), SIGNAL_SECTOR = SI(17);
 const LAIR_SECTOR = SECTORS.findIndex(s => s.lair);
