@@ -32,7 +32,7 @@ function invNormalize() {
       ammo: { light: 120, shell: 36, heavy: 40, special: 8 } };
     const ws = (P.weapons || []).slice();
     ws.forEach((w, i) => { const it = newItem('wpn', w.id, w.evo ? 2 : 0, { src: '초기 장비', raw: false, noAff: true }); if (i < 2) S.inv.eq.w[i] = it; else S.inv.stash.push(it); });
-    if (!S.inv.eq.w[1]) S.inv.eq.w[1] = newItem('wpn', S.inv.eq.w[0] && S.inv.eq.w[0].b === 'revolver' ? 'scatter' : 'revolver', 0, { src: '초기 장비', raw: false, noAff: true });
+    if (!S.inv.eq.w[1] && !(S.time < 1 && S.inv.eq.w[0] && S.inv.eq.w[0].b === 'scatter' && ws.length === 1)) S.inv.eq.w[1] = newItem('wpn', S.inv.eq.w[0] && S.inv.eq.w[0].b === 'revolver' ? 'scatter' : 'revolver', 0, { src: '초기 장비', raw: false, noAff: true }); // 새 게임은 산탄총 1정만
     for (const w of S.inv.eq.w) if (w && isGun(w)) w.mag = gunStats(w).mag;
     S.inv.eq.armor = newItem('arm', 'jacket', 0, { src: '초기 장비', raw: false, noAff: true });
     bagAdd(newItem('med', 'medkit', 0, { n: 3, raw: false })); bagAdd(newItem('med', 'bandage', 0, { n: 4, raw: false }));

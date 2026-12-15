@@ -65,7 +65,7 @@ Object.assign(RESEARCH, {
   d_frame2:  { field: 'defense', name: '포탑 구조 강화 II', tier: 1, cost: { alloy: 4 }, rp: 45, desc: '모든 공격·방어 시설과 방벽(기존·신규)이 구조 Lv2 — 체력·사거리·위력 상승, 특화 개조 선택 개방' },
   d_eng:     { field: 'defense', name: '공병 교본',       tier: 2, cost: { alloy: 5, bio: 2 }, rp: 100, need: ['ammo'], desc: '시설 피해 +12%, 시설 체력 +10%' },
   d_fieldfix:{ field: 'defense', name: '응급 수리 프로토콜', tier: 2, cost: { alloy: 4, bio: 4 }, rp: 110, need: ['autorep'], desc: '모든 시설이 초당 최대 체력 1% 추가 회복' },
-  d_design:  { field: 'defense', name: '포탑 설계 해석',  tier: 2, cost: { alloy: 6, crystal: 4 }, rp: 120, need: ['ammo'], bpItem: ['tesla', 'frost', 'mortar'], desc: '전격탑 · 빙결 장치 · 중포 설계도 중 아직 없는 것을 지급 (본진·연구소에서 등록)' },
+  d_design:  { field: 'defense', name: '도면 해석 공학',  tier: 2, cost: { alloy: 6, crystal: 4 }, rp: 120, need: ['ammo'], desc: '파밍한 시설 도면의 해석 연구 재료 -30%, 연구량 -40%' },
   d_frame3:  { field: 'defense', name: '포탑 구조 강화 III', tier: 3, cost: { alloy: 10, crystal: 5, bio: 2 }, rp: 170, need: ['d_frame2'], desc: '모든 공격·방어 시설과 방벽이 구조 Lv3 — 포탑 모듈 슬롯 개방' },
   d_tmodlib: { field: 'defense', name: '포탑 모듈 설계', tier: 3, cost: { alloy: 6, crystal: 6 }, rp: 150, need: ['d_frame3'], bp: ['tmod:t_cap', 'tmod:t_lens', 'tmod:t_rep'], desc: '포탑 모듈 설계 등록: 과충전 축전기 · 장거리 렌즈 · 자가 수복 회로 (부품 조립 공장)' },
   // ④ 요새 공학
@@ -205,7 +205,19 @@ function growthNormalize() {
 }
 
 // ---------- HUD: 연구 상태 ----------
-function researchAvailCount() { let n = 0; for (const k in RESEARCH) if (researchState(k) === 'open') n++; return n; }
+function researchAvailCount() { let n = 0; for (const k in RESEARCH) if (researchState(k) === 'open') n++; for (const t in (S.research.bpq || {})) if (researchState('bp:' + t) === 'open') n++; return n; }
+
+// ---------- 도면 해석: 파밍한 시설(포탑) 도면 → 연구 → 건설 해금 ----------
+function bpFieldOf(t) { const c = STRUCTS[t].cat; return c === 'sup' ? 'fort' : c === 'prod' ? 'industry' : 'defense'; }
+function bpResDef(t) {
+  const d = STRUCTS[t]; if (!d) return null;
+  const k = RS('d_design') ? 0.7 : 1, adv = d.adv ? 1 : 0, cost = {};
+  cost.alloy = Math.max(1, Math.round((2 + d.cost / 25 + adv * 3) * k));
+  if (d.elem === 'bolt' || d.elem === 'ice' || d.elem === 'abyss' || d.cat === 'sup' || adv) cost.crystal = Math.max(1, Math.round((1 + d.cost / 60 + adv * 2) * k));
+  if (d.elem === 'poison' || d.elem === 'fire') cost.bio = Math.max(1, Math.round((1 + d.cost / 70) * k));
+  return { name: `도면 해석: ${d.name}`, field: bpFieldOf(t), tier: 0, cost, rp: Math.round((40 + d.cost * 0.5 + adv * 40) * (RS('d_design') ? 0.6 : 1)), desc: `${d.role} — 완료하면 건설 목록에 추가`, bpStruct: t };
+}
+function bpQueue() { return Object.keys((S.research && S.research.bpq) || {}).filter(t => STRUCTS[t]); }
 let labHudT = 0;
 function updateLabHud(dt) {
   labHudT -= dt; if (labHudT > 0) return; labHudT = 0.25;

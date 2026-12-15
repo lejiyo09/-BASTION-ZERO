@@ -76,6 +76,7 @@ const techLv = k => (S && S.research && S.research.tlv && S.research.tlv[k]) || 
 // 연구 정의: 일반 연구 또는 'tl:종류' (다음 단계 포탑 기술)
 function resDef(id) {
   if (!id) return null;
+  if (id.startsWith('bp:')) return bpResDef(id.slice(3));
   if (id.startsWith('tl:')) { const k = id.slice(3), T = TECH[k]; if (!T) return null; const l = techLv(k); return { name: `${T.name} ${l + 1}단계`, tier: 0, cost: T.cost(l), rp: T.rp(l), desc: `모든 포탑(기존·신규) ${T.unit} +${Math.round(T.per * 100)}% (누적 +${Math.round(T.per * 100 * (l + 1))}%)`, tech: k }; }
   return RESEARCH[id];
 }
@@ -100,6 +101,7 @@ function researchState(id) {
   const R = resDef(id);
   if (S.research.cur === id || (S.research.slot2 && S.research.slot2.id === id)) return 'cur';
   if (R.tech) return techLv(R.tech) >= TECH[R.tech].max ? 'done' : 'open';
+  if (R.bpStruct) return S.unlocks[R.bpStruct] ? 'done' : S.research.bpq && S.research.bpq[R.bpStruct] ? 'open' : 'locked';
   if (S.research.done[id]) return 'done';
   if ((R.need || []).some(n => !S.research.done[n])) return 'locked';
   if (R.gate && !R.gate()) return 'gated';
@@ -136,10 +138,12 @@ function researchRate(id) {
 }
 function finishResearch(id, slot) {
   const D = resDef(id);
-  if (D.tech) S.research.tlv[D.tech]++; else S.research.done[id] = true;
+  if (D.tech) S.research.tlv[D.tech]++;
+  else if (D.bpStruct) { S.unlocks[D.bpStruct] = true; delete S.research.bpq[D.bpStruct]; if (typeof buildHud === 'function') buildHud(); }
+  else S.research.done[id] = true;
   if (slot === 2) S.research.slot2 = null;
   else { S.research.cur = null; S.research.prog = 0; S.research.paid = null; if (S.research.slot2) { const q = S.research.slot2; S.research.cur = q.id; S.research.prog = q.prog; S.research.paid = q.paid; S.research.slot2 = null; } }
-  if (!D.tech) researchUnlockFx(id);
+  if (!D.tech && !D.bpStruct) researchUnlockFx(id);
   refreshStats(); G.pwT = 0;
   if (id === 'medicine') S.player.hp = Math.min(G.ps.maxhp, S.player.hp + 25);
   logEvent(`연구 완료: ${D.name} — ${D.desc}`, 'good');
@@ -227,8 +231,14 @@ function renderResearch() {
   if (R.cur) h += curBlock(R.cur, R.prog, 1);
   if (R.slot2) h += curBlock(R.slot2.id, R.slot2.prog, 2);
   h += `<div class="rtabs">${FIELD_ORDER.map(f => { const F = LAB_FIELDS[f], st = fieldStats(f); return `<button class="rtab ${f === tab ? 'on' : ''}" data-tab="${f}" style="--c:${F.col}"><b>${F.name}</b><small>${st.done}/${st.all}${st.open ? ` · 가능 ${st.open}` : ''}</small></button>`; }).join('')}</div>`;
-  h += `<p class="dsc">${LAB_FIELDS[tab].desc}</p>`;
   const busy = !resFree();
+  // 등록한 시설 도면 (모든 탭 위에 표시)
+  const bq = bpQueue();
+  h += `<h4>도면 해석 <small>파밍한 시설 도면을 본진·연구소에서 등록 → 여기서 연구하면 건설 가능</small></h4>`;
+  if (bq.length) { h += '<div class="rgrid">'; for (const t of bq) { const id = 'bp:' + t, X = resDef(id), st = researchState(id), c = resCost(id), aff = canAfford(c);
+      h += `<button class="rnode ${st} bpn" data-r="${id}" ${st !== 'open' || busy || !aff ? 'disabled' : ''}><b>${X.name}</b><em>${X.desc}</em>${st === 'cur' ? '<i>진행 중</i>' : `<i class="av">${aff ? '연구 가능' : '재료 대기'}</i><span class="rcs">${costHtml(c)} <span class="rc" style="--c:#ffd36a">${X.rp}</span></span>`}</button>`; } h += '</div>'; }
+  else h += `<p class="dsc">등록된 도면이 없다. 건물(군수고·연구소·발전소·벙커 등)을 수색하면 포탑 도면을 찾을 수 있다.</p>`;
+  h += `<p class="dsc">${LAB_FIELDS[tab].desc}</p>`;
   if (tab === 'defense') {
     h += `<h4>포탑 기술 <small>반복 연구 — 지금 있는 포탑과 앞으로 지을 모든 포탑에 바로 적용</small></h4><div class="rgrid">`;
     for (const k in TECH) {

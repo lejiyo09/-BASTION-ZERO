@@ -281,7 +281,7 @@ function drawWorldMapTo(g, W, opt) {
   // 추적 경로
   const P = S.player, tr = S.track || mainGoal();
   if (tr && tr.x !== undefined) {
-    const route = routeBetween(P.x, P.y, tr.x, tr.y);
+    const route = G.trRoute && !G.dg && !G.ib ? G.trRoute : null;
     g.strokeStyle = '#9fe6ff'; g.lineWidth = big ? 2.5 : 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(P.x * sc, P.y * sc);
     for (const p of route || [tr]) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]);
     g.strokeStyle = '#9fe6ff'; g.beginPath(); g.arc(tr.x * sc, tr.y * sc, 6 * R, 0, TAU); g.stroke();
@@ -787,10 +787,12 @@ function renderSettings() {
     <div class="srow"><span>고대비 커서</span><button class="sbtn ${SETTINGS.hcCursor ? 'on' : ''}" id="s_hc">${SETTINGS.hcCursor ? '켜짐' : '꺼짐'}</button></div>
     <div class="srow"><span>시스템 커서 사용</span><button class="sbtn ${SETTINGS.sysCursor ? 'on' : ''}" id="s_sys">${SETTINGS.sysCursor ? '켜짐' : '꺼짐'}</button></div>
     <div class="srow"><span>소리</span><button class="sbtn ${SFX.on ? 'on' : ''}" id="s_snd">${SFX.on ? '켜짐' : '꺼짐'}</button></div>
+    <div class="srow"><span>튜토리얼 안내 카드 · 도움말</span><button class="sbtn ${SETTINGS.tutor !== false ? 'on' : ''}" id="s_tutor">${SETTINGS.tutor !== false ? '켜짐' : '꺼짐'}</button></div>
     <div class="srow"><span>첫 기지 방어전 자동 시작 (준비 90초)</span><button class="sbtn ${SETTINGS.proAuto ? 'on' : ''}" id="s_pauto">${SETTINGS.proAuto ? '켜짐' : '꺼짐'}</button></div>`;
   $('settings').querySelectorAll('[data-cs]').forEach(b => b.onclick = () => { SETTINGS.cursorSize = +b.dataset.cs; saveSettings(); applyCursorSettings(); renderSettings(); });
   $('s_hc').onclick = () => { SETTINGS.hcCursor = !SETTINGS.hcCursor; saveSettings(); applyCursorSettings(); renderSettings(); };
   $('s_sys').onclick = () => { SETTINGS.sysCursor = !SETTINGS.sysCursor; saveSettings(); applyCursorSettings(); renderSettings(); };
   $('s_snd').onclick = () => { SFX.on = !SFX.on; SETTINGS.sound = SFX.on; saveSettings(); renderSettings(); };
+  $('s_tutor').onclick = () => { SETTINGS.tutor = SETTINGS.tutor === false; saveSettings(); renderSettings(); };
   $('s_pauto').onclick = () => { SETTINGS.proAuto = !SETTINGS.proAuto; saveSettings(); renderSettings(); if (typeof proOn === 'function' && proOn('defense') && !G.proDef && !S.story.defFail) G.proDefT = proAutoT(); };
 }

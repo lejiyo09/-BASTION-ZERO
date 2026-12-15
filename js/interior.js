@@ -97,7 +97,7 @@ function genBuildings(ctx) {
     const key = SKEY(i), rng = mulberry32((S.seed ^ Math.imul(key + 13, 0x27d4eb2d)) >>> 0);
     const o = sectorOrigin(i), core = m.c25 !== undefined;
     const T = terrOf(i);
-    let n = core ? (rng() < 0.75 ? 1 : 2) : 2 + Math.floor(rng() * 2.6);
+    let n = core ? (rng() < 0.75 ? 1 : 2) : 3 + Math.floor(rng() * 3); // 건물 3~5채 (총·도면 파밍의 주 무대)
     // 지형별 건물 밀도 (황무지는 비워 둔다). 이미 들어가 본 건물은 남긴다
     if (!core) { n = Math.round(n * (T.bld ?? 1)); for (let k = 5; k >= n; k--) if (S.bld && S.bld[`b${key}_${k}`] && S.bldPos[`b${key}_${k}`]) { n = k + 1; break; } }
     const wt = T.btype || BTYPE_BY_BIOME[m.biome] || BTYPE_BY_BIOME.city;
@@ -523,7 +523,10 @@ function ibLoot(o) {
   else {
     const n = o.kind === 'safe' || o.kind === 'rack' ? 2 : Math.random() < 0.35 ? 2 : 1;
     for (let k = 0; k < n; k++) if (Math.random() < 0.8) out.push(rollLoot(fam, { w: R.w, luck, minR: R.sec ? 1 : 0 }));
-    if (R.sec && Math.random() < 0.5) out.push(rollLoot(fam, { kind: 'bp' }));
+    // 건물 수색이 총·도면의 주 공급원: 무기 보관 가구 · 보안 구역은 확률이 높다
+    const gunSpot = o.kind === 'rack' || o.kind === 'locker' || o.kind === 'safe' || o.kind === 'car' || o.kind === 'crate';
+    if (Math.random() < (gunSpot ? 0.3 : 0.1)) out.push(rollLoot(fam, { kind: 'wpn', luck, minR: R.sec ? 1 : 0 }));
+    if (Math.random() < (R.sec ? 0.7 : o.kind === 'safe' || o.kind === 'servers' || o.kind === 'desk' ? 0.25 : 0.08)) out.push(rollLoot(fam, { kind: 'bp' }));
     if (Math.random() < 0.35) dropAmmo(o.x, o.y + 20, fam);
     // 재료
     const mm = R.mat || 0.6, mat = {};

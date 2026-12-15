@@ -112,7 +112,7 @@ function detailHtml() {
   const f = G.invSel != null && findItem(G.invSel); if (!f) return '<p class="dsc">물건을 누르면 상세 정보가 나온다. 더블클릭: 장착/사용. Ctrl+클릭: 여러 개 선택 → 한꺼번에 보관함으로 옮기기·버리기·분해.</p>';
   const it = f.it, b = itemBase(it), safe = inSafeZone();
   let h = `<div class="dhead"><canvas data-ic="${it.uid}"></canvas><div><b style="color:${it.k === 'bp' ? '#9fd0ff' : itemCol(it)}">${esc(itemName(it))}${it.n > 1 ? ' ×' + it.n : ''}</b>${rarityTag(it)}<small>${KIND_NAME[it.k]}${it.sp ? ' · 개조: ' + (GUN[it.b] || AUTO[it.b]).mods.find(m => m.id === it.sp).name : ''}</small></div></div>`;
-  if (it.k === 'bp') { const [k] = it.b.split(':'); h += `<p class="dsc">${BP_KIND_NAME[k]} 설계도. 본진(요새 근처)이나 연구소 옆에서 등록하면 영구히 ${k === 'struct' ? '건설' : '제작'}할 수 있다.${bpKnown(it.b) ? ' <b class="warn">이미 등록됨 — 등록하면 고철 40으로 분석된다.</b>' : ''}</p>`; }
+  if (it.k === 'bp') { const [k] = it.b.split(':'); h += `<p class="dsc">${BP_KIND_NAME[k]} 설계도. 본진(요새 근처)이나 연구소 옆에서 등록하면 ${k === 'struct' ? '연구소에 도면이 올라가고, 연구 화면 [T] 에서 「도면 해석」을 마치면 건설할 수 있다' : '영구히 제작할 수 있다'}.${bpKnown(it.b) ? ' <b class="warn">이미 등록됨 — 등록하면 고철 40으로 분석된다.</b>' : ''}</p>`; }
   else h += `<p class="dsc">${b.desc || ''}</p>`;
   h += statLines(it);
   if (it.aff && it.aff.length) h += `<div class="affs">${it.aff.map(a => `<span>◆ ${AFFIX[a.id].name(a.v)}</span>`).join('')}</div>`;

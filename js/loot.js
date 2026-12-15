@@ -22,7 +22,8 @@ function rollLoot(fam, o) {
   }
   return null;
 }
-function bpKnown(tg) { const [k, id] = tg.split(':'); return k === 'struct' ? !!S.unlocks[id] : !!S.bpReg[tg]; }
+// 시설 설계도는 연구소에 등록(도면 해석 대기)된 것도 '이미 가진 것'으로 본다
+function bpKnown(tg) { const [k, id] = tg.split(':'); return k === 'struct' ? !!(S.unlocks[id] || (S.research && S.research.bpq && S.research.bpq[id])) : !!S.bpReg[tg]; }
 function spill(items, x, y) { for (const it of items) if (it) dropItemAt(it, x + rand(-30, 30), y + rand(-30, 30)); }
 function dropAmmo(x, y, fam) {
   // 장착한 총기의 탄약을 우선 (없으면 지역 계열)
@@ -38,24 +39,23 @@ function enemyLoot(e, src) {
   if (t === 'guardian') { guardianLoot(e); return; }
   if (t === 'queen') return; // queenKilled 가 고유 보상을 떨어뜨린다
   if (t === 'nest') {
-    const items = [rollLoot(fam, { kind: Math.random() < 0.45 ? 'bp' : pick(['wpn', 'arm']), minR: 1 })];
-    if (Math.random() < 0.5) items.push(rollLoot(fam, { w: { thr: 2, med: 2, tmod: 1, mod: 1 } }));
+    // 야외 전리품은 줄이고 총·도면은 건물 수색 위주로
+    const items = Math.random() < 0.45 ? [rollLoot(fam, { kind: Math.random() < 0.15 ? 'bp' : pick(['wpn', 'arm']), minR: 1 })] : [];
+    if (Math.random() < 0.35) items.push(rollLoot(fam, { w: { thr: 2, med: 2, tmod: 0.5, mod: 0.5 } }));
     spill(items, e.x, e.y); dropAmmo(e.x, e.y, fam); dropAmmo(e.x + 20, e.y, fam); return;
   }
   if (e.warden) { spill([rollLoot(fam, { kind: pick(['wpn', 'arm']), minR: 2, luck: 0.6 }), rollLoot(fam, { kind: 'bp' })], e.x, e.y); return; }
   if (e.elite) {
     const r = Math.random(), ek = eliteLootKind(e);
     foeEliteReward(e);
-    if (ek && r < 0.5) spill([rollLoot(fam, ek === 'wpn' || ek === 'arm' ? { kind: ek, minR: 1, luck: 0.4 } : ek === 'bp' ? { kind: 'bp' } : { w: { [ek]: 1, mod: 0.3 } })], e.x, e.y);
-    else if (r < 0.35) spill([rollLoot(fam, { kind: Math.random() < 0.6 ? 'wpn' : 'arm', minR: 1, luck: 0.3 })], e.x, e.y);
-    else if (r < 0.6) spill([rollLoot(fam, { w: { thr: 3, med: 3 } })], e.x, e.y);
-    else if (r < 0.7) spill([rollLoot(fam, { w: { mod: 1, tmod: 1, bp: 0.6 } })], e.x, e.y);
-    dropAmmo(e.x, e.y, fam); return;
+    if (ek && r < 0.15) spill([rollLoot(fam, ek === 'wpn' || ek === 'arm' ? { kind: ek, minR: 1, luck: 0.4 } : ek === 'bp' ? { kind: 'bp' } : { w: { [ek]: 1, mod: 0.3 } })], e.x, e.y);
+    else if (r < 0.08) spill([rollLoot(fam, { kind: Math.random() < 0.6 ? 'wpn' : 'arm', minR: 1, luck: 0.3 })], e.x, e.y);
+    else if (r < 0.25) spill([rollLoot(fam, { w: { thr: 3, med: 3 } })], e.x, e.y);
+    if (Math.random() < 0.6) dropAmmo(e.x, e.y, fam); return;
   }
   // 일반 적: 탄약 · 소모품 소량
-  if (Math.random() < 0.07) dropAmmo(e.x, e.y, fam);
-  if (Math.random() < 0.012) spill([rollLoot(fam, { w: { thr: 1, med: 1.4 } })], e.x, e.y);
-  if (Math.random() < 0.0025) spill([rollLoot(fam, { kind: 'wpn' })], e.x, e.y);
+  if (Math.random() < 0.06) dropAmmo(e.x, e.y, fam);
+  if (Math.random() < 0.005) spill([rollLoot(fam, { w: { thr: 1, med: 1.4 } })], e.x, e.y);
 }
 // 보스 · 수호자 고유 보상 (특정 장소에서만 얻는 고급 장비)
 const BOSS_LOOT = {
@@ -80,9 +80,8 @@ function guardianLoot(e) {
 // 폐허 상자 (기존 lootCache 의 설계도 즉시 해금을 대체)
 function cacheItems(c, i) {
   const fam = lootFamily(c.x, c.y), luck = c.hidden ? 0.8 : 0;
-  const out = [rollLoot(fam, { luck }), rollLoot(fam, { w: { thr: 3, med: 3, wpn: 1 } })];
-  if (Math.random() < (c.hidden ? 0.75 : 0.4)) out.push(rollLoot(fam, { kind: 'bp' }));
-  if (Math.random() < 0.3) out.push(rollLoot(fam, { kind: Math.random() < 0.5 ? 'arm' : 'wpn', luck }));
+  const out = [rollLoot(fam, c.hidden ? { luck } : { w: { thr: 3, med: 3, arm: 1, wpn: 0.6 } })];
+  if (Math.random() < (c.hidden ? 0.4 : 0.1)) out.push(rollLoot(fam, { kind: 'bp' }));
   spill(out, c.x, c.y); dropAmmo(c.x, c.y, fam);
   return out.filter(Boolean);
 }
@@ -120,10 +119,12 @@ function registerBp(uid) {
   removeFound(f);
   if (bpKnown(tg)) { const sc = 40; S.scrap += sc; notify(`이미 등록된 설계도 — 분석 자료로 고철 ${sc} 확보`, 'info'); }
   else {
-    if (k === 'struct') S.unlocks[id] = true; else S.bpReg[tg] = true;
-    logEvent(`설계도 등록: ${BP_KIND_NAME[k]} 「${bpName(tg)}」 — ${k === 'struct' ? '건설 가능' : '무기 제작소에서 제작 가능'}`, 'good');
+    if (k === 'struct') { // 시설(포탑) 도면: 연구소에서 '도면 해석' 연구를 마쳐야 건설 가능
+      S.research.bpq = S.research.bpq || {}; S.research.bpq[id] = true;
+      logEvent(`도면 등록: 「${bpName(tg)}」 — 연구 화면 [T] 의 '도면 해석'을 마치면 건설할 수 있다.`, 'good');
+      if (typeof radio === 'function') radio('lumen', `「${bpName(tg)}」 도면을 연구소에 올렸습니다. 해석 연구를 시작하면 건설 목록에 추가됩니다.`);
+    } else { S.bpReg[tg] = true; logEvent(`설계도 등록: ${BP_KIND_NAME[k]} 「${bpName(tg)}」 — 무기 제작소에서 제작 가능`, 'good'); }
     SFX.play('level');
-    if (k === 'struct' && typeof buildHud === 'function') buildHud();
   }
   renderInv(); saveGame(true);
 }

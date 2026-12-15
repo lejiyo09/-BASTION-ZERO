@@ -35,6 +35,12 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .bar i{position:absolute;inset:0 auto 0 0;display:block;transition:width .12s}
 .bar span{position:absolute;inset:0;font-size:11px;line-height:15px;text-align:center;text-shadow:0 1px 2px #000;font-weight:700}
 #hpbar i{background:linear-gradient(#ff7a5a,#b8301a)}
+#tutor{position:absolute;right:12px;top:300px;width:310px;display:none;flex-direction:column;gap:8px;pointer-events:auto;z-index:6}#tutor.show{display:flex}
+#tutor .tc{background:rgba(14,22,28,.92);border:1px solid #4a8aa8;border-left:4px solid #9fe6ff;border-radius:7px;padding:9px 11px;font-size:12.5px;color:#d9eef5;box-shadow:0 4px 14px rgba(0,0,0,.5)}#tutor .tc.tip{border-left-color:#ffd36a;border-color:#8a7440}
+#tutor .th{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}#tutor .th b{font-size:14px;color:#fff}#tutor .th button,#tutor .mini button{background:none;border:1px solid #4a6a78;color:#bfe;border-radius:4px;cursor:pointer;padding:0 7px}
+#tutor .tk{display:flex;flex-direction:column;gap:4px}#tutor .tk span{display:flex;gap:8px;align-items:center}#tutor kbd{min-width:24px;text-align:center;background:#1e2e36;border:1px solid #6aa8c0;border-bottom-width:3px;border-radius:4px;padding:1px 6px;font-size:11.5px;color:#fff;white-space:nowrap}
+#tutor p{margin:7px 0 0;color:#a9c4cc;line-height:1.45}#tutor .tc.mini{padding:4px 6px}#tutor .tbtn{margin-top:7px;background:#2a5a6a;border:1px solid #9fe6ff;color:#fff;border-radius:4px;padding:3px 12px;cursor:pointer}
+#help .quick{background:rgba(60,110,130,.18);border:1px solid #4a8aa8;border-radius:6px;padding:8px 12px;margin:6px 0 10px}#help .quick ol{margin:6px 0 0;padding-left:20px;line-height:1.6}#help .allkeys summary{cursor:pointer;color:#9fe6ff;margin:4px 0}
 #labbar{height:5px;margin-top:3px}#labbar i{background:linear-gradient(90deg,#7a4ad0,#c27aff)}
 #labhud{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:5px;font-size:11px;color:var(--dim);cursor:pointer}#labhud .lg{color:#e0a0ff;font-weight:700}#labhud .lcur{color:#e8dcff}#labhud .lcur b{color:#c27aff}#labhud .lav{color:var(--dim)}#labhud .lav.new{color:#ffd36a;font-weight:700;animation:labpulse 1s infinite}@keyframes labpulse{50%{opacity:.35}}
 .rtabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.rtab{background:#1f1712;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:5px;padding:5px 9px;display:flex;flex-direction:column;align-items:flex-start;color:var(--ink);cursor:pointer}.rtab small{font-size:11px;color:var(--dim)}.rtab.on{background:#2a1e30;border-color:var(--c)}
@@ -263,8 +269,6 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 #tmain{display:flex;flex-direction:column;gap:10px;align-items:center}
 #tmain .btn{width:300px;font-size:17px}
 #tmain .btn small{display:block;font-size:12px;color:var(--dim);font-weight:400}
-#wpick{text-align:center}
-#wpick h3{font-family:"Black Han Sans",sans-serif;font-weight:400;font-size:24px;color:var(--ink);margin:0 0 14px}
 #backbtn{margin-top:16px}
 .ver{position:fixed;bottom:10px;right:14px;color:#6a5a4a;font-size:11px}
 @media (max-width:760px){
@@ -315,6 +319,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <canvas id="game"></canvas>
 
 <div id="hud">
+  <div id="tutor"></div>
   <div id="leftcol">
   <div id="stat" class="box">
     <div class="lvrow"><span class="scrap" id="scrap">0</span></div>
@@ -411,9 +416,20 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 
 <div id="help" class="modal"><div class="inner box">
   <h2>싸우고, 건설하고, 확장하고, 살아남아라</h2>
+  <div class="quick">
+    <b>처음 10분, 이렇게 하면 된다</b>
+    <ol>
+      <li>화면 왼쪽 <b>목표</b>를 따라간다 — 바닥의 빛나는 길과 화면 가장자리 화살표가 길을 알려준다.</li>
+      <li>적은 <b>좌클릭</b>으로 쏜다. 위험하면 <b>Space</b>로 피한다.</li>
+      <li>건물 입구에서 <b>F</b> — 안에서 탄약·총·<b>도면</b>을 찾는다. 들판보다 건물이 훨씬 좋다.</li>
+      <li>도면을 주우면 <b>T(연구)</b> 맨 위 '도면 해석'에 올라간다. 연구를 마치면 그 포탑을 지을 수 있다.</li>
+      <li>숫자키 <b>1~0</b>으로 시설을 골라 좌클릭으로 설치한다. 오른쪽 위 안내 카드가 지금 할 일을 알려준다.</li>
+    </ol>
+  </div>
+  <details class="allkeys"><summary>전체 조작 보기</summary>
   <div class="keys">
-    <kbd>WASD</kbd><span>이동 — 번개창·화염 향로는 자동 조준으로 공격한다</span>
-    <kbd>좌클릭</kbd><span>총기 사격 (증기 산탄총) — 누르고 있으면 연사. 교전 중엔 클릭이 사격 우선, 시설 관리는 [F]</span>
+    <kbd>WASD</kbd><span>이동</span>
+    <kbd>좌클릭</kbd><span>사격 — 처음엔 증기 산탄총(가까울수록 강함). 다른 총은 건물 안 무기고·사물함·금고에서 찾는다. 근접형(번개창·화염 향로)은 자동 조준</span>
     <kbd>Space</kbd><span>대시 (짧은 무적)</span>
     <kbd>Q</kbd><span>충격파 — 주 무기 속성의 광역 공격</span>
     <kbd>E / 우클릭</kbd><span>지휘 비콘 — 주변 시설이 비콘 지역을 우선 공격, 피해 증가 + 주 무기 속성 부여</span>
@@ -432,6 +448,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
     <kbd>V</kbd><span>무전 넘기기</span>
     <kbd>휠</kbd><span>확대/축소</span>
   </div>
+  </details>
   <p><b>목표</b> — 화면 왼쪽 목표를 클릭하면 추적한다. 화면과 지도에 경로가 표시되고, 화면 밖 목표는 가장자리 화살표로 안내된다.</p>
   <p><b>중계 장치</b> — 주변 군락을 약화시키면 수호자가 나타난다. 수호자를 쓰러뜨리고 중계 장치를 가동하라. 셋을 모두 복구하면 핵으로 가는 길이 열린다.</p>
   <p><b>방벽과 적</b> — 적은 방벽을 돌아서 길을 찾는다. 길이 완전히 막히면 방벽을 부순다. 브루트는 방벽 파괴를 선호하고, 버로우어는 땅속으로, 비행체는 위로 넘어온다.</p>
@@ -446,11 +463,6 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
   <div id="tmain">
     <button class="btn" id="contbtn">세계 이어하기</button>
     <button class="btn" id="newbtn">새 개척 시작</button>
-  </div>
-  <div id="wpick" style="display:none">
-    <h3>시작 무기를 선택하라</h3>
-    <div class="cards" id="wcards"></div>
-    <button class="btn" id="backbtn">뒤로</button>
   </div>
   <div class="ver">월드 확장 빌드 v2 · 진행 상황은 이 브라우저에 자동 저장됩니다</div>
 </div>
@@ -498,6 +510,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/terrain.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/invui.js"></script>
+<script src="js/tutor.js"></script>
 <script src="js/main.js"></script>
 <script>
 // PWA: 오프라인 실행 · 설치 (http/https 에서만)

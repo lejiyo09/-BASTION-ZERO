@@ -308,24 +308,74 @@ function buildSectorGraph() {
 function routeBetween(x0, y0, x1, y1, noTunnel) {
   const s = sectorAt(x0, y0), t = sectorAt(x1, y1);
   if (s === t) return [{ x: x1, y: y1 }];
+  // 이진 힙 다익스트라 (900개 영토 전체 선형 탐색 대신 — 경로 안내가 자주 호출해도 끊기지 않게)
   const N = SECTORS.length, dist_ = new Array(N).fill(Infinity), prev = new Array(N).fill(null), pos = new Array(N).fill(null), done = new Array(N).fill(false);
   dist_[s] = 0; pos[s] = { x: x0, y: y0 };
+  const hp = [[0, s]], hpush = (d, i) => { hp.push([d, i]); let k = hp.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (hp[p][0] <= hp[k][0]) break; [hp[p], hp[k]] = [hp[k], hp[p]]; k = p; } };
+  const hpop = () => { const top = hp[0], last = hp.pop(); if (hp.length) { hp[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < hp.length && hp[l][0] < hp[m][0]) m = l; if (r < hp.length && hp[r][0] < hp[m][0]) m = r; if (m === k) break; [hp[m], hp[k]] = [hp[k], hp[m]]; k = m; } } return top; };
   for (;;) {
-    let u = -1, best = Infinity;
-    for (let i = 0; i < N; i++) if (!done[i] && dist_[i] < best) { best = dist_[i]; u = i; }
-    if (u < 0 || u === t) break;
+    if (!hp.length) break;
+    const u = hpop()[1];
+    if (done[u]) continue;
+    if (u === t) break;
     done[u] = true;
     for (const e of SGRAPH[u]) {
       if (noTunnel && e.tunnel) continue;
       const exit = e.tunnel ? e.tunnel : e.p;
       const c = dist_[u] + dist(pos[u].x, pos[u].y, e.p.x, e.p.y) + (e.tunnel ? 200 : 0);
-      if (c < dist_[e.to]) { dist_[e.to] = c; prev[e.to] = { from: u, e }; pos[e.to] = { x: exit.x, y: exit.y }; }
+      if (c < dist_[e.to]) { dist_[e.to] = c; prev[e.to] = { from: u, e }; pos[e.to] = { x: exit.x, y: exit.y }; hpush(c, e.to); }
     }
   }
   if (!prev[t]) return null;
   const pts = [{ x: x1, y: y1 }];
   for (let v = t; prev[v]; v = prev[v].from) { const e = prev[v].e; if (e.tunnel) pts.push({ x: e.tunnel.x, y: e.tunnel.y, tunnelExit: true }); pts.push({ x: e.p.x, y: e.p.y, tunnel: !!e.tunnel }); }
   return pts.reverse();
+}
+// ---------- 경로 안내 (내비게이션) ----------
+// 영토 단위 경로(관문·지하 통로)는 목표·영토가 바뀔 때만 다시 계산하고,
+// 가까운 구간은 지형 격자 A* 로 건물·바위·강을 돌아가는 실제 길을 보여 준다.
+function guideUpdate(tr, rdt) {
+  const P = S.player, g = G.guide = G.guide || {};
+  if (!tr || tr.x === undefined) { G.guide = null; G.trRoute = null; return null; }
+  const ps = sectorAt(P.x, P.y), key = Math.round(tr.x) + ',' + Math.round(tr.y);
+  g.t = (g.t || 0) - rdt; g.lt = (g.lt || 0) - rdt;
+  if (g.key !== key || g.ps !== ps || g.t <= 0 || !g.far) { g.key = key; g.ps = ps; g.t = 3; g.far = routeBetween(P.x, P.y, tr.x, tr.y) || [{ x: tr.x, y: tr.y }]; g.lt = 0; }
+  // 다음 경유점까지 지형 경로 (0.5초마다 또는 많이 움직였을 때)
+  const wp = g.far[0], moved = !g.lp || d2(P.x, P.y, g.lx, g.ly) > 120 * 120;
+  if ((g.lt <= 0 || moved) && wp) {
+    g.lt = 0.5; g.lx = P.x; g.ly = P.y;
+    const dd = dist(P.x, P.y, wp.x, wp.y);
+    g.local = null;
+    if (dd > 120 && dd < 2400 && lineBlocked(P.x, P.y, wp.x, wp.y, 0, false)) {
+      const pts = findPath(P.x, P.y, wp.x, wp.y, 60, 40, 6000);
+      if (pts && pts.length) g.local = pts.map(p => ({ x: p[0], y: p[1] }));
+    }
+    g.lp = true;
+  }
+  // 이미 지나친 경유점은 버린다
+  while (g.far.length > 1 && d2(P.x, P.y, g.far[0].x, g.far[0].y) < 140 * 140 && !g.far[0].tunnel) g.far.shift();
+  G.trRoute = (g.local ? g.local.slice(0, -1) : []).concat(g.far);
+  g.len = routeLength(G.trRoute, P.x, P.y);
+  return G.trRoute;
+}
+// 화면 밖 목표: 가장자리 화살표 + 거리
+function drawGuideArrow(c) {
+  const tr = S.track || mainGoal(); if (!tr || tr.x === undefined || !G.trRoute || G.dg || G.ib || S.player._down > 0) return;
+  const v = viewRect(); if (tr.x > v.x0 && tr.x < v.x1 && tr.y > v.y0 && tr.y < v.y1) return;
+  // 화면 밖으로 나가는 첫 경로 지점 방향
+  let tx = tr.x, ty = tr.y; for (const p of G.trRoute) { if (p.x < v.x0 || p.x > v.x1 || p.y < v.y0 || p.y > v.y1) { tx = p.x; ty = p.y; break; } }
+  const sx = (tx - G.cam.x) * G.cam.z + VW / 2, sy = (ty - G.cam.y) * G.cam.z + VH / 2, cx = VW / 2, cy = VH / 2, a = Math.atan2(sy - cy, sx - cx);
+  const m = 70, kx = (VW / 2 - m) / Math.max(1e-3, Math.abs(Math.cos(a))), ky = (VH / 2 - m) / Math.max(1e-3, Math.abs(Math.sin(a))), k = Math.min(kx, ky);
+  const x = cx + Math.cos(a) * k, y = cy + Math.sin(a) * k, pulse = 1 + Math.sin(G.t * 5) * 0.08;
+  c.save(); c.translate(x, y);
+  c.rotate(a); c.scale(pulse, pulse); c.fillStyle = 'rgba(10,30,40,0.75)'; c.strokeStyle = '#9fe6ff'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(22, 0); c.lineTo(-10, -14); c.lineTo(-4, 0); c.lineTo(-10, 14); c.closePath(); c.fill(); c.stroke();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.restore();
+  const dm = Math.round(((G.guide && G.guide.len) || dist(S.player.x, S.player.y, tr.x, tr.y)) / 10);
+  const lab = `${S.track ? (S.track.label || '추적') : '목표'} ${dm}m`;
+  c.font = 'bold 13px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; const w = c.measureText(lab).width + 12;
+  const lx = clamp(x - Math.cos(a) * 34, w / 2 + 4, VW - w / 2 - 4), ly = clamp(y - Math.sin(a) * 34, 14, VH - 14);
+  c.fillStyle = 'rgba(10,20,26,0.8)'; c.fillRect(lx - w / 2, ly - 10, w, 20); c.fillStyle = '#bff2ff'; c.fillText(lab, lx, ly + 5);
 }
 function routeLength(pts, x0, y0) { let L = 0, px = x0, py = y0; for (const p of pts) { if (!p.tunnelExit) L += dist(px, py, p.x, p.y); px = p.x; py = p.y; } return L; }
 

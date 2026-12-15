@@ -159,21 +159,17 @@ function showTitle() {
   G.title = true; G.paused = true;
   $('title').classList.add('show'); $('hud').classList.remove('show');
   $('contbtn').style.display = hasSave() ? '' : 'none';
-  $('wpick').style.display = 'none'; $('tmain').style.display = '';
+  $('tmain').style.display = '';
   if (hasSave()) {
     try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); $('contbtn').innerHTML = `세계 이어하기<small>${d.growthV ? `연구 ${Object.keys((d.research && d.research.done) || {}).length}개` : `레벨 ${d.player.lv || 1} 기록 → 연구소로 이관 예정`} · 영토 ${d.sectors.filter(s => s.owner === 'player').length}/${d.sectors.length} · ${Math.floor(d.time / 60)}분${d.v === 1 ? ' · 확장 세계로 변환됨' : ''}</small>`; } catch (e) { }
   }
 }
-function showWeaponPick() {
-  $('tmain').style.display = 'none'; $('wpick').style.display = '';
-  const box = $('wcards'); box.innerHTML = '';
-  for (const k of ['spear', 'scatter', 'censer']) { // 시작 무기 (나머지 장비는 전리품·제작으로)
-    const d = WEAPONS[k], el = document.createElement('button'); el.className = 'card weapon';
-    el.innerHTML = `<span class="tag">${ELEM[d.elem].name} 속성</span><span class="cic"></span><b>${d.name}</b><p>${d.desc}</p><p class="hint">진화: 연구소 무기 공학 「${d.evo.name}」 (${d.evo.needText})</p>`;
-    el.querySelector('.cic').appendChild(iconCanvas(d.icon, 56));
-    el.onclick = () => { if (hasSave()) deleteSave(); startGame(false, k); };
-    box.appendChild(el);
-  }
+// 새 게임: 시작 무기 선택 없음 — 증기 산탄총 고정 지급 (나머지 총은 건물 수색·제작으로)
+function newGameStart() {
+  // 저장된 세계가 있으면 두 번 눌러야 새로 시작 (실수로 기존 세계를 지우지 않게)
+  if (hasSave() && !(G._newArm && performance.now() - G._newArm < 4000)) { G._newArm = performance.now(); $('newbtn').textContent = '정말 새로 시작? (기존 세계 삭제) — 한 번 더'; setTimeout(() => { if ($('newbtn')) $('newbtn').textContent = '새 개척 시작'; }, 4000); return; }
+  G._newArm = 0; $('newbtn').textContent = '새 개척 시작';
+  if (hasSave()) deleteSave(); startGame(false, 'scatter');
 }
 
 // ---------- 업데이트 ----------
@@ -517,10 +513,13 @@ function render(rdt) {
   // 추적 경로 표시
   const tr = S.track || mainGoal();
   if (tr && tr.x !== undefined && !(P._down > 0) && !G.dg && !G.ib) {
-    G.trRouteT = (G.trRouteT || 0) - rdt;
-    if (G.trRouteT <= 0 || !G.trRoute) { G.trRouteT = 0.7; G.trRoute = routeBetween(P.x, P.y, tr.x, tr.y) || [tr]; }
-    c.strokeStyle = 'rgba(159,230,255,0.35)'; c.lineWidth = 6; c.setLineDash([2, 22]); c.lineDashOffset = -G.t * 40; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(P.x, P.y); for (const p of G.trRoute) c.lineTo(p.x, p.y); c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
+    guideUpdate(tr, rdt);
+    // 바닥 경로: 흐르는 점선 + 얇은 중심선 (지형을 돌아가는 실제 길)
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(159,230,255,0.13)'; c.lineWidth = 14; c.beginPath(); c.moveTo(P.x, P.y); for (const p of G.trRoute) { if (p.tunnelExit) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y); } c.stroke();
+    c.strokeStyle = 'rgba(190,242,255,0.75)'; c.lineWidth = 6; c.setLineDash([2, 24]); c.lineDashOffset = -G.t * 60;
+    c.beginPath(); c.moveTo(P.x, P.y); for (const p of G.trRoute) { if (p.tunnelExit) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y); } c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
+    for (const p of G.trRoute) if (p.tunnel) { c.fillStyle = '#ffd36a'; c.font = 'bold 13px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('지하 통로', p.x, p.y - 30); }
     if (tr.x > v.x0 && tr.x < v.x1 && tr.y > v.y0 && tr.y < v.y1) { c.strokeStyle = '#9fe6ff'; c.lineWidth = 2.5; const rr = 40 + Math.sin(G.t * 4) * 5; c.beginPath(); c.arc(tr.x, tr.y, rr, 0, TAU); c.stroke(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + G.t; c.beginPath(); c.moveTo(tr.x + Math.cos(a) * (rr + 4), tr.y + Math.sin(a) * (rr + 4)); c.lineTo(tr.x + Math.cos(a) * (rr + 14), tr.y + Math.sin(a) * (rr + 14)); c.stroke(); } }
     if (S.track && d2(P.x, P.y, S.track.x, S.track.y) < 140 * 140) { S.track = null; notify('추적 지점에 도착했다.', 'info'); }
   }
@@ -534,6 +533,7 @@ function render(rdt) {
   }
   c.drawImage(G.vig.c, 0, 0, VW, VH);
   if (G.dg) drawDungeonDark(c);
+  drawGuideArrow(c);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }
   if (G.flash > 0) { G.flash -= rdt; c.fillStyle = `rgba(0,0,0,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, VW, VH); }
   if (P._down > 0) { c.fillStyle = 'rgba(20,0,0,0.5)'; c.fillRect(0, 0, VW, VH); c.fillStyle = '#ffb3a0'; c.font = 'bold 34px "Black Han Sans","Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('전투 불능', VW / 2, VH / 2 - 10); c.font = '16px "Noto Sans KR",sans-serif'; c.fillText(`요새로 후송 중… ${Math.ceil(P._down)}`, VW / 2, VH / 2 + 22); }
@@ -697,7 +697,7 @@ function frame(ts) {
       }
       G.savedFlash = Math.max(0, (G.savedFlash || 0) - rdt);
       render(rdt);
-      updateHud(rdt); drawMinimap(rdt); updateInvHud(rdt);
+      updateHud(rdt); drawMinimap(rdt); updateInvHud(rdt); updateTutor(rdt);
       if (G.panel) { G.panelT = (G.panelT || 0) - rdt; if (G.panelT <= 0) { G.panelT = 0.5; renderPanel(); } }
     }
     fpsAcc += rdt; fpsN++; if (fpsAcc > 1) { G.fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; const fe = $('fps'); if (fe) fe.textContent = `${G.fps} FPS · 적 ${G.enemies.length}`; }
@@ -710,15 +710,14 @@ function boot() {
   resize();
   buildAllArt(); buildAllArt2(); buildArt3(); buildGroundTextures(); buildBiomeDecor(); buildTerrainArt(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildTurretArt(); buildGunHeld(); buildFoeSprites(); buildFoe2Sprites(); buildFacilitySprites(); buildFortressSprite({});
   applyCursorSettings(); SFX.on = SETTINGS.sound;
-  $('newbtn').onclick = () => { SFX.init(); showWeaponPick(); };
+  $('newbtn').onclick = () => { SFX.init(); newGameStart(); };
   $('contbtn').onclick = () => { SFX.init(); if (loadGame()) startGame(true); else notify('저장 데이터를 읽을 수 없다.', 'bad'); };
-  $('backbtn').onclick = () => showTitle();
   $('resume').onclick = closePause;
   $('savebtn').onclick = () => { saveGame(); notify('세계를 저장했다.', 'good'); };
   $('helpbtn').onclick = () => { closePause(); toggleHelp(true); };
   $('helpclose').onclick = () => toggleHelp(false);
   $('newgame').onclick = () => { $('confirmnew').style.display = 'block'; };
-  $('newyes').onclick = () => { saveGame(true); closePause(); S = null; showTitle(); showWeaponPick(); };
+  $('newyes').onclick = () => { saveGame(true); closePause(); S = null; showTitle(); newGameStart(); };
   $('newno').onclick = () => { $('confirmnew').style.display = 'none'; };
   $('titlebtn').onclick = () => { saveGame(true); closePause(); showTitle(); };
   $('pclose').onclick = closePanel;
