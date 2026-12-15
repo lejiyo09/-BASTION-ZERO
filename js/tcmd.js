@@ -21,7 +21,7 @@ function selTurret() { return G.panel && G.panel.kind === 'struct' && S.structs.
 
 // 우선순위 점수 (작을수록 먼저). turretTarget 에서 호출.
 function tprioScore(s, e, dd) {
-  const pr = s.prio || 'near';
+  const pr = s.prio || ((typeof linkedBeacon === 'function' && S.bases && linkedBeacon(s)) || {}).targetPriority || 'near';
   if (pr === 'strong') return -e.hp * 50 + dd * 0.001;
   if (pr === 'elite') return (e.elite || isBossE(e) ? -5e7 : 0) + dd;
   if (pr === 'fast') return -(ENEMIES[e.type].spd || 0) * (e._hasteT > 0 ? 1.3 : 1) * 1e4 + dd * 0.01;

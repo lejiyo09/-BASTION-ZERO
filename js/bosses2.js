@@ -128,6 +128,7 @@ function bossKillBonus(e) {
 function bossStructPicks(e, R, n) {
   const out = [];
   if (G.beacon && !(G.beacon.jamT > 0) && d2(e.x, e.y, G.beacon.x, G.beacon.y) < R * R) out.push({ x: G.beacon.x, y: G.beacon.y, name: '비콘', beacon: true, sc: 6 });
+  if (S.bases) for (const bc of allBaseBeacons()) if (bc.active && !(bc.jamT > 0) && d2(e.x, e.y, bc.x, bc.y) < R * R) out.push({ x: bc.x, y: bc.y, name: '거점 비콘', bcn: bc, sc: 5.5 });
   for (const s of G.sGrid.query(e.x, e.y, R, G.tmp3)) {
     if (s.wreck || s.home === 'f') continue;
     const dd = Math.sqrt(d2(s.x, s.y, e.x, e.y)); if (dd > R) continue;
@@ -141,6 +142,7 @@ function bossStructPicks(e, R, n) {
 function bossHitStructsAt(x, y, r, dmg, e) {
   for (const s of G.sGrid.query(x, y, r + 30, G.tmp3)) if (!s.wreck && s.home !== 'f' && d2(s.x, s.y, x, y) < (r + 20) ** 2) damageStruct(s, dmg, e);
   if (G.beacon && d2(G.beacon.x, G.beacon.y, x, y) < r * r) jamBeacon(8);
+  if (S.bases) for (const bc of allBaseBeacons()) if (d2(bc.x, bc.y, x, y) < r * r) jamBaseBeacon(bc, 8);
   if (!G.dg && fortressContact({ x, y, r }, S.fortress, 0)) damageFortress(dmg * 0.6, e);
 }
 // 비콘 교란: 일정 시간 포탑 연결이 끊긴다 (비콘 자체는 남는다)
@@ -229,6 +231,7 @@ function bossChoose(e, dx, dy, dd, claws) {
       const len = Math.min(900, Math.hypot(pk.x - e.x, pk.y - e.y) + 120);
       G.tele.push({ k: 'lane', x: e.x, y: e.y, a: e.face, len, w: e.r * 1.8, t: 1.6, t0: 1.6, _boss: true }); SFX.play('roar');
       if (pk.beacon) { const x = pk.x, y = pk.y; bossCircle(x, y, 110, 1.6, () => jamBeacon(8)); }
+      if (pk.bcn) { const bc = pk.bcn; bossCircle(bc.x, bc.y, 110, 1.6, () => jamBaseBeacon(bc, 8)); }
       return;
     }
   }

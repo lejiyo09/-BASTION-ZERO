@@ -511,6 +511,7 @@ function renderPanel() {
   const body = $('pbody');
   if (p.kind === 'struct') { if (!S.structs.includes(p.data)) return closePanel(); body.innerHTML = structPanelHtml(p.data); }
   else if (p.kind === 'fort') body.innerHTML = fortPanelHtml();
+  else if (p.kind === 'beacon') { const bc = beaconById(p.data); if (!bc) return closePanel(); body.innerHTML = beaconPanelHtml(bc); }
   else if (p.kind === 'base') { const b = baseById(p.data); if (!b || b.state !== 'active') return closePanel(); body.innerHTML = basePanelHtml(b); }
   else if (p.kind === 'outpost') { if (!S.sectors[p.data].outpost || S.sectors[p.data].outpost.state !== 'active') return closePanel(); body.innerHTML = outpostPanelHtml(p.data); }
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { panelAct(b.dataset.act, b.dataset.v); });
@@ -625,10 +626,12 @@ function outpostPanelHtml(i) {
   <div class="row"><span>주민</span><b>${homeCount(i)} / ${homeSlots(i)}</b></div>
   <p class="dsc">반경 600 안에 시설·방벽을 영구 설치할 수 있다. 근처에서 체력이 회복되고, 전투 불능 시 가까우면 이곳에서 복귀한다.</p>
   <div class="acts"><button data-act="orepair" data-v="${i}" ${o.hp >= OUTPOST_HP || S.scrap < c ? 'disabled' : ''}>거점 수리 <i>${c}</i></button><button data-act="colony">주민 관리 (C)</button></div>
+  ${baseBeaconSectionHtml(o)}
   ${travelHtml({ kind: 'outpost', i })}`;
 }
 function panelAct(act, v) {
   const p = G.panel;
+  if (beaconAct(act, v)) return;
   if (p && p.kind === 'struct' && tcmdAct(act, v)) { saveGame(true); renderPanel(); return; }
   if (act === 'repair') { const s = p.data, c = repairCost(s); if (S.scrap < c) return; S.scrap -= c; if (s.wreck && STRUCTS[s.type].cat === 'wall') G.navDirty = true; s.wreck = false; s.hp = structMaxHp(s); SFX.play('build'); }
   else if (act === 'mod' || act === 'up') {

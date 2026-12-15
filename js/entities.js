@@ -549,9 +549,15 @@ function computePower() {
   G.shields = live.filter(s => s.type === 'shield');
 }
 function isPowered(s) { return s._pw || 0; }
-function beaconLink(s) { return G.beacon && !(G.beacon.jamT > 0) && d2(s.x, s.y, G.beacon.x, G.beacon.y) < 650 * 650; }
+function beaconLink(s) {
+  if (G.beacon && !(G.beacon.jamT > 0) && d2(s.x, s.y, G.beacon.x, G.beacon.y) < 650 * 650) return true;
+  const lb = typeof linkedBeacon === 'function' && S.bases ? linkedBeacon(s) : null;   // 거점 비콘 원소 중계
+  return !!(lb && lb.relay);
+}
 function turretTarget(s, range, air, mode) {
   const mk = s._mark ? tmarkTarget(s, range, air) : null; if (mk) return mk;
+  const lb = S.bases ? linkedBeacon(s) : null;
+  if (lb) { const bm = beaconMarkFor(s, range, air); if (bm) return bm; }
   const bl = beaconLink(s);
   let best = null, bd = 1e12;
   const c = queryEnemies(s.x, s.y, range, G.tmp);
@@ -559,7 +565,8 @@ function turretTarget(s, range, air, mode) {
     if (e.dead || e.under || (e.air && !air) || (mode === 'air' && !e.air)) continue;
     const dd = d2(s.x, s.y, e.x, e.y);
     if (dd > (range + e.r) ** 2) continue;
-    let score = s.prio ? tprioScore(s, e, dd) : dd;
+    let score = s.prio || (lb && lb.targetPriority) ? tprioScore(s, e, dd) : dd;
+    if (lb) { const bs = beaconScore(s, e, score); if (bs === null) continue; score = bs; }
     if (bl && G.beacon && d2(e.x, e.y, G.beacon.x, G.beacon.y) < G.ps.beaconR ** 2) score -= 1e7;
     if (isBossE(e)) score -= 2e5;
     if (mode === 'heavy' && !s.prio) score = -e.maxhp * (e.elite ? 3 : 1) - (bl && d2(e.x, e.y, G.beacon.x, G.beacon.y) < G.ps.beaconR ** 2 ? 1e7 : 0) + dd * 0.001;

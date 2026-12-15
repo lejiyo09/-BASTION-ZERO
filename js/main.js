@@ -41,6 +41,7 @@ window.addEventListener('keydown', e => {
     if (G.shopOpen) return closeShop();
     if (G.build) { G.build = null; return; }
     if (G.basePlace) { G.basePlace = false; return; }
+    if (G.beaconPlace) { G.beaconPlace = null; return; }
     if (G.panel) return closePanel();
     return G.pauseOpen ? closePause() : openPause();
   }
@@ -89,9 +90,10 @@ cv.addEventListener('mousedown', e => {
   if (G.wheel) { e.preventDefault(); closeWheel(e.button !== 2); return; }
   if (e.button === 1) { e.preventDefault(); openWheel(); return; }
   const w = screenToWorld(INPUT.mx, INPUT.my);
-  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else if (!G.dg && !G.ib && tcmdRight(w)) { } else placeBeacon(w.x, w.y); return; }
+  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else if (G.beaconPlace) G.beaconPlace = null; else if (!G.dg && !G.ib && (beaconRight(w) || tcmdRight(w))) { } else placeBeacon(w.x, w.y); return; }
   if (e.button !== 0) return;
   if (G.basePlace) { placeBase(w.x, w.y); return; }
+  if (G.beaconPlace) { placeBaseBeacon(w.x, w.y); return; }
   INPUT.down = true;
   if (G.build) {
     if (STRUCTS[G.build.k].grid) { G.build.drag = [cellX(w.x), cellX(w.y)]; return; }
@@ -100,7 +102,7 @@ cv.addEventListener('mousedown', e => {
   const P = S.player;
   G.mouseAim = true;
   // 입력 우선순위: 포탑 · 시설 선택이 사격보다 먼저
-  if (!G.dg && !G.ib && !P._down && tcmdClick(w)) return;
+  if (!G.dg && !G.ib && !P._down) { const bcx = beaconAt(w.x, w.y); if (bcx) { openPanel('beacon', bcx.beaconId); return; } if (tcmdClick(w)) return; }
   // 손에 든 총이 있고 교전 중이면 클릭은 사격 우선 (시설 관리는 [F])
   const gun = S.inv ? !!handGun() : P.weapons.some(x => WEAPONS[x.id].aim === 'manual');
   if (gun && !P._down && nearestEnemy(P.x, P.y, 560)) { if (G.panel) closePanel(); G.firing = true; G.firePress = true; return; }
@@ -130,7 +132,7 @@ function startGame(fromSave, weapon) {
   G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
   if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0 }); S.ground = []; }
   G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null;
-  G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.basePlace = false; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
+  G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.basePlace = false; G.beaconPlace = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
   timers.length = 0;
   refreshStats();
   // 이전 버전 호환/보정
@@ -199,7 +201,7 @@ function update(dt, rdt) {
   if (G.beacon) { G.beacon.t += dt; if (G.beacon.jamT > 0) G.beacon.jamT -= dt; if (P.traits.beaconpulse) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
   if (!dg) {
     updateRaids(dt); updateOffensive(dt);
-    updateBossSpawn(); checkBossLeash(); updateQueenSpawn(); updateRecruits(dt);
+    updateBossSpawn(); checkBossLeash(); updateQueenSpawn(); updateRecruits(dt); if (S.bases) updateBaseBeacons(dt);
     updateStory(dt);
     updateMerchant(dt); updateDungeonWorld(dt); updateWorldEvents(dt); updateLinks(dt);
     G.simT += dt; if (G.simT >= 5) { G.simT = 0; worldTick(); updateLootBags(); }
@@ -450,6 +452,7 @@ function render(rdt) {
   for (const s of S.structs) { if (s.x < v.x0 - 60 || s.x > v.x1 + 60 || s.y < v.y0 - 80 || s.y > v.y1 + 60) continue; drawStruct(c, s); }
   drawResidents(c, v); drawRecruits(c, v);
   // 건설 모드 오버레이
+  drawBaseBeacons(c, v);
   drawTurretCmd(c);
   if (G.build) drawBuildGhost(c);
   else if (G.basePlace) drawBaseGhost(c);

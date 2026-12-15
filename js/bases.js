@@ -135,5 +135,6 @@ function basePanelHtml(b) {
   <div class="row"><span>생산</span><b>5초당 고철 ${(1.5 * G.ps.scrapMul).toFixed(1)}</b></div>
   <div class="row"><span>지역 위협</span><b>${Math.round(s.threat)}${s.nests.some(n => n.alive) ? ' · 군락 잔존' : ''}</b></div>
   <p class="dsc">추가 거점: 반경 600 안에 시설·방벽을 영구 설치할 수 있고, 자체 방어포가 있다. 주 거점이 함락되면 이 거점이 주 거점 역할을 이어받는다.</p>
-  <div class="acts"><button data-act="brepair" data-v="${b.id}" ${b.hp >= OUTPOST_HP || S.scrap < c ? 'disabled' : ''}>거점 수리 <i>${c}</i></button><button data-act="colony">주민 관리 (C)</button></div>`;
+  <div class="acts"><button data-act="brepair" data-v="${b.id}" ${b.hp >= OUTPOST_HP || S.scrap < c ? 'disabled' : ''}>거점 수리 <i>${c}</i></button><button data-act="colony">주민 관리 (C)</button></div>
+  ${baseBeaconSectionHtml(b)}`;
 }
