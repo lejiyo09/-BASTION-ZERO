@@ -551,6 +551,7 @@ function computePower() {
 function isPowered(s) { return s._pw || 0; }
 function beaconLink(s) { return G.beacon && !(G.beacon.jamT > 0) && d2(s.x, s.y, G.beacon.x, G.beacon.y) < 650 * 650; }
 function turretTarget(s, range, air, mode) {
+  const mk = s._mark ? tmarkTarget(s, range, air) : null; if (mk) return mk;
   const bl = beaconLink(s);
   let best = null, bd = 1e12;
   const c = queryEnemies(s.x, s.y, range, G.tmp);
@@ -558,10 +559,10 @@ function turretTarget(s, range, air, mode) {
     if (e.dead || e.under || (e.air && !air) || (mode === 'air' && !e.air)) continue;
     const dd = d2(s.x, s.y, e.x, e.y);
     if (dd > (range + e.r) ** 2) continue;
-    let score = dd;
-    if (bl && d2(e.x, e.y, G.beacon.x, G.beacon.y) < G.ps.beaconR ** 2) score -= 1e7;
+    let score = s.prio ? tprioScore(s, e, dd) : dd;
+    if (bl && G.beacon && d2(e.x, e.y, G.beacon.x, G.beacon.y) < G.ps.beaconR ** 2) score -= 1e7;
     if (isBossE(e)) score -= 2e5;
-    if (mode === 'heavy') score = -e.maxhp * (e.elite ? 3 : 1) - (bl && d2(e.x, e.y, G.beacon.x, G.beacon.y) < G.ps.beaconR ** 2 ? 1e7 : 0) + dd * 0.001;
+    if (mode === 'heavy' && !s.prio) score = -e.maxhp * (e.elite ? 3 : 1) - (bl && d2(e.x, e.y, G.beacon.x, G.beacon.y) < G.ps.beaconR ** 2 ? 1e7 : 0) + dd * 0.001;
     if (e.type === 'core' && e.shielded) score += 1e8;
     if (e.tmark > 0) score -= 5e6;   // 표적 지휘탑이 지정한 적 우선
     if (score < bd) { bd = score; best = e; }
@@ -750,6 +751,7 @@ function updateStructs(dt) {
     if (s.home === 'f' && s.slot >= slotsOK) continue;
     s._cd = (s._cd || 0) - dt; s._hit = Math.max(0, (s._hit || 0) - dt); s._pulse = Math.max(0, (s._pulse || 0) - dt);
     const d = STRUCTS[s.type];
+    if (s.off && (d.cat === 'atk' || d.cat === 'def')) continue;   // 관리 패널에서 정지
     // 설원: 동력 없는 시설 공격 속도 -15%
     const cold = !s._pw && d.energy > 0 && SECTORS[sectorAt(s.x, s.y)].biome === 'snow' ? 0.85 : 1;
     const rate = (s._pw === 2 ? 1.6 : s._pw ? 1.35 : 1) * (1 + 0.15 * (s.lv - 1)) * (f.crippled > 0 && s.home === 'f' ? 0.5 : 1) * cold;

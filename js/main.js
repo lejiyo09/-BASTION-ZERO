@@ -89,7 +89,7 @@ cv.addEventListener('mousedown', e => {
   if (G.wheel) { e.preventDefault(); closeWheel(e.button !== 2); return; }
   if (e.button === 1) { e.preventDefault(); openWheel(); return; }
   const w = screenToWorld(INPUT.mx, INPUT.my);
-  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else placeBeacon(w.x, w.y); return; }
+  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else if (!G.dg && !G.ib && tcmdRight(w)) { } else placeBeacon(w.x, w.y); return; }
   if (e.button !== 0) return;
   if (G.basePlace) { placeBase(w.x, w.y); return; }
   INPUT.down = true;
@@ -99,6 +99,8 @@ cv.addEventListener('mousedown', e => {
   }
   const P = S.player;
   G.mouseAim = true;
+  // 입력 우선순위: 포탑 · 시설 선택이 사격보다 먼저
+  if (!G.dg && !G.ib && !P._down && tcmdClick(w)) return;
   // 손에 든 총이 있고 교전 중이면 클릭은 사격 우선 (시설 관리는 [F])
   const gun = S.inv ? !!handGun() : P.weapons.some(x => WEAPONS[x.id].aim === 'manual');
   if (gun && !P._down && nearestEnemy(P.x, P.y, 560)) { if (G.panel) closePanel(); G.firing = true; G.firePress = true; return; }
@@ -448,6 +450,7 @@ function render(rdt) {
   for (const s of S.structs) { if (s.x < v.x0 - 60 || s.x > v.x1 + 60 || s.y < v.y0 - 80 || s.y > v.y1 + 60) continue; drawStruct(c, s); }
   drawResidents(c, v); drawRecruits(c, v);
   // 건설 모드 오버레이
+  drawTurretCmd(c);
   if (G.build) drawBuildGhost(c);
   else if (G.basePlace) drawBaseGhost(c);
   }

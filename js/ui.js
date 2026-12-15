@@ -552,6 +552,7 @@ function structPanelHtml(s) {
       h += '</div>';
     }
   }
+  h += tcmdPanelHtml(s);
   // 회수: 강화 버튼과 멀리 떨어진 별도 영역 + 두 번 눌러야 실행
   const armed = G.recycleArm === s.id && G.t - G.recycleT < 3;
   h += `<div class="danger-zone"><button data-act="recycle" class="danger${armed ? ' armed' : ''}">${armed ? '정말 회수할까요? 한 번 더 클릭' : '시설 회수 (해체)'} <i>+${Math.floor(invested(s) * (s.wreck ? 0.25 : 0.6))}</i></button></div>`;
@@ -628,6 +629,7 @@ function outpostPanelHtml(i) {
 }
 function panelAct(act, v) {
   const p = G.panel;
+  if (p && p.kind === 'struct' && tcmdAct(act, v)) { saveGame(true); renderPanel(); return; }
   if (act === 'repair') { const s = p.data, c = repairCost(s); if (S.scrap < c) return; S.scrap -= c; if (s.wreck && STRUCTS[s.type].cat === 'wall') G.navDirty = true; s.wreck = false; s.hp = structMaxHp(s); SFX.play('build'); }
   else if (act === 'mod' || act === 'up') {
     const s = p.data, d = STRUCTS[s.type], c = Math.round(d.cost * UPG_COST[s.lv]), um = upgMats(s, s.lv + 1); if (S.scrap < c || s.lv >= 3 || !matOk(um)) return;
