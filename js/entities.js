@@ -43,6 +43,7 @@ function spawnEnemy(type, x, y, threat, elite) {
   };
   if (elite) notifyOnce('elite', '정예 개체 출현!', 'warn');
   G.enemies.push(e);
+  if (!BIG) foeOnSpawn(e);
   S.codex[type] = S.codex[type] || { seen: 0, kills: 0 }; S.codex[type].seen++;
   return e;
 }
@@ -84,7 +85,7 @@ function hurtEnemy(e, dmg, elem, src, o) {
   o = o || {};
   if (e.dgInv > 0) { if (Math.random() < 0.2) addText(e.x, e.y - e.r, '무적', '#ffffff', 0.8); return; }
   if (e.type === 'core' && e.shielded) { if (Math.random() < 0.2) addText(e.x, e.y - e.r, '방어막', '#c27aff', 0.9); return; }
-  let m = e.vulnT > 0 && e.warden ? 1.7 : 1;
+  let m = (e.vulnT > 0 && e.warden ? 1.7 : 1) * foeDefMul(e, elem);
   const bio = SECTORS[sectorAt(e.x, e.y)].biome;
   if (elem === 'fire') m *= G.ps.fireMul * (bio === 'volcano' ? 1.15 : bio === 'snow' ? 0.85 : 1);
   if (o && o.oc) m *= 1.25;
@@ -815,6 +816,7 @@ function pickTarget(e) {
   const pAlive = !P._down;
   // 유인 신호탄: 범위 안의 지상 적은 신호탄으로 몰려든다 (보스 제외)
   if (G.lures.length && !e.air && e.type !== 'boss' && !e.still) for (const l of G.lures) if (d2(l.x, l.y, e.x, e.y) < l.r * l.r) { l.lure = true; return l; }
+  { const ft = foeTarget(e, d); if (ft) return ft; }
   if (G.dg || e.ib) return pAlive ? P : null;
   const distP = pAlive ? d2(e.x, e.y, P.x, P.y) : 1e12;
   // 유인 장치: 범위 안의 지상 적은 유인 장치를 우선 공격
@@ -860,6 +862,7 @@ function targetRadius(t) {
 }
 function dealDamageTo(t, dmg, e) {
   if (t.lure) return;
+  if (t.cp) { const r = t.cp; r.hp -= dmg * 0.5; r._fight = 3; if (r.hp <= 0) companionDown(r); return; } // 동료 (접촉 피해와 별도로 공격 한 번)
   if (t.wevHp) { wevDamage(t, dmg); return; }
   if (e && e.jamT > 0) dmg *= 0.7;   // 음파 교란
   if (t === S.player) hurtPlayer(dmg, e && ENEMIES[e.type].ranged ? 'ranged' : 'melee', e);
@@ -942,15 +945,18 @@ function updateEnemies(dt0) {
     let leash = e.guardOf ? guardLeash(e, t) : false;
     if (leash) t = null;
     const slow = 1 - Math.min(e.chill, 100) / 100 * 0.55;
-    let sp = e.spd * slow * (e.slowT > 0 ? (e.slowF || 1) : 1) * (e.pinT > 0 ? 0 : 1);
+    foeUpdate(e, dt, t);
+    let sp = e.spd * slow * (e.slowT > 0 ? (e.slowF || 1) : 1) * (e.pinT > 0 ? 0 : 1) * foeSpeedMul(e);
     if (e.pinT > 0) e.pinT -= dt;
     let dx = 0, dy = 0, dd = 0;
     if (t) {
       let gx = t.x, gy = t.y;
       if (!e.air && !e.under) { const wp = steer(e, t, dt); if (wp) { gx = wp[0]; gy = wp[1]; } }
+      let aimed = false;
+      if (!e.under && !far) { const fa = foeAim(e, t, gx, gy); if (fa) { gx = fa[0]; gy = fa[1]; aimed = true; } }
       dx = gx - e.x; dy = gy - e.y; dd = Math.hypot(dx, dy) || 1;
       e.face = Math.atan2(dy, dx);
-      if (gx !== t.x) dd = Math.max(dd, 400); // 경유점 이동 중에는 원거리형도 계속 전진
+      if (gx !== t.x) dd = aimed ? Math.max(dd, 60) : Math.max(dd, 400); // 경유점 이동 중에는 원거리형도 계속 전진
     } else {
       if (!e.wander || Math.random() < 0.01) e.wander = rand(0, TAU);
       dx = Math.cos(e.wander); dy = Math.sin(e.wander); dd = 1; sp *= leash === true ? 0.9 : 0.35; e.face = e.wander;
@@ -982,6 +988,7 @@ function updateEnemies(dt0) {
       if (t && tdist < targetRadius(t) + (t === S.fortress ? FORT_HW : 0) + 50 && navAt(e.x, e.y) !== 1) { e.under = false; addFx('burst', e.x, e.y, 40, '#a37a54'); G.shake = Math.max(G.shake, 3); }
     }
     let vx = dx / dd * sp * move, vy = dy / dd * sp * move;
+    if (d.ranged && t && move === 0 && !far && !d.lob && e.type !== 'healer') { const sv = foeStrafe(e, dt); vx += sv[0] * slow; vy += sv[1] * slow; }
     if (!e.under && !far) {
       const c = G.eGrid.query(e.x, e.y, e.r * 2 + 30, nearby);
       let n = 0;
@@ -1007,8 +1014,8 @@ function updateEnemies(dt0) {
     if (!victim && blocker) victim = blocker;
     if (victim && e.type === 'sapper') { if (!(e.fuse > 0)) { e.fuse = 0.7; addText(e.x, e.y - 22, '점화!', '#ffb347', 1); } victim = null; }
     if (victim && e.atkCd <= 0 && !(e.noAtkT > 0)) {
-      e.atkCd = e.type === 'brute' ? 1.3 : 0.8;
-      const mult = victim !== P && d.siege ? d.siege : 1;
+      e.atkCd = foeAtkCd(e, e.type === 'brute' ? 1.3 : 0.8);
+      const mult = (victim !== P && d.siege ? d.siege : 1) * foeDmgMul(e, victim);
       dealDamageTo(victim, e.dmg * mult, e);
       e.lunge = 0.15;
       if (e.type === 'brute') { G.shake = Math.max(G.shake, victim === P ? 6 : 2); addFx('burst', (e.x + victim.x) / 2, (e.y + victim.y) / 2, 20, '#d9c6a0'); }

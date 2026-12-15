@@ -43,8 +43,10 @@ function enemyLoot(e, src) {
   }
   if (e.warden) { spill([rollLoot(fam, { kind: pick(['wpn', 'arm']), minR: 2, luck: 0.6 }), rollLoot(fam, { kind: 'bp' })], e.x, e.y); return; }
   if (e.elite) {
-    const r = Math.random();
-    if (r < 0.35) spill([rollLoot(fam, { kind: Math.random() < 0.6 ? 'wpn' : 'arm', minR: 1, luck: 0.3 })], e.x, e.y);
+    const r = Math.random(), ek = eliteLootKind(e);
+    foeEliteReward(e);
+    if (ek && r < 0.5) spill([rollLoot(fam, ek === 'wpn' || ek === 'arm' ? { kind: ek, minR: 1, luck: 0.4 } : ek === 'bp' ? { kind: 'bp' } : { w: { [ek]: 1, mod: 0.3 } })], e.x, e.y);
+    else if (r < 0.35) spill([rollLoot(fam, { kind: Math.random() < 0.6 ? 'wpn' : 'arm', minR: 1, luck: 0.3 })], e.x, e.y);
     else if (r < 0.6) spill([rollLoot(fam, { w: { thr: 3, med: 3 } })], e.x, e.y);
     else if (r < 0.7) spill([rollLoot(fam, { w: { mod: 1, tmod: 1, bp: 0.6 } })], e.x, e.y);
     dropAmmo(e.x, e.y, fam); return;

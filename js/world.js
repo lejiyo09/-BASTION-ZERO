@@ -566,6 +566,9 @@ function compWeights(threat, sec) {
   w.sapper = threat > 24 ? 0.25 + threat / 60 : 0;
   w.disruptor = threat > 26 ? 0.2 + threat / 70 : 0;
   w.artillery = threat > 32 ? 0.2 + threat / 70 : 0;
+  w.brood = threat > 20 ? 0.2 + threat / 90 : 0;     // 증식충: 방치하면 수가 불어난다
+  w.healer = threat > 30 ? 0.15 + threat / 110 : 0;  // 치유충: 무리 뒤에서 지원
+  w.bulwark = threat > 38 ? 0.15 + threat / 110 : 0; // 방벽충: 무리를 보호하는 탱커
   if (sec !== undefined) { const bm = BIOMES[SECTORS[sec].biome].enemy; for (const k in bm) w[k] = (w[k] || 0.3) * bm[k]; terrEnemyMul(w, sec); }
   if (a.turretHeavy) { w.brute *= 1.7; w.flyer *= 1.4; intel.push('포탑 의존도 높음 → 공성형 브루트·플라이어 증가'); }
   if (a.turretHeavy && w.disruptor) { w.disruptor *= 2.2; intel.push('포탑 화력 의존 → 교란체 증가'); }
@@ -574,6 +577,7 @@ function compWeights(threat, sec) {
   if (a.walls >= 10) { w.burrower *= 2.2; w.brute *= 1.3; intel.push(`방벽 ${a.walls}개 감지 → 침투형 버로워·공성형 증가`); }
   if (a.aa < 2 && threat > 12) { w.flyer *= 1.8; intel.push('대공 방어 부족 → 비행형 습격 증가'); }
   if (a.melee) { w.spitter *= 1.6; intel.push('근접 전투 스타일 → 원거리 스피터 증가'); }
+  if (a.turretHeavy && w.bulwark) { w.bulwark *= 1.6; w.healer *= 1.4; intel.push('포탑 화력 집중 → 방벽충·치유충이 무리를 보호'); }
   if (!intel.length) intel.push('특이한 대응 없음 — 기본 군락 구성');
   if (S.story && S.story.flags.ecoTruth) intel.push(`정밀 분석: 스웜 ${w.swarm.toFixed(1)} · 브루트 ${w.brute.toFixed(1)} · 플라이어 ${w.flyer.toFixed(1)} · 버로워 ${w.burrower.toFixed(1)} · 스피터 ${w.spitter.toFixed(1)}`);
   G.intel = intel;

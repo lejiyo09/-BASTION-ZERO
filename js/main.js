@@ -320,8 +320,8 @@ function drawEnemy(c, e) {
   if (e.frozen > 0) { c.fillStyle = 'rgba(180,235,255,0.55)'; c.strokeStyle = 'rgba(230,250,255,0.9)'; c.lineWidth = 1.5; c.beginPath(); c.arc(e.x, e.y, e.r + 3, 0, TAU); c.fill(); c.stroke(); }
   else if (e.chill > 20) { c.strokeStyle = `rgba(170,230,255,${e.chill / 120})`; c.lineWidth = 2; c.beginPath(); c.arc(e.x, e.y, e.r + 2, 0, TAU); c.stroke(); }
   if (e.burnT > 0) { c.globalCompositeOperation = 'lighter'; const r = e.r * 1.2; glow(c, e.x, e.y, r, 'rgba(255,110,30,0.45)'); c.globalCompositeOperation = 'source-over'; }
-  drawFoeExtra(c, e);
-  if ((e.elite || t === 'brute' || t === 'bloater' || t === 'nestguard' || t === 'shieldbug' || t === 'splitter' || t === 'artillery') && e.hp < e.maxhp) hpBar(c, e.x, e.y - e.r - 10, e.r * 1.8, e.hp / e.maxhp, '#e0503a');
+  drawFoeExtra(c, e); drawFoe2Extra(c, e);
+  if ((e.elite || t === 'brute' || t === 'bloater' || t === 'bulwark' || t === 'brood' || t === 'healer' || t === 'nestguard' || t === 'shieldbug' || t === 'splitter' || t === 'artillery') && e.hp < e.maxhp) hpBar(c, e.x, e.y - e.r - 10, e.r * 1.8, e.hp / e.maxhp, '#e0503a');
 }
 function drawBoss(c, e) {
   spr(c, SPR.boss, e.x, e.y, e.face);
@@ -697,7 +697,7 @@ function frame(ts) {
 // ---------- 부트 ----------
 function boot() {
   resize();
-  buildAllArt(); buildAllArt2(); buildArt3(); buildGroundTextures(); buildBiomeDecor(); buildTerrainArt(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildTurretArt(); buildGunHeld(); buildFoeSprites(); buildFacilitySprites(); buildFortressSprite({});
+  buildAllArt(); buildAllArt2(); buildArt3(); buildGroundTextures(); buildBiomeDecor(); buildTerrainArt(); buildHumanSprites(); buildProdSprites(); prodIconAlias(); buildMerchantSprites(); buildDungeonSprites(); buildPickSprites(); buildTurretArt(); buildGunHeld(); buildFoeSprites(); buildFoe2Sprites(); buildFacilitySprites(); buildFortressSprite({});
   applyCursorSettings(); SFX.on = SETTINGS.sound;
   $('newbtn').onclick = () => { SFX.init(); showWeaponPick(); };
   $('contbtn').onclick = () => { SFX.init(); if (loadGame()) startGame(true); else notify('저장 데이터를 읽을 수 없다.', 'bad'); };
