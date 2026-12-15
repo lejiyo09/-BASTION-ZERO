@@ -185,7 +185,7 @@ function queenKilled(e) {
   S.queen.dead = true; S.queen.hp = 0; G.queen = null;
   G.shake = 22; SFX.play('roar'); addFx('nova', e.x, e.y, 300, '#b4ff6a');
   for (let i = 0; i < 36; i++) dropPickup('scrap', e.x + rand(-110, 110), e.y + rand(-110, 110), 8);
-  for (let i = 0; i < 14; i++) dropPickup('xp', e.x + rand(-60, 60), e.y + rand(-60, 60), 30);
+  matGive({ crystal: 8, bio: 6 }); addText(e.x, e.y - 90, '+8 공명 결정 · +6 생체 시료 (연구 재료)', '#c27aff', 2);
   // 고유 보상: 생체 계열 최상급 무기 · 방어구, 미등록 설계도, 유물, 생체 시료
   const bps = ['struct:dronebay', 'struct:acid', 'wpn:lantern', 'med:ampoule'];
   const items = [rollLoot('bio', { kind: 'wpn', minR: 3, luck: 1 }), rollLoot('bio', { kind: 'arm', minR: 3, luck: 1 }), newItem('bp', bps.find(b => !bpKnown(b)) || pick(bps))];

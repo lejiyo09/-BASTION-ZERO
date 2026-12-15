@@ -35,7 +35,10 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .bar i{position:absolute;inset:0 auto 0 0;display:block;transition:width .12s}
 .bar span{position:absolute;inset:0;font-size:11px;line-height:15px;text-align:center;text-shadow:0 1px 2px #000;font-weight:700}
 #hpbar i{background:linear-gradient(#ff7a5a,#b8301a)}
-#xpbar{height:7px;margin-top:5px}#xpbar i{background:linear-gradient(#9ff0ff,#2a8ab8)}
+#labbar{height:5px;margin-top:3px}#labbar i{background:linear-gradient(90deg,#7a4ad0,#c27aff)}
+#labhud{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:5px;font-size:11px;color:var(--dim);cursor:pointer}#labhud .lg{color:#e0a0ff;font-weight:700}#labhud .lcur{color:#e8dcff}#labhud .lcur b{color:#c27aff}#labhud .lav{color:var(--dim)}#labhud .lav.new{color:#ffd36a;font-weight:700;animation:labpulse 1s infinite}@keyframes labpulse{50%{opacity:.35}}
+.rtabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.rtab{background:#1f1712;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:5px;padding:5px 9px;display:flex;flex-direction:column;align-items:flex-start;color:var(--ink);cursor:pointer}.rtab small{font-size:11px;color:var(--dim)}.rtab.on{background:#2a1e30;border-color:var(--c)}
+.labstate{font-size:12px;color:#d9ccb8;margin-bottom:6px}.rnode i.av{color:#ffd36a}.rnode i.lk{color:#a08070}
 #fbar i{background:linear-gradient(#ffd98a,#a8681a)}
 .lvrow{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .lv{font-family:"Black Han Sans",sans-serif;font-size:22px;color:var(--gold);line-height:1}
@@ -129,10 +132,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .btn{background:linear-gradient(#3a2a1a,#241a12);border:1px solid var(--brass);border-radius:6px;padding:11px 18px;font-weight:700;min-height:44px}
 .btn:hover:not(:disabled){background:linear-gradient(#4f3a22,#2e2116);border-color:var(--gold)}
 .btn:disabled{opacity:.4;cursor:default}
-/* 레벨업 */
-#levelup{background:rgba(5,3,2,.35)}
-#levelup .inner{text-align:center}
-#lvtitle{font-family:"Black Han Sans",sans-serif;font-size:30px;color:var(--gold);text-shadow:0 2px 10px #000;margin-bottom:6px}
+/* 카드 (시작 무기 선택) */
 .sub{color:var(--dim);font-size:13px;margin-bottom:14px}
 .cards{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
 .card{position:relative;width:230px;min-height:250px;text-align:left;background:linear-gradient(#2a1e16,#16100c);border:2px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:6px;transition:transform .12s,border-color .12s}
@@ -317,9 +317,9 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <div id="hud">
   <div id="leftcol">
   <div id="stat" class="box">
-    <div class="lvrow"><span class="lv">Lv <span id="lvl">1</span></span><span class="scrap" id="scrap">0</span></div>
+    <div class="lvrow"><span class="scrap" id="scrap">0</span></div>
     <div class="bar" id="hpbar"><i id="hpfill"></i><span id="hptxt"></span></div>
-    <div class="bar" id="xpbar"><i id="xpfill"></i></div>
+    <div id="labhud" title="연구소 성장 상태 — [T] 연구 화면"></div><div class="bar" id="labbar"><i id="labfill"></i></div>
     <div id="resline"></div>
     <div class="flabel">이동 요새 바스티온</div>
     <div class="bar" id="fbar"><i id="ffill"></i><span id="ftxt"></span></div>
@@ -363,11 +363,6 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <div id="craft" class="modal"><div class="inner box" id="craftbox"></div></div>
 <div id="panel" class="box"><button id="pclose" aria-label="닫기">×</button><div id="pbody"></div></div>
 
-<div id="levelup" class="modal"><div class="inner">
-  <div id="lvtitle"></div>
-  <div class="sub">전투가 느려진 동안 선택하세요 · 1 / 2 / 3</div>
-  <div class="cards" id="lvcards"></div>
-</div></div>
 
 <div id="map" class="modal"><div class="inner box">
   <h2>잿빛 대륙 <small>세계 지도 · 영토를 클릭해 정보 보기 / 추적 / 요새 이동</small></h2>
@@ -477,6 +472,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/equip.js"></script>
 <script src="js/loot.js"></script>
 <script src="js/craft.js"></script>
+<script src="js/lab.js"></script>
 <script src="js/turrets2.js"></script>
 <script src="js/art4.js"></script>
 <script src="js/command.js"></script>

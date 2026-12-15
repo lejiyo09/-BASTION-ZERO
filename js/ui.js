@@ -1,6 +1,6 @@
 'use strict';
 // ============================================================
-// UI — HUD(목표·무전), 알림, 레벨업, 건설(드래그 방벽), 관리 패널, 세계 지도, 주민, 설정, 커서
+// UI — HUD(목표·무전), 알림, 건설(드래그 방벽), 관리 패널, 세계 지도, 주민, 설정, 커서
 // ============================================================
 const $ = id => document.getElementById(id);
 const INPUT = { keys: {}, mx: 0, my: 0, down: false };
@@ -111,21 +111,13 @@ function refreshWeaponHud() {
       el.appendChild(itemIcon(it, 34).cloneNode ? (() => { const cv = document.createElement('canvas'); cv.width = 34; cv.height = 34; cv.getContext('2d').drawImage(itemIcon(it, 34), 0, 0, 34, 34); return cv; })() : null);
       const s = document.createElement('span'); s.textContent = gun ? `${it.mag ?? 0}/${gunStats(it).mag}` : (m.evo ? '진화' : 'Lv' + m.lv); el.appendChild(s);
       const t = document.createElement('i'); t.className = 'aimtag ' + (gun ? 'man' : 'auto'); t.textContent = gun ? (it === hg ? '손' : '클릭') : '자동'; el.appendChild(t);
-      el.title = `${itemName(it)} — ${(gun ? GUN : AUTO)[it.b].desc}\n내구도 ${Math.round(it.dur)} · 숙련도 Lv${m.lv}`;
+      el.title = `${itemName(it)} — ${(gun ? GUN : AUTO)[it.b].desc}\n내구도 ${Math.round(it.dur)} · 계열 숙련 Lv${m.lv} (연구)${m.evo ? ' · 진화' : ''}`;
       el.onclick = () => { if (gun && it !== hg) cycleHand(); };
       w.appendChild(el);
     });
     refreshAmmoHud(); refreshQuickHud();
-    return;
   }
-  S.player.weapons.forEach(x => {
-    const d = WEAPONS[x.id], el = document.createElement('div'); el.className = 'wep' + (x.evo ? ' evo' : '');
-    el.appendChild(iconCanvas(d.icon, 34));
-    const s = document.createElement('span'); s.textContent = x.evo ? '진화' : 'Lv' + x.lv; el.appendChild(s);
-    const m = document.createElement('i'); m.className = 'aimtag ' + (d.aim === 'manual' ? 'man' : 'auto'); m.textContent = d.aim === 'manual' ? '클릭' : '자동'; el.appendChild(m);
-    el.title = (x.evo ? d.evo.name : d.name) + ' — ' + d.desc;
-    w.appendChild(el);
-  });
+
 }
 let hudT = 0;
 function updateHud(dt) {
@@ -133,8 +125,7 @@ function updateHud(dt) {
   const P = S.player, ps = G.ps, f = S.fortress;
   $('hpfill').style.width = clamp(P.hp / ps.maxhp * 100, 0, 100) + '%';
   $('hptxt').textContent = `${Math.max(0, Math.ceil(P.hp))} / ${ps.maxhp}`;
-  $('xpfill').style.width = clamp(P.xp / xpNeed(P.lv) * 100, 0, 100) + '%';
-  $('lvl').textContent = P.lv;
+  updateLabHud(0.1);
   $('scrap').textContent = Math.floor(S.scrap);
   $('ffill').style.width = clamp(f.hp / fortMaxHp() * 100, 0, 100) + '%';
   $('ftxt').textContent = `${Math.ceil(f.hp)} / ${fortMaxHp()}${f.shield > 1 ? ' +' + Math.round(f.shield) : ''}${f.crippled > 0 ? ' · 기능 저하 ' + Math.ceil(f.crippled) + 's' : ''}${f.route.length ? ' · 이동 중' : ' · 정박'}`;
@@ -177,7 +168,7 @@ function updateHud(dt) {
     b.classList.toggle('poor', S.scrap < STRUCTS[k].cost);
   }
   refreshWallSlot(); refreshProdSlot();
-  $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.research.cur ? `<span class="rs" title="진행 중인 연구">연구 ${Math.floor(S.research.prog / resDef(S.research.cur).rp * 100)}%${G.resRate ? '' : ' · 정지'}</span>` : '');
+  $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.parts ? `<span style="--c:#ffb347" title="고대 부품 — 보스·던전·군락"><b>${S.parts}</b>고대 부품</span>` : '') + (S.research.cur && !G.resRate ? `<span class="rs" title="연구소 동력/건물 없음">연구 정지</span>` : '');
   $('savedot').style.opacity = G.savedFlash > 0 ? 1 : 0;
   // 목표
   renderObjectives();
@@ -316,78 +307,6 @@ function mapWin() {
   return { x0: G.mapCx - s / 2, y0: G.mapCy - s / 2, s };
 }
 
-// ---------- 레벨업 ----------
-function evoReady(w) { return w.lv >= WEAPON_EVO_LV && !w.evo && hasStruct(WEAPONS[w.id].evo.need); }
-const BP_POOL = ['tesla', 'mortar', 'frost', 'wallR', 'wallE'];
-function levelOptions() {
-  const P = S.player, pool = [];
-  // 레벨업은 전투 성장만: 장착한 무기 계열의 숙련도 · 진화 · 패시브 · 특성 (신규 무기·설계도는 전리품/제작으로)
-  const eqIds = S.inv ? [...new Set(equippedIds())] : P.weapons.map(w => w.id);
-  for (const id of eqIds) {
-    const w = mastery(id);
-    if (WEAPONS[id].evo && evoReady(w)) pool.push({ kind: 'evo', id, w: 100 });
-    if (w.lv < WEAPON_MAX) pool.push({ kind: 'wup', id, w: 6 });
-  }
-  for (const k in PASSIVES) if ((P.passives[k] || 0) < PASSIVES[k].max) pool.push({ kind: 'pas', id: k, w: k === 'eng' || k === 'cmd' ? 3.5 : 2.6 });
-  for (const k in TRAITS) if (!P.traits[k] && P.lv >= 4) pool.push({ kind: 'trait', id: k, w: 0.8 });
-  const out = [];
-  while (out.length < 3 && pool.length) { const ws = {}; pool.forEach((o, i) => ws[i] = o.w); const i = +wpick(ws); out.push(pool[i]); pool.splice(i, 1); }
-  if (out.length < 3) out.push({ kind: 'heal' });
-  if (out.length < 3) out.push({ kind: 'scrap' });
-  return out;
-}
-function optionCard(o) {
-  const P = S.player;
-  switch (o.kind) {
-    case 'wup': { const w = P.weapons.find(x => x.id === o.id), d = WEAPONS[o.id]; let hint = '';
-      if (d.evo && !w.evo && w.lv + 1 >= WEAPON_EVO_LV - 1) hint = `<div class="hint">진화 조건: Lv${WEAPON_EVO_LV} + ${d.evo.needText}</div>`;
-      return { tag: '무기 강화', cls: 'weapon', icon: d.icon, title: `${d.name} Lv${w.lv + 1}`, body: d.lvDesc(w.lv + 1) + hint }; }
-    case 'wnew': { const d = WEAPONS[o.id]; return { tag: '신규 무기', cls: 'weapon', icon: d.icon, title: d.name, body: `${d.desc}<div class="hint">${ELEM[d.elem].name} 속성 · 진화: ${d.evo.name}</div>` }; }
-    case 'evo': { const d = WEAPONS[o.id]; return { tag: '무기 진화', cls: 'evo', icon: d.icon, title: d.evo.name, body: d.evo.desc }; }
-    case 'pas': { const d = PASSIVES[o.id]; return { tag: d.tag || '패시브', cls: 'passive', title: `${d.name} ${(P.passives[o.id] || 0) + 1}/${d.max}`, body: d.desc }; }
-    case 'bp': { const d = STRUCTS[o.id]; return { tag: '시설 설계도', cls: 'bp', icon: o.id, title: d.name, body: d.desc + `<div class="hint">${d.role} · 비용 ${d.cost} · 설계도 아이템 — 본진에서 등록</div>` }; }
-    case 'trait': { const d = TRAITS[o.id]; return { tag: '희귀 특성', cls: 'rare', title: d.name, body: d.desc }; }
-    case 'heal': return { tag: '보급', cls: 'passive', title: '긴급 회복', body: '체력을 모두 회복한다.' };
-    case 'scrap': return { tag: '보급', cls: 'passive', title: '고철 보급', body: '고철 +60' };
-  }
-}
-function openLevelUp() {
-  G.levelOpen = true; G.levelOpts = levelOptions();
-  G.timeScale = 0.08;
-  SFX.play('level');
-  const box = $('lvcards'); box.innerHTML = '';
-  $('lvtitle').textContent = `레벨 ${S.player.lv - (G.pendingLv - 1)} 달성 — 하나를 선택`;
-  G.levelOpts.forEach((o, i) => {
-    const c = optionCard(o), el = document.createElement('button');
-    el.className = 'card ' + c.cls;
-    el.innerHTML = `<span class="key">${i + 1}</span><span class="tag">${c.tag}</span><span class="cic"></span><b>${esc(c.title)}</b><p>${c.body}</p>`;
-    if (c.icon) el.querySelector('.cic').appendChild(iconCanvas(c.icon, 48));
-    el.onclick = () => chooseLevel(i);
-    box.appendChild(el);
-  });
-  $('levelup').classList.add('show');
-}
-function chooseLevel(i) {
-  if (!G.levelOpen) return;
-  const o = G.levelOpts[i]; if (!o) return;
-  const P = S.player;
-  switch (o.kind) {
-    case 'wup': mastery(o.id).lv++; break;
-    case 'wnew': P.weapons.push({ id: o.id, lv: 1, evo: false }); break;
-    case 'evo': { const w = mastery(o.id); w.evo = true; logEvent(`무기 진화: ${WEAPONS[o.id].evo.name}!`, 'good'); break; }
-    case 'pas': P.passives[o.id] = (P.passives[o.id] || 0) + 1; if (o.id === 'armor') P.hp += 20; break;
-    case 'bp': if (S.inv && bagAdd(newItem('bp', 'struct:' + o.id, 2, { raw: false, src: '현장 분석' }))) notify(`설계도 「${STRUCTS[o.id].name}」 확보 — 본진(요새 근처)이나 연구소에서 [Tab] 인벤토리로 등록하면 건설 목록에 추가된다.`, 'good'); else { S.unlocks[o.id] = true; logEvent(`설계도 해금: ${STRUCTS[o.id].name}`, 'good'); } break;
-    case 'trait': P.traits[o.id] = true; logEvent(`희귀 특성 획득: ${TRAITS[o.id].name}`, 'good'); break;
-    case 'heal': P.hp = G.ps.maxhp; break;
-    case 'scrap': S.scrap += 60; break;
-  }
-  refreshStats(); refreshWeaponHud();
-  G.pendingLv--;
-  $('levelup').classList.remove('show');
-  G.levelOpen = false; G.timeScale = 1;
-  saveGame(true);
-}
-
 // ---------- 건설 ----------
 function lockedWhy(k) {
   const d = STRUCTS[k];
@@ -517,7 +436,10 @@ function renderPanel() {
   else if (p.kind === 'outpost') { if (!S.sectors[p.data].outpost || S.sectors[p.data].outpost.state !== 'active') return closePanel(); body.innerHTML = outpostPanelHtml(p.data); }
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { panelAct(b.dataset.act, b.dataset.v); });
 }
-function invested(s) { if (s.free) return 0; const c = STRUCTS[s.type].cost; let t = c; for (let l = 1; l < s.lv; l++) t += Math.round(c * UPG_COST[l]); return t; }
+// 투자액: 건설비 + (이관 전) 개별 강화비 + 특화 개조비. 연구로 오른 구조 등급은 무료이므로 포함하지 않는다.
+function invested(s) { if (s.free) return 0; const c = STRUCTS[s.type].cost; let t = c + (s.modPaid || 0); for (let l = 1; l < (s.lvL || 1); l++) t += Math.round(c * UPG_COST[l]); return t; }
+function frameRes(s) { const c = STRUCTS[s.type].cat; return s.type === 'lab' ? ['lab2', 'lab3'] : c === 'sup' ? ['f_frame2', 'f_frame3'] : c === 'prod' ? ['i_frame2', 'i_frame3'] : ['d_frame2', 'd_frame3']; }
+function modCost(s) { const d = STRUCTS[s.type]; return { sc: Math.round(d.cost * 0.5), m: upgMats(s, 2) }; }
 function repairCost(s) { const c = STRUCTS[s.type].cost; return s.wreck ? Math.ceil(c * 0.6) : Math.ceil(c * 0.5 * (1 - s.hp / structMaxHp(s))); }
 function structPanelHtml(s) {
   const d = STRUCTS[s.type], mh = structMaxHp(s);
@@ -535,16 +457,27 @@ function structPanelHtml(s) {
   <div class="acts">`;
   const rc = repairCost(s);
   if (s.wreck || s.hp < mh - 1) h += `<button data-act="repair" ${S.scrap < rc ? 'disabled' : ''}>${s.wreck ? '복구' : '수리'} <i>${rc}</i></button>`;
-  if (!s.wreck && s.lv < 3) {
-    const uc = Math.round(d.cost * UPG_COST[s.lv]), um = upgMats(s, s.lv + 1), ok = S.scrap >= uc && matOk(um), mt = Object.keys(um).length ? ' + ' + matTxt(um) : '';
-    if (s.lv === 1) d.mods.forEach(m => { h += `<button data-act="mod" data-v="${m.id}" ${ok ? '' : 'disabled'} class="up">Lv2 · ${m.name} <i>${uc}${mt}</i><em>${m.desc}</em></button>`; });
-    else h += `<button data-act="up" ${ok ? '' : 'disabled'} class="up">Lv3 강화 <i>${uc}${mt}</i><em>모든 성능 향상 · 포탑 모듈 슬롯 1칸 개방</em></button>`;
-  } else if (!s.wreck) h += `<button disabled class="up">최대 강화 <i>Lv3</i></button>`;
+  h += `</div>`;
+  // 구조 등급: 개별 레벨업 없음 — 연구소 연구로 같은 종류 시설 전체(기존·신규)가 함께 오른다
+  if (!s.wreck) {
+    const fr = frameRes(s), nx = fr.find(id => !RS(id));
+    h += `<p class="dsc">구조 등급 <b>Lv${s.lv}</b>${s.lvL > 1 && s.lvL >= s.lv && rStructLv(s.type) < s.lvL ? ' (이관 보존)' : ''} — ${nx ? `다음 등급: 연구 「${RESEARCH[nx].name}」 (${LAB_FIELDS[RESEARCH[nx].field].name})` : '최대 등급'}</p><div class="acts">`;
+    if (d.mods && d.mods.length) {
+      if (s.lv >= 2) { const mc = modCost(s), ok = S.scrap >= mc.sc && matOk(mc.m), mt = Object.keys(mc.m).length ? ' + ' + matTxt(mc.m) : '';
+        d.mods.forEach(m => { const on = s.mod === m.id; h += `<button data-act="mod" data-v="${m.id}" ${ok && !on ? '' : 'disabled'} class="up${on ? ' on' : ''}">${on ? '✓ ' : ''}특화 · ${m.name} <i>${on ? '장착 중' : mc.sc + mt}</i><em>${m.desc}</em></button>`; }); }
+      else h += `<p class="dsc">특화 개조(${d.mods.map(m => m.name).join(' / ')})는 구조 Lv2부터 선택할 수 있다.</p>`;
+    }
+    if (s.type === 'lab') {
+      h += `<p class="dsc" style="flex-basis:100%">분야 전공 장비: 이 연구소가 고른 분야의 연구 속도 +${RS('lab3') ? 40 : 25}% (무료 · 언제든 변경)</p>`;
+      for (const f of FIELD_ORDER) { const on = (s.field || '') === f; h += `<button data-act="lfield" data-v="${f}" class="up${on ? ' on' : ''}" ${on ? 'disabled' : ''} style="--c:${LAB_FIELDS[f].col}">${on ? '✓ ' : ''}${LAB_FIELDS[f].name}</button>`; }
+      if (s.field) h += `<button data-act="lfield" data-v="">전공 해제</button>`;
+    }
+  } else h += '<div class="acts">';
   if (CRAFT_ORDER.includes(s.type) && !s.wreck) h += `<button data-act="craft" class="up">제작 화면 열기 <i>[F]</i></button>`;
   h += `</div>`;
   // 포탑 모듈 (Lv3 공격·방어·지원 시설)
   if (!s.wreck && d.cat !== 'wall' && d.cat !== 'prod') {
-    if (s.lv < 3) h += `<p class="dsc">포탑 모듈: Lv3에서 1칸 개방 (부품 조립 공장에서 조립 · 던전/보스 전리품).</p>`;
+    if (s.lv < 3) h += `<p class="dsc">포탑 모듈: 구조 Lv3에서 1칸 개방 (연구 「${RESEARCH[frameRes(s)[1]].name}」 · 모듈은 부품 조립 공장/던전/보스 전리품).</p>`;
     else {
       const have = [...S.inv.bag, ...(inSafeZone() ? S.inv.stash : [])].filter(it => it.k === 'tmod');
       h += `<h4>포탑 모듈 ${s.tm ? '— ' + TMODS[s.tm].name : '(비어 있음)'}</h4><div class="acts">`;
@@ -555,7 +488,7 @@ function structPanelHtml(s) {
     }
   }
   h += tcmdPanelHtml(s);
-  // 회수: 강화 버튼과 멀리 떨어진 별도 영역 + 두 번 눌러야 실행
+  // 회수: 개조 버튼과 멀리 떨어진 별도 영역 + 두 번 눌러야 실행
   const armed = G.recycleArm === s.id && G.t - G.recycleT < 3;
   h += `<div class="danger-zone"><button data-act="recycle" class="danger${armed ? ' armed' : ''}">${armed ? '정말 회수할까요? 한 번 더 클릭' : '시설 회수 (해체)'} <i>+${Math.floor(invested(s) * (s.wreck ? 0.25 : 0.6))}</i></button></div>`;
   return h;
@@ -636,10 +569,12 @@ function panelAct(act, v) {
   if (beaconAct(act, v)) return;
   if (p && p.kind === 'struct' && tcmdAct(act, v)) { saveGame(true); renderPanel(); return; }
   if (act === 'repair') { const s = p.data, c = repairCost(s); if (S.scrap < c) return; S.scrap -= c; if (s.wreck && STRUCTS[s.type].cat === 'wall') G.navDirty = true; s.wreck = false; s.hp = structMaxHp(s); SFX.play('build'); }
-  else if (act === 'mod' || act === 'up') {
-    const s = p.data, d = STRUCTS[s.type], c = Math.round(d.cost * UPG_COST[s.lv]), um = upgMats(s, s.lv + 1); if (S.scrap < c || s.lv >= 3 || !matOk(um)) return;
-    S.scrap -= c; matPay(um); if (act === 'mod') s.mod = v; s.lv++; s.hp = structMaxHp(s); SFX.play('build'); addFx('ring', s.x, s.y, 50, '#ffd36a'); G.pwT = 0;
+  else if (act === 'mod') { // 특화 개조: 구조 Lv2(연구) 이상에서 선택 · 교체 가능
+    const s = p.data, d = STRUCTS[s.type], mc = modCost(s); if (s.lv < 2 || s.mod === v || !d.mods.some(m => m.id === v) || S.scrap < mc.sc || !matOk(mc.m)) return;
+    const before = structMaxHp(s); S.scrap -= mc.sc; matPay(mc.m); s.modPaid = (s.modPaid || 0) + mc.sc; s.mod = v; const after = structMaxHp(s); if (after > before) s.hp += after - before; s.hp = Math.min(s.hp, after);
+    SFX.play('build'); addFx('ring', s.x, s.y, 50, '#ffd36a'); G.pwT = 0;
   }
+  else if (act === 'lfield') { const s = p.data; if (s.type !== 'lab') return; s.field = v || null; SFX.play('pick'); }
   else if (act === 'recycle') {
     const s = p.data;
     if (G.recycleArm !== s.id || G.t - G.recycleT > 3) { G.recycleArm = s.id; G.recycleT = G.t; renderPanel(); return; }
@@ -728,7 +663,7 @@ function lootCache(c, i) {
   let extra = '';
   const relics = Object.keys(RELICS).filter(r => !S.relics.includes(r));
   if (relics.length && Math.random() < (c.hidden ? 0.45 : 0.2)) { const r = pick(relics); S.relics.push(r); refreshStats(); extra = `, 유물 「${RELICS[r].name}」`; }
-  else { for (let k = 0; k < 6; k++) dropPickup('xp', c.x + rand(-30, 30), c.y + rand(-30, 30), 4); }
+  else { const m = c.hidden ? { crystal: 2, alloy: 2 } : { alloy: 1, crystal: 1 }; matGive(m); extra = `, 연구 재료 ${matTxt(m)}`; } // (경험치 대신) 연구 재료
   // 폐허의 물건: 장비·설계도·소모품이 바닥에 떨어진다 (주워서 안전 지대로 반출)
   const its = cacheItems(c, i); if (its.length) extra += `, 물건 ${its.length}점`;
   addFx('ring', c.x, c.y, 60, '#ffd36a'); SFX.play('level');

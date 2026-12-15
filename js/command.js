@@ -8,7 +8,7 @@ const COMP_SKILL = {
   guard:      { name: '제압 사격',   cd: 25, desc: '지정 지점으로 탄막을 퍼붓는다.' },
   medic:      { name: '응급 치료',   cd: 60, desc: '지휘관 체력 50% 회복, 동료 전원 완전 회복.' },
   scout:      { name: '표적 지정',   cd: 30, desc: '지정 지점 반경 420의 적이 10초간 받는 피해 +30%, 주변 안개 제거 (태오: 현재 영토 전체).' },
-  gatherer:   { name: '고철 회수',   cd: 20, desc: '반경 650 안의 떨어진 고철·경험치를 모두 끌어온다.' },
+  gatherer:   { name: '고철 회수',   cd: 20, desc: '반경 650 안의 떨어진 고철·탄약을 모두 끌어온다.' },
   researcher: { name: '약점 분석',   cd: 40, desc: '지정 지점 반경 380의 적이 8초간 받는 피해 +20%, 분석한 정예마다 생체 시료 +1.' },
 };
 const WHEEL = [
@@ -69,7 +69,7 @@ function updateCompanion(r, dt, idx) {
   if (e) {
     r._fight = 3; r._face = Math.atan2(e.y - r._y, e.x - r._x);
     if (r._cd <= 0) {
-      const dmg = (job === 'guard' ? 17 : job === 'scout' ? 12 : 8) * sk * (1 + 0.04 * P.lv);
+      const dmg = (job === 'guard' ? 17 : job === 'scout' ? 12 : 8) * sk * crewScale();
       r._cd = job === 'guard' ? 0.55 : job === 'scout' ? 0.8 : 0.9;
       const a = r._face + rand(-0.04, 0.04);
       proj({ kind: 'bullet', x: r._x + Math.cos(a) * 12, y: r._y + Math.sin(a) * 12, vx: Math.cos(a) * 980, vy: Math.sin(a) * 980, r: 4, dmg, elem: 'phys', src: 'c', life: 0.45, cby: r.id });
@@ -133,7 +133,7 @@ function wheelAvail(id) {
   return '';
 }
 function openWheel() {
-  if (!S || G.title || anyModal() || G.levelOpen || S.player._down) return;
+  if (!S || G.title || anyModal() || S.player._down) return;
   const w = screenToWorld(INPUT.mx, INPUT.my);
   G.wheel = { cx: INPUT.mx, cy: INPUT.my, wx: w.x, wy: w.y, sel: -1, t: 0 };
   SFX.play('pick');

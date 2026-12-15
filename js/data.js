@@ -248,7 +248,6 @@ const WEAPONS = {
       desc: '화구 +2, 화구가 지나간 자리에 화염 장판. 발전기 근처에서 피해 +40%.' },
   },
 };
-const WEAPON_MAX = 8, WEAPON_EVO_LV = 6;
 
 // ---------- 시설 ----------
 // cat: atk(공격) def(방어) sup(지원) wall(방벽 모듈)
@@ -359,7 +358,7 @@ const FORT_UPGRADES = {
 };
 const DOCK_BONUS = '정박 중: 받는 피해 -30% · 자동 수리 3배 · 반경 350 안에서 플레이어 회복 · 귀환/빠른 이동 거점';
 
-// ---------- 패시브 / 특성 / 유물 ----------
+// ---------- 패시브 / 특성 (이전 레벨업 성장 — 저장 이관 · 보존 효과 표시용, 새로 얻지 않는다) / 유물 ----------
 const PASSIVES = {
   armor:  { name: '강화 외골격', max: 5, desc: '최대 체력 +20' },
   speed:  { name: '증기 추진기', max: 5, desc: '이동 속도 +8%' },
@@ -387,4 +386,3 @@ const RELICS = {
   lens:       { name: '공명 렌즈',     desc: '지휘 비콘 범위 +25%' },
 };
 
-const xpNeed = lv => Math.floor(7 + lv * 6 + lv * lv * 0.55);

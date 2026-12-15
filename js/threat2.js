@@ -13,10 +13,10 @@ function ddParts() {
   if (!S.dd) ddNormalize();
   const inv = S.inv;
   let gear = 0;
-  if (inv) { for (const w of inv.eq.w) if (w) { const m = mastery(w.b); gear += 1.5 + w.r * 1.6 + m.lv * 0.5 + (m.evo ? 2 : 0); } if (inv.eq.armor) gear += 1 + inv.eq.armor.r * 1.2; }
-  gear += S.player.lv * 0.35;
+  // 장비 희귀도만 반영 — 연구(숙련·진화·구조 등급)는 난이도를 올리지 않는다 (연구는 선택지, 플레이어 레벨 없음)
+  if (inv) { for (const w of inv.eq.w) if (w) gear += 1.5 + w.r * 1.6; if (inv.eq.armor) gear += 1 + inv.eq.armor.r * 1.2; }
   let fort = 0;
-  for (const s of S.structs) { if (s.wreck) continue; const c = STRUCTS[s.type].cat; fort += c === 'atk' || c === 'def' ? 0.9 + (s.lv - 1) * 0.6 + (s.mod ? 0.4 : 0) : c === 'wall' ? 0.06 : 0.35; }
+  for (const s of S.structs) { if (s.wreck) continue; const c = STRUCTS[s.type].cat; fort += c === 'atk' || c === 'def' ? 0.9 + Math.max(0, (s.lvL || 1) - 1) * 0.6 + (s.mod ? 0.4 : 0) : c === 'wall' ? 0.06 : 0.35; }
   fort += (S.relics ? S.relics.length : 0) * 0.8;
   // 첫 기지 · 첫 주민 3명은 거의 반영하지 않는다 (기지 건설로 등급이 갑자기 오르지 않게)
   const nres = S.colony ? S.colony.residents.length : 0;

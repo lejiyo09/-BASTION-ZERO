@@ -3,7 +3,7 @@
 // 제작 · 개조 — 작업 시설 4종 (무기 제작소 · 장비 개조대 · 부품 조립 공장 · 탄약 공장)
 // 재료: 고철 · 합금 · 공명 결정 · 생체 시료 · 고대 부품(S.parts)
 // 설계도로 등록한 제작법만 제작 가능. 제작품은 본진 보관함으로. 수리 · 분해 · 개조 · 모듈 장착.
-// 포탑 강화에 재료 소모, Lv3 포탑에 포탑 모듈 장착.
+// 시설 구조 등급은 연구로 오르고(개별 레벨업 없음), 특화 개조에 재료 소모, 구조 Lv3 시설에 포탑 모듈 장착.
 // ============================================================
 Object.assign(STRUCTS, {
   workshop: { name: '무기 제작소', cat: 'prod', cost: 110, hp: 360, r: 24, slot: false, energy: 2,
@@ -86,7 +86,7 @@ STRUCT_FN.ammofab = function (s, dt) {
   const type = s.ammo || 'light', R = AMMO_RECIPE[type], c = matScale(R.c, s.mod === 'eff' ? 0.6 : 1);
   if (!matOk(c) || S.scrap < 40 + (c.scrap || 0)) { s._starve = true; return; } s._starve = false;
   s._work = true; s.pt = (s.pt || 0) + dt * (1 + 0.25 * (s.lv - 1)); s._prog = s.pt / R.t;
-  if (s.pt >= R.t) { s.pt = 0; matPay(c); const n = Math.round(R.n * (s.mod === 'bulk' ? 1.5 : 1)); S.inv.ammo[type] += n; addText(s.x, s.y - 34, `+${n} ${AMMO[type].name}`, AMMO[type].col, 0.8); refreshAmmoHud(); }
+  if (s.pt >= R.t) { s.pt = 0; matPay(c); const n = Math.round(R.n * (s.mod === 'bulk' ? 1.5 : 1) * (RS('w_ammo') && (type === 'heavy' || type === 'special') ? 1.5 : 1)); S.inv.ammo[type] += n; addText(s.x, s.y - 34, `+${n} ${AMMO[type].name}`, AMMO[type].col, 0.8); refreshAmmoHud(); }
 };
 function craftQueue(s, tg) {
   const cost = matScale(recipeCost(tg), s.mod === 'thrift' ? 0.75 : 1);
@@ -172,7 +172,7 @@ function upgMats(s, toLv) {
 }
 function installTmod(s, uid) {
   const f = findItem(uid); if (!f || f.it.k !== 'tmod') return;
-  if (s.lv < 3) return notify('포탑 모듈은 Lv3 시설에만 장착할 수 있다.', 'warn');
+  if (s.lv < 3) return notify('포탑 모듈 슬롯은 구조 Lv3 시설에만 있다 (연구: 포탑/지원 시설 구조 강화 III).', 'warn');
   if (f.loc === 'stash' && !inSafeZone()) return notify('보관함의 모듈은 요새·거점 근처에서만 꺼낼 수 있다.', 'warn');
   if (s.tm) craftOut(newItem('tmod', s.tm, 2, { raw: false }));
   removeFound(f); s.tm = f.it.b; G.pwT = 0; SFX.play('build'); addFx('ring', s.x, s.y, 50, '#c27aff');

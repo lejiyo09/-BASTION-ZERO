@@ -311,7 +311,7 @@ function dgRoomEnter(i) {
 }
 function dgObjUpdate(dt) {
   const dg = G.dg, R = dgRoomDef(dg.room), d = DG[dg.id], P = S.player; if (!R || !R.obj) return false;
-  const add = Math.floor(P.lv / 5) + dg.lvl, mobs = (R.waves && R.waves[0]) || d.mobs;
+  const add = Math.floor(relaysDone() / 3) + dg.lvl, mobs = (R.waves && R.waves[0]) || d.mobs;
   const done = R.obj.k === 'switch' ? dg.sw.filter(s => s.ri === dg.room).every(s => s.on) : dg.objT <= 0;
   if (!done) {
     if (R.obj.k === 'survive') dg.objT -= dt;

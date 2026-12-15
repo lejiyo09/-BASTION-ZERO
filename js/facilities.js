@@ -6,7 +6,7 @@
 // ============================================================
 Object.assign(STRUCTS, {
   wallF: { name: '화염 방벽', cat: 'wall', cost: 35, mat: { alloy: 1 }, hp: 650, r: 25, grid: true, blocks: true, energy: 1, elem: 'fire',
-    role: '접촉 화상 방벽', desc: '동력을 받으면 닿거나 공격하는 적에게 불을 붙인다 (초당 10, 레벨마다 +30%). 동력이 없으면 일반 방벽.',
+    role: '접촉 화상 방벽', desc: '동력을 받으면 닿거나 공격하는 적에게 불을 붙인다 (초당 10, 구조 등급마다 +30%). 동력이 없으면 일반 방벽.',
     mods: [{ id: 'inferno', name: '업화형', desc: '화상 피해 2배' }, { id: 'vent', name: '분출구형', desc: '2초마다 주변(70) 적에게 화염 분출 피해 18' }] },
   wallC: { name: '냉각 방벽', cat: 'wall', cost: 35, mat: { crystal: 1 }, hp: 650, r: 25, grid: true, blocks: true, energy: 1, elem: 'ice',
     role: '접촉 냉각 방벽', desc: '닿은 적을 계속 냉각해 결국 빙결시킨다 (동력 시 초당 냉각 45, 없으면 15). 빙결된 적은 화염·물리 피해가 커진다.',
@@ -85,8 +85,7 @@ Object.assign(STRUCT_FN, {
       const a = Math.atan2(s.y - p.y, s.x - p.x), sp = 260 + (p.t || 0) * 40;
       p.x += Math.cos(a) * sp * dt; p.y += Math.sin(a) * sp * dt;
       if (dd < 26 * 26) {
-        if (p.k === 'xp') gainXp(p.v);
-        else if (p.k === 'ammo') { if (S.inv) { S.inv.ammo[p.a] += p.v; refreshAmmoHud(); } }
+        if (p.k === 'ammo') { if (S.inv) { S.inv.ammo[p.a] += p.v; refreshAmmoHud(); } }
         else { const v = p.v * G.ps.scrapMul * (s.mod === 'refine' ? 1.2 : 1); S.scrap += v; s._got = (s._got || 0) + v; }
         G.pickups.splice(i, 1);
       }

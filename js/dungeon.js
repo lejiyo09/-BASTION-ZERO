@@ -170,7 +170,8 @@ function enterDungeon(id) {
   logEvent(`던전 진입: ${d.name}${lvl ? ` (재도전 ${lvl}회째 — 적이 강해졌다)` : ''}`, 'info');
   notify('지하로 내려왔다. 지상 세계는 멈춰 있다 — 보상 상자를 열거나 입구 포털로 돌아갈 수 있다.', 'info');
 }
-function dungeonThreat(lvl) { return Math.min(98, 32 + (S.story.ch || 0) * 14 + S.player.lv * 1.6 + lvl * 8); }
+// 던전 위협: 이야기 진행 · 복구한 중계탑(세계 진행) · 던전 단계 — 플레이어 성장 수치와 무관
+function dungeonThreat(lvl) { return Math.min(98, 32 + (S.story.ch || 0) * 14 + relaysDone() * 4 + lvl * 8); }
 function closeDoor(i) { const dg = G.dg; if (dg.doors[i]) return; const x = (roomCx(i) + DG_HW + roomCx(i + 1) - DG_HW) / 2; dg.doors[i] = addRectObs(x, DG_Y, 40, DG_GAP * 2, 'ddoor'); bakeStatic(); }
 function openDoor(i) { const dg = G.dg, o = dg.doors[i]; if (!o) return; const k = OBST.rects.indexOf(o); if (k >= 0) OBST.rects.splice(k, 1); dg.doors[i] = null; addFx('ring', o.x, o.y, 90, DG[dg.id].trim); bakeStatic(); SFX.play('pick'); }
 function exitDungeon(why) {
@@ -220,7 +221,7 @@ function updateDungeon(dt) {
     else { dg.phase = 'boss'; if (dgRoomDef(3)) dgRoomEnter(3); spawnWarden(); }
   }
   if (dg.phase === 'fight' && !dgObjUpdate(dt)) {
-    const waves = ROOM_WAVES[dg.room], add = Math.floor(P.lv / 4) + dg.lvl, tw = dgRoomWaves(dg.room);
+    const waves = ROOM_WAVES[dg.room], add = Math.floor(relaysDone() / 2) + dg.lvl, tw = dgRoomWaves(dg.room);
     if (dg.waveT > 0) { dg.waveT -= dt; if (dg.waveT <= 0) { const mobs = d.mobs.slice(); dgSpawnWave(dg.room, waves[dg.wave] + add, tw ? tw[Math.min(dg.wave, tw.length - 1)] : dg.wave === waves.length - 1 ? mobs : mobs.slice(0, 2)); dg.wave++; notify(`습격 ${dg.wave}/${waves.length}`, 'info'); } }
     else if (!dg.pending && dgAlive() === 0) {
       if (dg.wave < waves.length) dg.waveT = 2.2;
@@ -272,7 +273,7 @@ function openDungeonChest() {
     else { S.parts = (S.parts || 0) + 2; got.push('요새 강화 부품 2'); }
     jDoc(d.name, d.lore, '숨겨진 던전');
   } else if (Math.random() < 0.35) { S.parts = (S.parts || 0) + 1; got.push('요새 강화 부품 1'); }
-  for (let k = 0; k < 10; k++) dropPickup('xp', ch.x + rand(-50, 50), ch.y + rand(-50, 50), 6 + dg.tier * 0.1);
+  { const m = { crystal: 2 + Math.floor(dg.lvl / 2), bio: 1 + Math.floor(dg.lvl / 3) }; matGive(m); got.push('연구 재료 ' + matTxt(m)); } // (경험치 대신) 연구소 재료
   if (typeof dungeonItems === 'function') { const its = dungeonItems(dg, first, ch.x, ch.y + 40); got.push(`장비 ${its.length}점 (설계도 포함)`); }
   addFx('ring', ch.x, ch.y, 90, '#ffd36a'); SFX.play('level');
   logEvent(`${d.name} 보상: ${got.join(', ')}`, 'good');

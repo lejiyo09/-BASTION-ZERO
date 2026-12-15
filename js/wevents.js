@@ -131,8 +131,8 @@ const WEV_FN = {
       ev.state = 'ruined'; // 적의 목표 해제
       const r = addResident(); S.scrap += 150 * G.ps.scrapMul;
       spill([rollLoot(lootFamily(ev.x, ev.y), { kind: Math.random() < 0.5 ? 'wpn' : 'arm', minR: 1, luck: 0.3 }), rollLoot(lootFamily(ev.x, ev.y), { w: { med: 3, thr: 2, bp: 1 } })], ev.x, ev.y);
-      gainXp(40);
-      wevEnd(ev, true, `상단 「${ev.name}」 구출! ${r ? r.name + '이(가) 합류했다' : '감사의 물자를 남겼다'} · 고철 +150`);
+      matGive({ alloy: 3, crystal: 2 });
+      wevEnd(ev, true, `상단 「${ev.name}」 구출! ${r ? r.name + '이(가) 합류했다' : '감사의 물자를 남겼다'} · 고철 +150 · 합금 +3 · 공명 결정 +2`);
     }
   },
   crystal(ev, dt, P) {
@@ -186,7 +186,7 @@ const WEV_FN = {
     ev.t = Math.max(ev.t, 20);
     if (n <= Math.floor(ev.n0 * 0.25)) {
       for (const e of ev._m) if (!e.dead) e.goal = null;
-      gainXp(60 + ev.n0 * 3); S.scrap += ev.n0 * 6 * G.ps.scrapMul;
+      matGive({ bio: 2 + Math.floor(ev.n0 / 10), crystal: 2 }); S.scrap += ev.n0 * 6 * G.ps.scrapMul;
       S.sectors[ev.from].threat = Math.max(5, S.sectors[ev.from].threat - 10);
       wevEnd(ev, true, `군락 대이동 저지! ${SECTORS[ev.to].name}이(가) 무사하다 · 고철 +${Math.round(ev.n0 * 6 * G.ps.scrapMul)}`);
       return;
@@ -267,7 +267,7 @@ function wevMine(ev) {
 }
 function wevRescue(ev) {
   if (ev.dead) return;
-  const r = addResident(); gainXp(30);
+  const r = addResident(); matGive({ alloy: 2 });
   spill([rollLoot(lootFamily(ev.x, ev.y), { w: { med: 3, thr: 2, bp: 1 } })], ev.x, ev.y);
   wevEnd(ev, true, `구조 성공 — ${r ? r.name + '(' + JOBS[r.job].name + ')이(가) 합류했다' : '생존자를 구했다'}.`);
 }

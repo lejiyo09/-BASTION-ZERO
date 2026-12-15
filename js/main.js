@@ -29,7 +29,6 @@ window.addEventListener('keydown', e => {
   if (!S || G.title) return;
   if (G.choiceOpen) return;
   if (G.wheel) { if (e.code === 'Escape') return closeWheel(false); const n = +e.key; if (n >= 1 && n <= WHEEL.length) return closeWheel(true, n - 1); return; }
-  if (G.levelOpen) { if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') chooseLevel(+e.code.slice(-1) - 1); return; }
   if (e.code === 'Escape') {
     if ($('help').classList.contains('show')) return toggleHelp(false);
     if (G.craftOpen) return closeCraft();
@@ -87,7 +86,7 @@ cv.addEventListener('wheel', e => {
 }, { passive: false });
 cv.addEventListener('mousedown', e => {
   SFX.init(); evPos(e);
-  if (!S || G.title || G.levelOpen || anyModal()) return;
+  if (!S || G.title || anyModal()) return;
   if (G.wheel) { e.preventDefault(); closeWheel(e.button !== 2); return; }
   if (e.button === 1) { e.preventDefault(); openWheel(); return; }
   const w = screenToWorld(INPUT.mx, INPUT.my);
@@ -133,7 +132,7 @@ function startGame(fromSave, weapon) {
   G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
   if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0 }); S.ground = []; }
   G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null;
-  G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.basePlace = false; G.beaconPlace = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.pendingLv = 0; G.levelOpen = false; G.timeScale = 1;
+  G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.basePlace = false; G.beaconPlace = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.timeScale = 1;
   timers.length = 0;
   refreshStats();
   // 이전 버전 호환/보정
@@ -162,7 +161,7 @@ function showTitle() {
   $('contbtn').style.display = hasSave() ? '' : 'none';
   $('wpick').style.display = 'none'; $('tmain').style.display = '';
   if (hasSave()) {
-    try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); $('contbtn').innerHTML = `세계 이어하기<small>레벨 ${d.player.lv} · 영토 ${d.sectors.filter(s => s.owner === 'player').length}/${d.sectors.length} · ${Math.floor(d.time / 60)}분${d.v === 1 ? ' · 확장 세계로 변환됨' : ''}</small>`; } catch (e) { }
+    try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); $('contbtn').innerHTML = `세계 이어하기<small>연구 ${Object.keys((d.research && d.research.done) || {}).length}개 · 영토 ${d.sectors.filter(s => s.owner === 'player').length}/${d.sectors.length} · ${Math.floor(d.time / 60)}분${d.v === 1 ? ' · 확장 세계로 변환됨' : ''}</small>`; } catch (e) { }
   }
 }
 function showWeaponPick() {
@@ -170,7 +169,7 @@ function showWeaponPick() {
   const box = $('wcards'); box.innerHTML = '';
   for (const k of ['spear', 'scatter', 'censer']) { // 시작 무기 (나머지 장비는 전리품·제작으로)
     const d = WEAPONS[k], el = document.createElement('button'); el.className = 'card weapon';
-    el.innerHTML = `<span class="tag">${ELEM[d.elem].name} 속성</span><span class="cic"></span><b>${d.name}</b><p>${d.desc}</p><p class="hint">진화: ${d.evo.name} (${d.evo.needText})</p>`;
+    el.innerHTML = `<span class="tag">${ELEM[d.elem].name} 속성</span><span class="cic"></span><b>${d.name}</b><p>${d.desc}</p><p class="hint">진화: 연구소 무기 공학 「${d.evo.name}」 (${d.evo.needText})</p>`;
     el.querySelector('.cic').appendChild(iconCanvas(d.icon, 56));
     el.onclick = () => { if (hasSave()) deleteSave(); startGame(false, k); };
     box.appendChild(el);
@@ -199,7 +198,7 @@ function update(dt, rdt) {
   updateChannel(dt);
   if (G.ib) updateInterior(dt);
   S.recallT = Math.max(0, S.recallT - dt);
-  if (G.beacon) { G.beacon.t += dt; if (G.beacon.jamT > 0) G.beacon.jamT -= dt; if (P.traits.beaconpulse) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
+  if (G.beacon) { G.beacon.t += dt; if (G.beacon.jamT > 0) G.beacon.jamT -= dt; if (hasTrait('beaconpulse')) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
   if (!dg) {
     updateRaids(dt); updateOffensive(dt);
     updateBossSpawn(); checkBossLeash(); updateQueenSpawn(); updateRecruits(dt); if (S.bases) updateBaseBeacons(dt);
@@ -210,7 +209,6 @@ function update(dt, rdt) {
   if (G.dgExitReq) exitDungeon(G.dgExitReq);
   if (G.ibExitReq) { G.ibExitReq = null; leaveBuilding(true); }
   G.interact = findInteract();
-  if (G.pendingLv > 0 && !G.levelOpen && !P._down) openLevelUp();
 }
 
 // ---------- 렌더 ----------
@@ -344,9 +342,6 @@ function drawBoss(c, e) {
 }
 const PICK = {};
 function buildPickSprites() {
-  [['#7fe0ff', '#1e6a8a'], ['#9cff7a', '#2a7a2a'], ['#d79cff', '#5a2a8a']].forEach(([a, b], i) => {
-    PICK['xp' + i] = mk(18, 18, g => { g.translate(9, 9); g.fillStyle = b; poly(g, [[0, -8], [6, 0], [0, 8], [-6, 0]]); g.fill(); g.fillStyle = a; poly(g, [[0, -7], [4, -1], [0, 2], [-4, -1]]); g.fill(); g.fillStyle = '#fff'; g.fillRect(-1, -5, 2, 3); });
-  });
   PICK.scrap = mk(18, 18, g => { g.translate(9, 9); g.fillStyle = '#c8913a'; g.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, r = i % 2 ? 7 : 5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.strokeStyle = '#4a2a08'; g.lineWidth = 1; g.stroke(); g.fillStyle = '#3a2a1a'; g.beginPath(); g.arc(0, 0, 2.2, 0, TAU); g.fill(); });
 }
 
@@ -459,7 +454,7 @@ function render(rdt) {
   else if (G.basePlace) drawBaseGhost(c);
   }
   // 픽업
-  for (const p of G.pickups) { if (p.x < v.x0 || p.x > v.x1 || p.y < v.y0 || p.y > v.y1) continue; if (p.k === 'item') { drawItemPickup(c, p); continue; } if (p.k === 'ammo') { drawAmmoPickup(c, p); continue; } const s = p.k === 'xp' ? PICK['xp' + (p.v >= 20 ? 2 : p.v >= 5 ? 1 : 0)] : PICK.scrap; spr(c, s, p.x, p.y + Math.sin(p.t * 5 + p.x) * 2); }
+  for (const p of G.pickups) { if (p.x < v.x0 || p.x > v.x1 || p.y < v.y0 || p.y > v.y1) continue; if (p.k === 'item') { drawItemPickup(c, p); continue; } if (p.k === 'ammo') { drawAmmoPickup(c, p); continue; } const s = PICK.scrap; spr(c, s, p.x, p.y + Math.sin(p.t * 5 + p.x) * 2); }
   // 지상 적
   for (const e of G.enemies) { if (e.air || e.dead || e.x < v.x0 - 80 || e.x > v.x1 + 80 || e.y < v.y0 - 80 || e.y > v.y1 + 80) continue; if (e.type === 'boss') drawBoss(c, e); else drawEnemy(c, e); }
   // 플레이어
@@ -738,6 +733,7 @@ function boot() {
   $('cbtn').onclick = () => G.colonyOpen ? closeColony() : openColony();
   $('radio').onclick = skipRadio;
   $('sclose').onclick = closeShop;
+  $('labhud').onclick = () => G.researchOpen ? closeResearch() : openResearch();
   $('rclose').onclick = closeResearch; $('rbtn').onclick = () => G.researchOpen ? closeResearch() : openResearch();
   // 큰 지도: 클릭 = 영토 선택, 끌기 = 이동, 휠 = 확대/축소
   const mcv = $('mapcv'), mapPt = e => { const r = mcv.getBoundingClientRect(), w = G.mapWinCur || { x0: 0, y0: 0, s: WORLD }; return { x: w.x0 + (e.clientX - r.left) / r.width * w.s, y: w.y0 + (e.clientY - r.top) / r.height * w.s, r }; };

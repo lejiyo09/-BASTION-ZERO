@@ -20,7 +20,7 @@ const AMMO_ORDER = ['light', 'shell', 'heavy', 'special'];
 
 // ---------- 무기 ----------
 // cls: gun(좌클릭 수동 사격) / auto(자동 공격). mode: semi 단발 · auto 연사 · burst 점사 · charge 충전
-// 숙련도(레벨업 '무기 강화')는 같은 계열 무기 전부에 적용된다.
+// 숙련도는 연구소 무기 공학 연구(총기 교범 / 공명 장비 이론)로 계열 전체에 적용된다.
 const GUN = {
   scatter:  { name: '증기 산탄총',        elem: 'phys', ammo: 'shell', mag: 6,  mode: 'semi',  cd: 0.55, rl: 1.6, dmg: 9,   pellets: 6, spread: 0.55, sp: 700,  life: 0.42, kb: 70, recoil: 0.5,
     desc: '[단발] 근거리 산탄과 넉백. 가까울수록 강하다.', mods: [{ id: 'wide', name: '확산형 총열', desc: '산탄 +4발, 확산각 +40%, 넉백 2배' }, { id: 'slug', name: '집중 슬러그 총열', desc: '산탄 대신 슬러그 1발: 피해 5배, 3명 관통' }] },
@@ -65,7 +65,7 @@ const AUTO = {
   sprite:    { name: '수정 정령',    elem: 'phys',   target: '플레이어 근처의 위협', desc: '정령이 곁을 떠다니며 가까운 위협을 쏘고, 날아오는 독액을 막는다.',
     mods: [{ id: 'bulwark', name: '수정 방벽', desc: '방어 간격 -50%, 막을 때 보호막 15' }, { id: 'twin', name: '쌍둥이 정령', desc: '정령 2기' }] },
 };
-// 숙련도 설명 (레벨업 카드)
+// 숙련도 설명
 const MASTERY_DESC = l => `숙련도 Lv${l}: 이 계열 무기 피해 +${Math.round((l - 1) * 12)}%`;
 
 // ---------- 방어구 ----------

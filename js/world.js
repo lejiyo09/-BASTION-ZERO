@@ -8,7 +8,7 @@ const G = {      // 실행 중에만 존재하는 상태
   eGrid: new Grid(PHYS, 96), sGrid: new Grid(PHYS, 128), tmp: [], tmp2: [], tmp3: [],
   lava: [], haz: [], decor: [], landmarks: [], poi: [], timeScale: 1, paused: true, raid: null, simT: 0, saveT: 0, shake: 0,
   cam: { x: 0, y: 0, z: 1 }, ps: null, beacon: null, build: null, panel: null, channel: null,
-  levelOpen: false, boss: null, guardian: null, msgs: [], intel: [], flash: 0, events: [], navDirty: true,
+  boss: null, guardian: null, msgs: [], intel: [], flash: 0, events: [], navDirty: true,
 };
 
 const sectorAt = (x, y) => clamp((y / SECT) | 0, 0, GH - 1) * GW + clamp((x / SECT) | 0, 0, GW - 1);
@@ -72,7 +72,7 @@ function newWorld(startWeapon) {
   const c = sectorCenter(START_SECTOR);
   S = {
     v: SAVE_VERSION, seed, time: 0, scrap: 140,
-    player: { x: c.x, y: c.y + FORT_HH + 50, hp: 100, lv: 1, xp: 0, weapons: [{ id: startWeapon, lv: 1, evo: false }], passives: {}, traits: {} },
+    player: { x: c.x, y: c.y + FORT_HH + 50, hp: 100, weapons: [{ id: startWeapon, lv: 1, evo: false }], passives: {}, traits: {} },
     unlocks: Object.assign({}, START_UNLOCK), relics: [], parts: 0,
     fortress: { x: c.x, y: c.y, hp: FORT_BASE_HP, up: {}, tx: null, ty: null, crippled: 0, route: [] },
     structs: [], nextId: 1,
@@ -83,13 +83,14 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony(); industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize(); invNormalize(); craftNormalize();
+  initStory(true); initColony(); industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize(); invNormalize(); craftNormalize(); growthNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
 function addStruct(type, x, y, home, slot) {
   const d = STRUCTS[type];
   const s = { id: S.nextId++, type, x, y, hp: d.hp, lv: 1, mod: null, wreck: false, home, slot: slot ?? -1 };
+  if (S.research) { s.lv = rStructLv(type); s.hp = structMaxHp(s); } // 연구로 얻은 구조 등급은 새 시설에도 그대로
   S.structs.push(s); G.navDirty = true; return s;
 }
 function structMaxHp(s) {
@@ -541,16 +542,16 @@ function normalizeSave() {
   if (!S.story) initStory(false);
   if (!S.colony) initColony();
   storyNormalize(); colonyNormalize(); industryNormalize(); commandNormalize();
-  invNormalize(); craftNormalize(); ddNormalize(); queenNormalize(); basesNormalize(); recruitNormalize(true); paceNormalize();
+  invNormalize(); craftNormalize(); ddNormalize(); queenNormalize(); basesNormalize(); recruitNormalize(true); paceNormalize(); growthNormalize();
   for (const k in START_UNLOCK) S.unlocks[k] = true; // 기본 시설(기관포·방벽·게이트·발전기)은 설계도 없이 항상 사용 가능
 }
 
 // ---------- 플레이어 전력 평가 / 동적 난이도 ----------
 function playerPower() {
   const p = S.player;
-  const w = S.inv ? S.inv.eq.w.filter(Boolean).reduce((a, it) => { const m = mastery(it.b); return a + m.lv + (m.evo ? 4 : 0) + it.r; }, 0) : p.weapons.reduce((a, x) => a + x.lv + (x.evo ? 4 : 0), 0);
+  const w = S.inv.eq.w.filter(Boolean).reduce((a, it) => { const m = mastery(it.b); return a + m.lv + (m.evo ? 4 : 0) + it.r; }, 0);
   const st = S.structs.filter(s => !s.wreck).reduce((a, s) => a + (STRUCTS[s.type].cat === 'wall' ? 0.15 : STRUCTS[s.type].cat === 'prod' ? 0.3 : s.lv), 0);
-  return p.lv * 0.6 + w + st * 0.45 + S.relics.length;
+  return w + st * 0.45 + S.relics.length;
 }
 function analyzePlayer() {
   const live = S.structs.filter(s => !s.wreck);
@@ -795,7 +796,7 @@ function nearestSafeNode(x, y) {
 // ---------- 패배: 영구적 세계 변화 ----------
 function playerDowned() {
   const p = S.player; let si = sectorAt(p.x, p.y), sec = S.sectors[si];
-  if (S.player.traits.phoenix && S.phoenixT <= 0) {
+  if (hasTrait('phoenix') && S.phoenixT <= 0) {
     S.phoenixT = 120; p.hp = G.ps.maxhp * 0.6; p._iframe = 2;
     addFx('nova', p.x, p.y, 220, '#ffb347'); notify('불사의 맹세 발동!', 'good'); return;
   }

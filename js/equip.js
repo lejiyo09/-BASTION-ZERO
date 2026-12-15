@@ -173,10 +173,10 @@ function unequip(loc) {
 function afterEquip() {
   const I = S.inv;
   if (!I.eq.w[I.hand] && I.eq.w[1 - I.hand]) I.hand = 1 - I.hand;
-  for (const w of I.eq.w) if (w) mastery(w.b);
   refreshStats(); fitBag(); refreshWeaponHud(); renderInv();
 }
-function mastery(id) { const P = S.player; let m = P.weapons.find(w => w.id === id); if (!m) { m = { id, lv: 1, evo: false }; P.weapons.push(m); } return m; }
+// 계열 숙련도: 연구(무기 공학)로 결정. 이전 저장의 레벨업 숙련도는 하한으로만 보존 (P.weapons, 더 이상 오르지 않음)
+function mastery(id) { const old = (S.player.weapons || []).find(w => w.id === id), lv = Math.max(weaponResLv(id), old ? old.lv || 1 : 1); return { id, lv, evo: weaponEvo(id) }; }
 function equippedIds() { return S.inv.eq.w.filter(Boolean).map(w => w.b); }
 // 손에 든 총 (좌클릭 대상): 손 슬롯이 총이면 그것, 아니면 다른 슬롯의 총
 function handGun() { const I = S.inv, a = I.eq.w[I.hand], b = I.eq.w[1 - I.hand]; return isGun(a) ? a : isGun(b) ? b : null; }
@@ -219,6 +219,7 @@ function gunStats(it) {
   if (sp === 'fast') cd *= 0.65;
   mag = Math.round(mag * (1 + affV(it, 'mag') / 100 + (hasMod(it, 'm_mag') ? 0.4 : 0)));
   rl *= 1 - affV(it, 'reload') / 100;
+  if (RS('w_ammo')) rl *= 0.8;
   return { mag: Math.max(1, mag), cd, rl, spread, recoil };
 }
 // 방어구 · 배낭 · 장비 옵션 → G.ps
@@ -263,7 +264,7 @@ G.wrt = {};
 function wrt(it) { let r = G.wrt[it.uid]; if (!r) r = G.wrt[it.uid] = { uid: it.uid }; return r; }
 function gunBlocked() {
   const P = S.player;
-  return !!(G.build || G.channel || anyModal() || G.invOpen || G.craftOpen || G.levelOpen || P._down || (P._swap || 0) > 0 || (P._useT || 0) > 0);
+  return !!(G.build || G.channel || anyModal() || G.invOpen || G.craftOpen || P._down || (P._swap || 0) > 0 || (P._useT || 0) > 0);
 }
 function updateEquipment(dt, P) {
   const I = S.inv;
