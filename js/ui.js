@@ -755,6 +755,7 @@ function renderMap() {
       <button id="mvbtn" ${route && i !== fs && known ? '' : 'disabled'}>요새를 이 영토로 이동 <i>${route ? Math.round(routeLength(route, S.fortress.x, S.fortress.y) / 10) + 'm' : '불가'}</i></button>
     </div>
     <p class="dsc">${!known ? '미탐사 지역에는 요새를 보낼 수 없다. 직접 가거나 정찰병을 보내라.' : !route ? '요새가 지날 수 있는 고개가 없다 (요새는 지하 통로를 쓸 수 없다).' : '요새는 산맥의 고개를 따라 천천히 이동하며, 이동 중에는 정박 효과가 없다.'}</p>
+    ${ddPanelHtml()}
     <h4>적 적응 분석</h4><ul>${G.intel.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     <h4>유물 (${S.relics.length})</h4><ul>${S.relics.map(r => `<li><b>${RELICS[r].name}</b> — ${RELICS[r].desc}</li>`).join('') || '<li>없음</li>'}</ul>
     <h4>도감</h4><ul class="codex">${Object.keys(ENEMIES).map(k => { const cc = S.codex[k]; return cc ? `<li><b>${ENEMIES[k].name}</b> 처치 ${cc.kills} — ${ENEMIES[k].desc}</li>` : `<li class="unk">??? (미발견)</li>`; }).join('')}</ul>

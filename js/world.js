@@ -36,6 +36,7 @@ function pushEvent(key, text, x, y, life) {
 function topEvent() {
   G.events = G.events.filter(e => e.until > G.t);
   if (G.raid) { const r = G.raid; return { key: 'raid', text: S.raidT > 0 ? `습격 접근 — ${r.where} · ${Math.ceil(S.raidT)}초` : `습격 진행 중 — ${r.where}`, x: r.tg.obj.x, y: r.tg.obj.y }; }
+  const dl = ddEventLine(); if (dl) return dl;
   return G.events.length ? G.events[G.events.length - 1] : null;
 }
 
@@ -538,7 +539,7 @@ function normalizeSave() {
   if (!S.story) initStory(false);
   if (!S.colony) initColony();
   storyNormalize(); colonyNormalize(); industryNormalize(); commandNormalize();
-  invNormalize(); craftNormalize();
+  invNormalize(); craftNormalize(); ddNormalize();
 }
 
 // ---------- 플레이어 전력 평가 / 동적 난이도 ----------
@@ -570,6 +571,7 @@ function compWeights(threat, sec) {
   w.healer = threat > 30 ? 0.15 + threat / 110 : 0;  // 치유충: 무리 뒤에서 지원
   w.bulwark = threat > 38 ? 0.15 + threat / 110 : 0; // 방벽충: 무리를 보호하는 탱커
   if (sec !== undefined) { const bm = BIOMES[SECTORS[sec].biome].enemy; for (const k in bm) w[k] = (w[k] || 0.3) * bm[k]; terrEnemyMul(w, sec); }
+  const base = Object.assign({}, w);
   if (a.turretHeavy) { w.brute *= 1.7; w.flyer *= 1.4; intel.push('포탑 의존도 높음 → 공성형 브루트·플라이어 증가'); }
   if (a.turretHeavy && w.disruptor) { w.disruptor *= 2.2; intel.push('포탑 화력 의존 → 교란체 증가'); }
   if (a.walls >= 10 && w.artillery) { w.artillery *= 1.8; w.sapper *= 1.4; intel.push('방벽 방어 → 곡사 포격체·자폭충 증가'); }
@@ -578,6 +580,9 @@ function compWeights(threat, sec) {
   if (a.aa < 2 && threat > 12) { w.flyer *= 1.8; intel.push('대공 방어 부족 → 비행형 습격 증가'); }
   if (a.melee) { w.spitter *= 1.6; intel.push('근접 전투 스타일 → 원거리 스피터 증가'); }
   if (a.turretHeavy && w.bulwark) { w.bulwark *= 1.6; w.healer *= 1.4; intel.push('포탑 화력 집중 → 방벽충·치유충이 무리를 보호'); }
+  // 하드 카운터 방지: 전략 대응은 기본 구성의 2.2배를 넘지 않는다
+  let capped = false; for (const k in w) if (base[k] > 0 && w[k] > base[k] * 2.2) { w[k] = base[k] * 2.2; capped = true; }
+  if (capped) intel.push('대응 상한 적용 — 한 가지 전략을 완전히 봉쇄하는 구성은 나오지 않는다');
   if (!intel.length) intel.push('특이한 대응 없음 — 기본 군락 구성');
   if (S.story && S.story.flags.ecoTruth) intel.push(`정밀 분석: 스웜 ${w.swarm.toFixed(1)} · 브루트 ${w.brute.toFixed(1)} · 플라이어 ${w.flyer.toFixed(1)} · 버로워 ${w.burrower.toFixed(1)} · 스피터 ${w.spitter.toFixed(1)}`);
   G.intel = intel;
@@ -624,6 +629,7 @@ function worldTick() {
     pushEvent('exp' + j, `군락 확장: ${SECTORS[j].name}`, n.x, n.y, 90);
   });
   S.adapt.sd *= 0.97; S.adapt.pd *= 0.97;
+  ddTick();
 }
 
 // ---------- 습격 ----------
@@ -659,6 +665,7 @@ function updateRaids(dt) {
     let size = Math.min(95, Math.round(8 + minutes() * 0.8 + th * 0.18 + playerPower() * 0.35));
     if (S.story.ending === 'C') size = Math.round(size * 0.7);
     if (S.story.offensive) size = Math.round(size * 1.3);
+    size = Math.min(110, Math.round(size * ddRaidMul()));
     const where = tg.kind === 'fort' ? '이동 요새' : `${SECTORS[tg.sec].name} 거점`;
     G.raid = { tg, ang, th, size, spawned: 0, t: 0, from, where, orph: !!S.story.offensive };
     notify(`⚠ 습격 감지: ${where} — ${Math.round(S.raidT)}초 후 약 ${size}개체${G.raid.orph ? ' (ORPHEUS 공세)' : ''}`, 'warn');

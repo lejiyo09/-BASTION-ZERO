@@ -33,7 +33,7 @@ function spawnEnemy(type, x, y, threat, elite) {
   const BIG = type === 'nest' || type === 'boss' || type === 'guardian' || type === 'pylon' || type === 'core';
   if (G.enemies.length >= ENEMY_CAP && !BIG) return null;
   const d = ENEMIES[type];
-  if (elite === undefined) elite = !BIG && Math.random() < threat / 380;
+  if (elite === undefined) elite = !BIG && Math.random() < threat / 380 + ddEliteBonus();
   const hm = BIG && type !== 'nest' ? 1 : hpMul(threat) * (elite ? 4 : 1);
   const e = {
     type, x, y, vx: 0, vy: 0, hp: d.hp * hm, maxhp: d.hp * hm, r: d.r * (elite ? 1.35 : 1), spd: d.spd * rand(0.9, 1.1) * (elite ? 0.92 : 1),
