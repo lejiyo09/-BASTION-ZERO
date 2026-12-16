@@ -93,8 +93,8 @@ function updateColony(dt) {
   let compIdx = 0;
   for (const r of C.residents) {
     if (r.state === 'expedition') continue;
-    if (G.dg && !(r.comp && r.state !== 'injured' && r.state !== 'healing')) continue; // 던전: 동행 동료만 움직인다
-    if (r.escort) { if (!G.dg && !G.ib) updateEscort(r, dt); continue; } // 구조된 주민: 지휘관을 따라다니다 기지에 도착하면 배치
+    if (G.dg && !r.escort && !(r.comp && r.state !== 'injured' && r.state !== 'healing')) continue; // 던전: 동행 동료 · 인솔 주민만 움직인다
+    if (r.escort) { updateEscort(r, dt); continue; } // 건물 · 던전 안까지 따라온다 // 구조된 주민: 지휘관을 따라다니다 기지에 도착하면 배치
     const h = homePos(r.home);
     if (r.state === 'move' && !r.comp && r._x !== undefined) { if (walkHome(r, h, dt)) continue; }
     if (r.comp && r._x === undefined) { r._x = P.x + rand(-40, 40); r._y = P.y + 50; }
@@ -191,15 +191,24 @@ function startEscort(r, from) {
 }
 function updateEscort(r, dt) {
   const P = S.player, E = r.escort;
-  if (r._x === undefined || d2(r._x, r._y, P.x, P.y) > 1600 * 1600) { r._x = P.x + rand(-50, 50); r._y = P.y + 70; r._path = null; } // 귀환 신호 · 요새 이동 등으로 멀어지면 따라붙는다
+  // 길이 막혀 6초 넘게 떨어져 있으면 (잠긴 문 · 좁은 틈 등) 지휘관 곁으로 따라붙는다
+  r._farT = r._x !== undefined && d2(r._x, r._y, P.x, P.y) > 320 * 320 ? (r._farT || 0) + dt : 0;
+  if (r._x === undefined || d2(r._x, r._y, P.x, P.y) > 1600 * 1600 || r._farT > 6) {
+    r._farT = 0; // 귀환 신호 · 건물/던전 출입 · 층 이동으로 멀어지면 곁으로 따라붙는다
+    let x = P.x + rand(-50, 50), y = P.y + 70;
+    const c = G.ib ? ibFreeCell(x, y, true, false) : G.dg ? dgFreeSpot(x, y, false, 24) : null;
+    if (c) { x = c.x; y = c.y; }
+    r._x = x; r._y = y; r._path = null; r._pt = null;
+  }
   const esc = S.colony.residents.filter(q => q.escort), k = esc.indexOf(r);
   const a = (P._face ?? Math.PI / 2) + Math.PI + (k - (esc.length - 1) / 2) * 0.5;
   r.state = 'escort';
   moveTo(r, P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 70, dt, 30, d2(r._x, r._y, P.x, P.y) > 300 * 300 ? 1.6 : 1.25);
   if (!r._mv) r._face = Math.atan2(P.y - r._y, P.x - r._x);
+  escortFight(r, dt);
   // 출발한 기지에서 충분히 멀어져야 다른 기지 배치 대상이 된다
   if (!E.left && E.from != null) { const hp = homePos(E.from); if (d2(r._x, r._y, hp.x, hp.y) > 800 * 800) E.left = true; }
-  E.chk = (E.chk || 0) - dt; if (E.chk > 0) return; E.chk = 0.5;
+  E.chk = (E.chk || 0) - dt; if (E.chk > 0 || G.ib || G.dg) return; E.chk = 0.5;
   for (const h of residentHomes()) {
     if (!E.left && String(h) === String(E.from)) continue;
     const hp = homePos(h);
@@ -211,6 +220,24 @@ function updateEscort(r, dt) {
     SFX.play('level'); saveGame(true);
     return;
   }
+}
+// 인솔 중에도 싸울 수 있는 주민은 함께 싸운다: 경비병은 정식 사격, 정찰병·그 밖의 직업은 호신용 사격, 의무병은 지휘관 치료 우선
+const ESCORT_GUN = { guard: { dmg: 11, cd: 0.75, R: 340 }, scout: { dmg: 8, cd: 0.85, R: 320 }, def: { dmg: 5, cd: 1.1, R: 280 } };
+function escortFight(r, dt) {
+  const P = S.player; r._cd = Math.max(0, (r._cd || 0) - dt);
+  if (r.job === 'medic' && !P._down && P.hp < G.ps.maxhp && d2(P.x, P.y, r._x, r._y) < 220 * 220) {
+    P.hp = Math.min(G.ps.maxhp, P.hp + 3.5 * skillMul(r) * dt); giveXp(r, dt * 0.3);
+    if (Math.random() < dt * 3) addFx('ring', P.x, P.y, 20, '#9fffb0');
+    return;
+  }
+  const W = ESCORT_GUN[r.job] || ESCORT_GUN.def;
+  const e = nearestEnemy(r._x, r._y, W.R, x => !x.under && !x.dorm);
+  if (!e) return;
+  r._face = Math.atan2(e.y - r._y, e.x - r._x);
+  if (r._cd > 0 || lineBlocked(r._x, r._y, e.x, e.y, 0, true)) return;
+  r._cd = W.cd * rand(0.9, 1.1); const a = r._face + rand(-0.05, 0.05);
+  proj({ kind: 'bullet', x: r._x + Math.cos(a) * 10, y: r._y + Math.sin(a) * 10, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, r: 4, dmg: W.dmg * skillMul(r), elem: 'phys', src: 's', life: 0.4 });
+  SFX.play('shot'); giveXp(r, 0.4);
 }
 // 다른 기지로 이동: 영토 경로(관문)를 따라 걸어간다
 function walkHome(r, h, dt) {
@@ -349,7 +376,7 @@ const JOB_FN = {
 function drawResidents(c, v) {
   for (const r of S.colony.residents) {
     if (r.state === 'expedition' || r._x === undefined) continue;
-    if (G.dg && !(r.comp && r.state !== 'injured' && r.state !== 'healing')) continue;
+    if (G.dg && !r.escort && !(r.comp && r.state !== 'injured' && r.state !== 'healing')) continue;
     if (r._x < v.x0 - 30 || r._x > v.x1 + 30 || r._y < v.y0 - 30 || r._y > v.y1 + 30) continue;
     const x = r._x, y = r._y, col = JOBS[r.job].col, hurt = r.state === 'injured' || r.state === 'healing';
     if (r._face === undefined) r._face = Math.PI / 2;

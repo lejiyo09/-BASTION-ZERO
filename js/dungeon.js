@@ -213,8 +213,47 @@ function dgSpawnWave(room, n, types) {
   }
 }
 const ROOM_WAVES = { 1: [8, 11], 2: [10, 13, 15] };
+// 던전 안쪽(방 4개 + 사이 통로)인지. pad: 벽에서 떨어진 여유
+function dgInside(x, y, pad) {
+  if (Math.abs(y - DG_Y) < DG_HH - pad) for (let i = 0; i < 4; i++) if (Math.abs(x - roomCx(i)) < DG_HW - pad) return true;
+  if (Math.abs(y - DG_Y) < DG_GAP - pad && x > roomCx(0) && x < roomCx(3)) return true; // 통로
+  return false;
+}
+// 가까운 빈 바닥: 장애물(소품·문)과 겹치지 않고, spread 면 다른 떨어진 물건과도 떨어지게
+function dgFreeSpot(x, y, spread, pad) {
+  const free = (px, py) => {
+    if (!dgInside(px, py, pad)) return false;
+    if (navAt(px, py) === 1) return false;
+    const o = { x: px, y: py }; if (pushOutStatic(o, 20)) return false;
+    if (spread) for (const q of G.pickups) if (q.dgOk && d2(q.x, q.y, px, py) < 30 * 30) return false;
+    return true;
+  };
+  if (free(x, y)) return { x, y };
+  for (let R = 30; R <= 600; R += 30) {
+    let best = null, bd = Infinity;
+    const n = Math.max(8, Math.round(R / 12));
+    for (let k = 0; k < n; k++) { const a = k / n * TAU, px = x + Math.cos(a) * R, py = y + Math.sin(a) * R; if (!free(px, py)) continue; const d = d2(px, py, S.player.x, S.player.y); if (d < bd) { bd = d; best = { x: px, y: py }; } }
+    if (best) return best;
+  }
+  return null;
+}
+// 매 프레임: 벽 밖(어두운 곳)·벽 속의 적은 가까운 바닥으로, 떨어진 물건은 소품과 겹치지 않는 바닥으로
+function dgKeepInside() {
+  for (const e of G.enemies) {
+    if (e.dead || dgInside(e.x, e.y, 0)) continue;
+    const c = dgFreeSpot(e.x, e.y, false, 24);
+    if (c) { e.x = c.x; e.y = c.y; e.vx = 0; e.vy = 0; e.path = null; } else e.dead = true;
+  }
+  for (const p of G.pickups) {
+    if (p.dgOk) continue;
+    const c = dgFreeSpot(p.x, p.y, true, 30) || dgFreeSpot(p.x, p.y, false, 30);
+    if (c) { p.x = c.x + rand(-5, 5); p.y = c.y + rand(-5, 5); }
+    p.vx = 0; p.vy = 0; p.dgOk = 1;
+  }
+}
 function updateDungeon(dt) {
   const dg = G.dg, d = DG[dg.id], P = S.player;
+  dgKeepInside();
   // 방 진입 감지
   const inRoom = i => Math.abs(P.x - roomCx(i)) < DG_HW - 40 && Math.abs(P.y - DG_Y) < DG_HH;
   dgUpdateTheme(dt);
