@@ -83,7 +83,7 @@ function extraBaseDestroyed(b) {
 }
 // 거점 함락 후 숙소가 사라지거나 줄어든 지역의 주민 → 요새로 대피 (사망 없음, 재배치는 주민 관리 [C])
 function evacuateResidents(sec) {
-  const all = S.colony.residents.filter(r => r.home === sec);
+  const all = S.colony.residents.filter(r => r.home === sec && !r.escort);
   const keep = secHasBase(sec) ? homeSlots(sec) : 0, out = [];
   for (const r of all.slice(keep)) { r.home = 'f'; if (r.state !== 'expedition') { r.state = 'injured'; r.injT = 60; r.hp = 0; r._x = S.fortress.x; r._y = S.fortress.y; } out.push(r.name); }
   if (out.length) logEvent(`${out.join(', ')} — 숙소를 잃고 이동 요새로 대피했다. 주민 관리 [C]에서 다른 거점으로 재배치할 수 있다.`, 'warn');

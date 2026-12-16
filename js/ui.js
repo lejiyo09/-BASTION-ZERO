@@ -675,7 +675,7 @@ function rescue(s, i) {
   s.survivor.state = 'rescued'; S.stats.rescued++;
   S.player.hp = G.ps.maxhp;
   if (s.survivor.story === 'harin') { addResident('harin', 'engineer', '해린'); if (S.story.ch === 0) proStart(); else startChapter1(); }
-  else { const r = addResident(); radio('lumen', `${SECTORS[i].name}에서 ${r.name} 구조. ${homeName(r.home)}에 ${JOBS[r.job].name}(으)로 배치했습니다.`); }
+  else { const r = addResident(null, null, null, true); startEscort(r, null); logEvent(`${SECTORS[i].name}에서 ${r.name} 구조 — ${JOBS[r.job].name}. 가까운 기지까지 데려가면 그곳에 정착한다.`, 'good'); radio('lumen', `${r.name} 구조 확인. 지휘관님을 따라갑니다 — 요새나 거점 가까이 데려가면 그 기지에 배치됩니다.`); }
   SFX.play('level'); saveGame(true);
 }
 
@@ -749,9 +749,9 @@ function renderColony() {
       <td><b style="color:${JOBS[r.job].col}">${esc(r.name)}</b>${r.special ? ' ★' : ''}</td>
       <td><select data-r="${r.id}" data-f="job" ${r.state === 'expedition' ? 'disabled' : ''}>${JOB_ORDER.map(j => `<option value="${j}" ${r.job === j ? 'selected' : ''}>${JOBS[j].name}</option>`).join('')}</select></td>
       <td>${r.lv}${r.lv < 5 ? `<small> (${Math.floor(r.xp)}/${70 * r.lv})</small>` : ''}</td>
-      <td><select data-r="${r.id}" data-f="home" ${r.state === 'expedition' ? 'disabled' : ''}>${homes.map(x => `<option value="${x}" ${String(r.home) === String(x) ? 'selected' : ''} ${String(r.home) !== String(x) && homeCount(x) >= homeSlots(x) ? 'disabled' : ''}>${homeName(x)}</option>`).join('')}</select></td>
+      <td>${r.escort ? '<i>인솔 중</i>' : ''}<select data-r="${r.id}" data-f="home" ${r.state === 'expedition' || r.escort ? 'disabled' : ''} ${r.escort ? 'style="display:none"' : ''}>${homes.map(x => `<option value="${x}" ${String(r.home) === String(x) ? 'selected' : ''} ${String(r.home) !== String(x) && homeCount(x) >= homeSlots(x) ? 'disabled' : ''}>${homeName(x)}</option>`).join('')}</select></td>
       <td>${STATE_NAME[r.state] || r.state}${r.state === 'injured' || r.state === 'healing' ? ' ' + Math.ceil(r.injT) + 's' : ''}</td>
-      <td><button class="btn sm" data-comp="${r.id}" ${r.state === 'expedition' || (!r.comp && compList().length >= COMP_MAX) ? 'disabled' : ''} title="기술: ${COMP_SKILL[r.job].name} — ${COMP_SKILL[r.job].desc}">${r.comp ? '돌려보내기' : '데려가기'}</button></td></tr>`).join('') + '</table>';
+      <td><button class="btn sm" data-comp="${r.id}" ${r.state === 'expedition' || r.escort || (!r.comp && compList().length >= COMP_MAX) ? 'disabled' : ''} title="기술: ${COMP_SKILL[r.job].name} — ${COMP_SKILL[r.job].desc}">${r.comp ? '돌려보내기' : '데려가기'}</button> <button class="btn sm" data-esc="${r.id}" ${r.state === 'expedition' || r.comp ? 'disabled' : ''} title="지휘관을 따라오게 한다 — 다른 기지 가까이 데려가면 그곳에 정착">${r.escort ? '인솔 중지' : '인솔'}</button></td></tr>`).join('') + '</table>';
   } else {
     const scouts = C.residents.filter(r => r.job === 'scout');
     if (!scouts.length) h += '<p class="unk">정찰병이 없다. 주민 탭에서 직업을 정찰병으로 바꿔라.</p>';
@@ -770,10 +770,19 @@ function renderColony() {
   $('cbody').querySelectorAll('select[data-r]').forEach(sel => sel.onchange = () => {
     const r = C.residents.find(x => x.id === +sel.dataset.r); if (!r) return;
     if (sel.dataset.f === 'job') { r.job = sel.value; r._tg = null; notify(`${r.name} → ${JOBS[r.job].name}`, 'info'); }
-    else { const v = sel.value === 'f' ? 'f' : +sel.value; if (homeCount(v) >= homeSlots(v)) return; r.home = v; r._x = undefined; notify(`${r.name} → ${homeName(v)}`, 'info'); }
+    else { const v = sel.value === 'f' ? 'f' : +sel.value; if (homeCount(v) >= homeSlots(v)) return; r.home = v; r._wr = null; r._path = null; r._tg = null; if (r._x === undefined) { const hp = homePos(v); r._x = hp.x; r._y = hp.y; } else if (!r.comp) r.state = 'move'; notify(`${r.name} → ${homeName(v)} (걸어서 이동)`, 'info'); }
     saveGame(true); renderColony();
   });
   $('cbody').querySelectorAll('[data-comp]').forEach(b => b.onclick = () => { const r = C.residents.find(x => x.id === +b.dataset.comp); toggleCompanion(r); saveGame(true); renderColony(); });
+  $('cbody').querySelectorAll('[data-esc]').forEach(b => b.onclick = () => {
+    const r = C.residents.find(x => x.id === +b.dataset.esc); if (!r) return;
+    if (r.escort) { // 인솔 중지: 원래 기지(자리가 없으면 요새)로 걸어 돌아간다
+      const back = r.escort.from != null && residentHomes().some(h => String(h) === String(r.escort.from)) ? r.escort.from : 'f';
+      delete r.escort; r.home = homeCount(back) < homeSlots(back) ? back : residentHomes().find(h => homeCount(h) < homeSlots(h)) ?? 'f'; r.state = 'move'; r._wr = null;
+      notify(`${r.name} → ${homeName(r.home)}(으)로 돌아간다`, 'info');
+    } else { startEscort(r, r.home); notify(`${r.name}이(가) 지휘관을 따라온다 — 다른 기지 가까이 가면 그곳에 정착한다.`, 'info'); }
+    saveGame(true); renderColony();
+  });
   $('cbody').querySelectorAll('[data-scout]').forEach(b => b.onclick = () => { const r = C.residents.find(x => x.id === +b.dataset.scout); dispatchScout(r, +$('ssec' + r.id).value); saveGame(true); renderColony(); });
 }
 

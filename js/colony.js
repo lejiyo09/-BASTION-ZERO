@@ -13,7 +13,7 @@ const JOBS = {
 };
 const JOB_ORDER = ['engineer', 'guard', 'gatherer', 'medic', 'scout'];
 const JOB_WANT = { engineer: 2, guard: 2, gatherer: 1.5, medic: 1, scout: 1 };
-const STATE_NAME = { companion: '동행 중', idle: '정상', work: '작업 중', expedition: '원정 중', injured: '부상', healing: '치료 중', rest: '휴식 중', shelter: '대피 중' };
+const STATE_NAME = { companion: '동행 중', idle: '정상', work: '작업 중', expedition: '원정 중', injured: '부상', healing: '치료 중', rest: '휴식 중', shelter: '대피 중', escort: '따라오는 중', move: '기지 이동 중' };
 const NAMES = ['민서', '도겸', '가람', '세온', '하율', '루이', '진', '보라', '시안', '윤재', '나래', '케이', '단비', '이안', '소담', '마루', '한별', '유진', '로하', '아린'];
 
 function initColony() {
@@ -27,7 +27,7 @@ function colonyNormalize() {
   for (const r of C.residents) { r.lv = r.lv || 1; r.xp = r.xp || 0; r.hp = r.hp ?? 100; r.state = r.state || 'idle'; if (r.home !== 'f' && !(S.sectors[r.home] && S.sectors[r.home].outpost && S.sectors[r.home].outpost.state === 'active')) r.home = 'f'; }
 }
 function homeSlots(home) { return home === 'f' ? 6 + 3 * (S.fortress.up.bay || 0) : 3 + 2 * (S.bases ? S.bases.filter(b => b.sec === home && b.state === 'active').length : 0); }
-function homeCount(home) { return S.colony.residents.filter(r => r.home === home).length; }
+function homeCount(home) { return S.colony.residents.filter(r => r.home === home && !r.escort).length; }
 function homePos(home) {
   if (home === 'f') return { x: S.fortress.x, y: S.fortress.y + FORT_HH + 40 };
   const o = S.sectors[home].outpost; return { x: o.x, y: o.y + 80 };
@@ -94,7 +94,9 @@ function updateColony(dt) {
   for (const r of C.residents) {
     if (r.state === 'expedition') continue;
     if (G.dg && !(r.comp && r.state !== 'injured' && r.state !== 'healing')) continue; // 던전: 동행 동료만 움직인다
+    if (r.escort) { if (!G.dg && !G.ib) updateEscort(r, dt); continue; } // 구조된 주민: 지휘관을 따라다니다 기지에 도착하면 배치
     const h = homePos(r.home);
+    if (r.state === 'move' && !r.comp && r._x !== undefined) { if (walkHome(r, h, dt)) continue; }
     if (r.comp && r._x === undefined) { r._x = P.x + rand(-40, 40); r._y = P.y + 50; }
     else if (!r.comp && (r._x === undefined || d2(r._x, r._y, h.x, h.y) > 1500 * 1500)) { r._x = h.x + rand(-40, 40); r._y = h.y + rand(-20, 20); }
     r._t = (r._t || 0) - dt; r._cd = Math.max(0, (r._cd || 0) - dt);
@@ -176,6 +178,50 @@ function wander(r, h, dt, R) {
   if (!r._wp || r._t <= 0) { const a = rand(0, TAU), d = rand(60, R); r._wp = { x: h.x + Math.cos(a) * d, y: h.y + Math.sin(a) * d }; r._t = rand(3, 7); }
   moveTo(r, r._wp.x, r._wp.y, dt, 10, 0.6);
 }
+// ---------- 구조 주민 인솔 · 기지 이동 ----------
+// 구조한 주민은 바로 배치되지 않고 지휘관을 따라온다. 빈 숙소가 있는 기지(요새·거점) 가까이 가면 그 기지에 정착한다.
+function residentHomes() { return ['f'].concat(S.sectors.map((s, i) => i).filter(i => S.sectors[i].outpost && S.sectors[i].outpost.state === 'active')); }
+function startEscort(r, from) {
+  const P = S.player;
+  r.escort = { from: from ?? null, left: from == null };
+  r.state = 'escort'; r._tg = null; r._path = null; r._atLab = false;
+  if (r._x === undefined || from == null) { r._x = P.x + rand(-40, 40); r._y = P.y + 60; }
+  if (r.comp && typeof toggleCompanion === 'function') toggleCompanion(r);
+  if (typeof tipShow === 'function') tipShow('escort');
+}
+function updateEscort(r, dt) {
+  const P = S.player, E = r.escort;
+  if (r._x === undefined || d2(r._x, r._y, P.x, P.y) > 1600 * 1600) { r._x = P.x + rand(-50, 50); r._y = P.y + 70; r._path = null; } // 귀환 신호 · 요새 이동 등으로 멀어지면 따라붙는다
+  const esc = S.colony.residents.filter(q => q.escort), k = esc.indexOf(r);
+  const a = (P._face ?? Math.PI / 2) + Math.PI + (k - (esc.length - 1) / 2) * 0.5;
+  r.state = 'escort';
+  moveTo(r, P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 70, dt, 30, d2(r._x, r._y, P.x, P.y) > 300 * 300 ? 1.6 : 1.25);
+  if (!r._mv) r._face = Math.atan2(P.y - r._y, P.x - r._x);
+  // 출발한 기지에서 충분히 멀어져야 다른 기지 배치 대상이 된다
+  if (!E.left && E.from != null) { const hp = homePos(E.from); if (d2(r._x, r._y, hp.x, hp.y) > 800 * 800) E.left = true; }
+  E.chk = (E.chk || 0) - dt; if (E.chk > 0) return; E.chk = 0.5;
+  for (const h of residentHomes()) {
+    if (!E.left && String(h) === String(E.from)) continue;
+    const hp = homePos(h);
+    if (d2(P.x, P.y, hp.x, hp.y) > 420 * 420 || d2(r._x, r._y, hp.x, hp.y) > 560 * 560) continue;
+    if (homeCount(h) >= homeSlots(h)) { if (E.full !== String(h)) { E.full = String(h); notify(`${homeName(h)} 숙소가 가득 찼다 (${homeCount(h)}/${homeSlots(h)}) — ${r.name}은(는) 계속 따라온다.`, 'warn'); } continue; }
+    r.home = h; delete r.escort; r.state = 'idle'; r._path = null; r._tg = null;
+    addFx('ring', r._x, r._y, 40, '#9fffb0'); addText(r._x, r._y - 26, `${homeName(h)} 배치`, '#9fffb0', 1.4);
+    logEvent(`${r.name}이(가) ${homeName(h)}에 정착했다 — ${JOBS[r.job].name}. [C] 주민 화면에서 다른 기지로 옮길 수 있다.`, 'good');
+    SFX.play('level'); saveGame(true);
+    return;
+  }
+}
+// 다른 기지로 이동: 영토 경로(관문)를 따라 걸어간다
+function walkHome(r, h, dt) {
+  if (!r._wr || r._wrK !== String(r.home)) { r._wrK = String(r.home); r._wr = routeBetween(r._x, r._y, h.x, h.y, true) || [{ x: h.x, y: h.y }]; }
+  while (r._wr.length > 1 && d2(r._x, r._y, r._wr[0].x, r._wr[0].y) < 60 * 60) r._wr.shift();
+  const w = r._wr[0];
+  if (moveTo(r, w.x, w.y, dt, r._wr.length > 1 ? 40 : 60, 1.3) && r._wr.length <= 1) { r.state = 'idle'; r._wr = null; logEvent(`${r.name}이(가) ${homeName(r.home)}에 도착했다.`, 'info'); return false; }
+  r.work = 0;
+  return true;
+}
+
 // ---------- 기술자 재건 ----------
 const REBUILD_T = 10; // 초 (기술 숙련도로 단축)
 function rebuildCost(s) { return Math.ceil(repairCost(s) * 0.5); }
@@ -311,7 +357,8 @@ function drawResidents(c, v) {
     // 직업 표식 (작은 색 점) · 특수 인물 이름
     c.fillStyle = col; c.strokeStyle = '#000'; c.lineWidth = 1; c.beginPath(); c.arc(x, y - 14, 2.2, 0, TAU); c.fill(); c.stroke();
     if (r.comp && !hurt) { c.strokeStyle = 'rgba(127,224,255,0.75)'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(x, y + 4, 13, 7, 0, 0, TAU); c.stroke(); const mh = compMaxHp(r); if (r.hp < mh) { c.fillStyle = '#000'; c.fillRect(x - 12, y + 13, 24, 3); c.fillStyle = '#7cd67c'; c.fillRect(x - 12, y + 13, 24 * r.hp / mh, 3); } }
-    if (r.special || r.comp) { c.font = 'bold 10px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(r.name, x, y - 19); c.fillStyle = col; c.fillText(r.name, x, y - 19); }
+    if (r.escort) { c.strokeStyle = 'rgba(255,211,106,0.8)'; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.beginPath(); c.ellipse(x, y + 4, 13, 7, 0, 0, TAU); c.stroke(); c.setLineDash([]); }
+    if (r.special || r.comp || r.escort) { c.font = 'bold 10px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(r.name, x, y - 19); c.fillStyle = col; c.fillText(r.name, x, y - 19); }
     if (hurt) { c.fillStyle = '#fff'; c.fillRect(x + 6, y - 20, 8, 8); c.fillStyle = '#e0303a'; c.fillRect(x + 9, y - 19, 2, 6); c.fillRect(x + 7, y - 17, 6, 2); }
     else if (r.state === 'rest') { c.fillStyle = '#9fd8ff'; c.font = 'bold 9px sans-serif'; c.textAlign = 'center'; c.fillText('z', x + 8, y - 16 - Math.sin(G.t * 3) * 2); }
   }
