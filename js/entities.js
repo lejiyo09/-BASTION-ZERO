@@ -1035,7 +1035,7 @@ function bossKilled(e) {
   S.unlocks.flame = true; S.parts++;
   const avail = Object.keys(RELICS).filter(r => !S.relics.includes(r));
   if (avail.length) { const r = pick(avail); S.relics.push(r); refreshStats(); }
-  S.sectors[LAIR_SECTOR].threat = Math.max(0, S.sectors[LAIR_SECTOR].threat - 30);
+  S.sectors[LAIR_SECTOR].threat = Math.max(0, S.sectors[LAIR_SECTOR].threat - 12); // 감소폭 축소 (30 → 12)
   bossKillBonus(e);
   logEvent('파쇄자를 쓰러뜨렸다! 화염 포탑 설계도, 요새 강화 부품, 유물을 획득했다.', 'good');
   saveGame(true);

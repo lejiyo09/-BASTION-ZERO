@@ -279,7 +279,7 @@ function relayDone(k) {
   for (const u of R.unlock) S.unlocks[u] = true;
   st.scan++;
   revealSector(R.sector); for (const j of neighbors(R.sector)) revealSector(j);
-  S.sectors.forEach((s, i) => { if (SECTORS[i].biome === SECTORS[R.sector].biome) s.threat = Math.max(2, s.threat - 20); });
+  S.sectors.forEach((s, i) => { if (SECTORS[i].biome === SECTORS[R.sector].biome) s.threat = Math.max(2, s.threat - 8); }); // 보스(수호자) 처치 후 위협 감소폭 축소 (20 → 8)
   jDoc(R.name + ' 로그', R.lore, '중계 장치');
   if (k === 'city') {
     st.flags.hiddenRuins = true;

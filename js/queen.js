@@ -196,9 +196,9 @@ function queenKilled(e) {
   bossKillBonus(e);
   // 변경 북동부 일대의 위협 감소
   const qs = queenSector(), qx = qs % GW, qy = qs / GW | 0;
-  S.sectors.forEach((s, i) => { const gx = i % GW, gy = i / GW | 0; if (Math.abs(gx - qx) <= 2 && Math.abs(gy - qy) <= 2) s.threat = Math.max(5, s.threat - 25); });
+  S.sectors.forEach((s, i) => { const gx = i % GW, gy = i / GW | 0; const dd = Math.max(Math.abs(gx - qx), Math.abs(gy - qy)); if (dd <= 2) s.threat = Math.max(5, s.threat - (dd <= 1 ? 10 : 5)); }); // 감소폭 축소 (25 → 10/5)
   jDoc('균열 여왕의 산란지', '변경 북동부의 거대 산란 개체. 알주머니로 무리를 불리고, 땅속을 파고들어 거점의 발밑을 무너뜨렸다. 여왕이 쓰러지자 일대의 군락이 눈에 띄게 잠잠해졌다.', SECTORS[qs].name);
-  logEvent('균열 여왕을 쓰러뜨렸다! 최상급 생체 장비 · 설계도 · 유물 · 생체 시료 40을 획득했다. 변경 북동부의 위협이 크게 줄었다.', 'good');
+  logEvent('균열 여왕을 쓰러뜨렸다! 최상급 생체 장비 · 설계도 · 유물 · 생체 시료 40을 획득했다. 변경 북동부의 위협이 조금 줄었다.', 'good');
   saveGame(true);
 }
 
