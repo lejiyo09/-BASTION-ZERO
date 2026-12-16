@@ -440,8 +440,56 @@ function updateInterior(dt) {
     ib.gasT = (ib.gasT || 0) - dt;
     if (ib.gasT <= 0) { ib.gasT = 0.5; if (!imm) { hurtPlayer(5, 'poison'); notifyOnce('ibgas', '유독 가스! 방호복(생화학) 없이는 오래 버틸 수 없다.', 'warn'); } }
   }
+  ibKeepInside();
   // 실내 보스 체력바
   if (G.ibBoss && G.ibBoss.dead) G.ibBoss = null;
+}
+// 현재 층의 빈 바닥 칸 찾기. furn: 가구 칸 제외, spread: 다른 떨어진 물건과 겹치지 않게
+function ibFloorOf(x, y) { // 그 좌표가 속한(또는 가장 가까운) 층
+  let best = G.ib.F, bd = Infinity;
+  for (const F of G.ib.L.floors) { const cx = clamp(x, F.ox, F.ox + F.W * IB_CELL), cy = clamp(y, F.oy, F.oy + F.H * IB_CELL), d = d2(cx, cy, x, y); if (d < bd) { bd = d; best = F; } }
+  return best;
+}
+function ibFreeCell(x, y, furn, spread, F) {
+  F = F || (G.ib && ibFloorOf(x, y)); if (!F) return null;
+  const W = F.W, H = F.H, cx0 = Math.floor((x - F.ox) / IB_CELL), cy0 = Math.floor((y - F.oy) / IB_CELL);
+  const ok = (cx, cy) => {
+    if (cx < 1 || cy < 1 || cx >= W - 1 || cy >= H - 1) return false;
+    const v = F.g[cy * W + cx]; if (v !== 0 && !(v === 2 && !furn)) return false;
+    if (furn && F.occ[cy * W + cx]) return false;
+    if (spread) { const px = F.ox + (cx + 0.5) * IB_CELL, py = F.oy + (cy + 0.5) * IB_CELL; for (const q of G.pickups) if (q.ibOk && d2(q.x, q.y, px, py) < 30 * 30) return false; }
+    return true;
+  };
+  for (let R = 0; R <= 10; R++) {
+    let best = null, bd = Infinity;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== R) continue;
+      const cx = cx0 + dx, cy = cy0 + dy; if (!ok(cx, cy)) continue;
+      const px = F.ox + (cx + 0.5) * IB_CELL, py = F.oy + (cy + 0.5) * IB_CELL, d = d2(px, py, x, y);
+      if (d < bd) { bd = d; best = { x: px, y: py }; }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+// 매 프레임: 실내 바깥(어두운 빈 공간)·벽 속의 적은 가까운 바닥으로, 떨어진 물건은 가구와 겹치지 않는 바닥으로
+function ibKeepInside() {
+  for (const e of G.enemies) {
+    if (e.dead || e.x <= WORLD) continue;
+    const F = ibFloorOf(e.x, e.y), W = F.W, H = F.H;
+    const cx = Math.floor((e.x - F.ox) / IB_CELL), cy = Math.floor((e.y - F.oy) / IB_CELL);
+    const v = cx < 0 || cy < 0 || cx >= W || cy >= H ? 3 : F.g[cy * W + cx];
+    if (v === 0 || v === 2) continue;
+    const c = ibFreeCell(e.x, e.y, false, false, F);
+    if (c) { e.x = c.x; e.y = c.y; e.vx = 0; e.vy = 0; e.path = null; } else e.dead = true;
+    e.ib = true;
+  }
+  for (const p of G.pickups) {
+    if (p.ibOk || p.x <= WORLD) continue;
+    const c = ibFreeCell(p.x, p.y, true, true) || ibFreeCell(p.x, p.y, true, false);
+    if (c) { p.x = c.x + rand(-6, 6); p.y = c.y + rand(-6, 6); }
+    p.vx = 0; p.vy = 0; p.ibOk = 1;
+  }
 }
 function ibFall(o) {
   const ib = G.ib, P = S.player, below = ib.L.floors.find(F => F.f === ib.f - 1);
