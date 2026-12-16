@@ -200,7 +200,7 @@ function wearItem(it, amt) {
 // 무기 공통 배율
 function wStats(it) {
   const m = mastery(it.b), P = S.player;
-  let mul = RARITY[it.r].mul * durMul(it) * (1 + affV(it, 'dmg') / 100);
+  let mul = RARITY[it.r].mul * durMul(it) * (1 + affV(it, 'dmg') / 100) * (it.forge ? FORGE_DMG : 1); // 공명 단조품 ×1.5
   if (!['spear', 'censer', 'scatter'].includes(it.b)) mul *= 1 + 0.12 * (m.lv - 1);
   if ((P._dashBuffT || 0) > 0) mul *= 1 + affV(it, 'dash') / 100;
   if (RS('weaponlab')) mul *= 1.15;

@@ -24,8 +24,8 @@ PROD_ORDER.push(...CRAFT_ORDER);
 Object.assign(KEY_LABEL, { workshop: 'P', modbench: 'P', assembler: 'P', ammofab: 'P' });
 
 // ---------- 재료 ----------
-const MAT_NAME = { scrap: '고철', alloy: '합금', crystal: '공명 결정', bio: '생체 시료', parts: '고대 부품' };
-const MAT_COL = { scrap: '#ffd36a', alloy: '#b8c4cc', crystal: '#c27aff', bio: '#9be15d', parts: '#ffb347' };
+const MAT_NAME = { scrap: '고철', alloy: '합금', crystal: '공명 결정', bio: '생체 시료', parts: '고대 부품', ess: '마력 정수' };
+const MAT_COL = { scrap: '#ffd36a', alloy: '#b8c4cc', crystal: '#c27aff', bio: '#9be15d', parts: '#ffb347', ess: '#ff7ad9' };
 function matHave(k) { return k === 'scrap' ? S.scrap : k === 'parts' ? (S.parts || 0) : (S.res[k] || 0); }
 function matOk(c) { for (const k in c) if (matHave(k) < c[k]) return false; return true; }
 function matPay(c) { for (const k in c) { if (k === 'scrap') S.scrap -= c[k]; else if (k === 'parts') S.parts -= c[k]; else S.res[k] -= c[k]; } }
@@ -39,7 +39,7 @@ function recipeCost(tg) {
   const [k, id] = tg.split(':');
   if (k === 'wpn') {
     if (GUN[id]) { const a = GUN[id].ammo; return a === 'heavy' ? { scrap: 80, alloy: 8 } : a === 'special' ? { scrap: 70, alloy: 6, crystal: 4 } : { scrap: 60, alloy: 4 }; }
-    return ['voidtome', 'hourglass', 'lantern'].includes(id) ? { scrap: 50, crystal: 6, bio: 3 } : { scrap: 50, crystal: 4, bio: 2 };
+    return forgeCost(id);
   }
   if (k === 'arm') return id === 'adaptive' ? { scrap: 90, alloy: 8, crystal: 6, parts: 1 } : ['reso', 'insul'].includes(id) ? { scrap: 60, alloy: 4, crystal: 4 } : ['biohaz', 'medic'].includes(id) ? { scrap: 60, alloy: 3, bio: 5 } : { scrap: 60, alloy: 6 };
   if (k === 'pack') return id === 'pack3' ? { alloy: 8, crystal: 8, parts: 1 } : id === 'pack2' ? { alloy: 6, bio: 6 } : { scrap: 60, bio: 3 };
@@ -56,7 +56,24 @@ const CONSUMABLE = {
 };
 const AMMO_RECIPE = { light: { c: { scrap: 4 }, n: 30, t: 10 }, shell: { c: { scrap: 4 }, n: 12, t: 10 }, heavy: { c: { scrap: 4, alloy: 1 }, n: 20, t: 12 }, special: { c: { scrap: 3, alloy: 1 }, n: 4, t: 15 } };
 const TMOD_COST = { alloy: 5, crystal: 3, parts: 1 };
-function craftTime(tg) { const k = tg.split(':')[0]; return k === 'wpn' || k === 'arm' ? 24 : k === 'pack' ? 18 : 12; }
+function craftTime(tg) { const [k, id] = tg.split(':'); return k === 'wpn' && AUTO[id] ? FORGE_T : k === 'wpn' || k === 'arm' ? 24 : k === 'pack' ? 18 : 12; }
+// ---------- 공명 단조 (마법 장비) ----------
+// 마법 장비는 떨어지지도 팔지도 않는다. 설계도를 등록하고, 연구 「공명 단조술」을 마친 무기 제작소에서
+// 마력 정수 + 고급 재료로만 단조한다. 단조품은 프로토타입 등급 · 랜덤 옵션 3개 · 피해 ×1.5
+const FORGE_T = 75, FORGE_DMG = 1.5;
+const FORGE_EXTRA = { bolt: { alloy: 6 }, fire: { alloy: 6, bio: 2 }, ice: { crystal: 4, alloy: 2 }, poison: { bio: 8 }, abyss: { crystal: 4, ess: 2 }, phys: { alloy: 8 } };
+function forgeCost(id) {
+  const c = { scrap: 120, crystal: 12, parts: 2, ess: 6 }, x = FORGE_EXTRA[AUTO[id].elem] || {};
+  for (const k in x) c[k] = (c[k] || 0) + x[k];
+  return c;
+}
+const forgeReady = () => RS('w_arcforge');
+// 마력 정수 획득 (보스 · 정예 · 던전 · 보안 구역 · 중복 마법 설계도)
+function giveEss(n, x, y, why) {
+  if (!n) return; S.res.ess = (S.res.ess || 0) + n;
+  if (x !== undefined) addText(x, y - 40, `마력 정수 +${n}`, '#ff7ad9', 1.3);
+  if (why) logEvent(`마력 정수 +${n} — ${why}`, 'good');
+}
 const craftKnown = tg => !!S.bpReg[tg];
 
 // ---------- 작업 시설 갱신 ----------
@@ -69,7 +86,7 @@ STRUCT_FN.workshop = function (s, dt) {
   s.q = s.q || []; s._work = false; s._prog = -1; if (!prodPowered(s) || !s.q.length) return;
   const j = s.q[0]; s._work = true; j.p = (j.p || 0) + dt * (s.mod === 'fast' ? 1 / 0.6 : 1) * (1 + 0.25 * (s.lv - 1)); s._prog = j.p / j.t;
   if (Math.random() < dt * 3) addFx('spark', s.x + rand(-12, 12), s.y - 10, 4, '#ffd27a');
-  if (j.p >= j.t) { s.q.shift(); const [k, id] = j.tg.split(':'); const it = newItem(k, id, 1, { noAff: true, raw: false, src: '무기 제작소' }); if (k === 'wpn' && GUN[id]) it.mag = 0; craftOut(it); logEvent(`제작 완료: ${itemName(it)} → 본진 보관함`, 'good'); SFX.play('level'); }
+  if (j.p >= j.t) { s.q.shift(); const [k, id] = j.tg.split(':'); const forged = k === 'wpn' && AUTO[id], it = forged ? newItem(k, id, 4, { raw: false, src: '공명 단조', forge: true }) : newItem(k, id, 1, { noAff: true, raw: false, src: '무기 제작소' }); if (forged) { it.forge = true; SFX.play('level'); addFx('ring', s.x, s.y, 70, '#ff7ad9'); } if (k === 'wpn' && GUN[id]) it.mag = 0; craftOut(it); logEvent(`제작 완료: ${itemName(it)} → 본진 보관함`, 'good'); SFX.play('level'); }
 };
 STRUCT_FN.modbench = function (s) { s._work = prodPowered(s) && G.craftOpen && G.craftSt === s; s._prog = -1; };
 STRUCT_FN.assembler = function (s, dt) {
@@ -91,6 +108,7 @@ STRUCT_FN.ammofab = function (s, dt) {
 function craftQueue(s, tg) {
   const cost = matScale(recipeCost(tg), s.mod === 'thrift' ? 0.75 : 1);
   if (!craftKnown(tg)) return notify('등록되지 않은 설계도다.', 'warn');
+  if (tg.startsWith('wpn:') && AUTO[tg.slice(4)] && !forgeReady()) return notify('마법 장비는 연구 「공명 단조술」(무기 공학)을 마쳐야 단조할 수 있다.', 'warn');
   if (s.q.length >= 4) return notify('제작 대기열이 가득 찼다 (4).', 'warn');
   if (!matOk(cost)) return notify('재료가 부족하다.', 'warn');
   matPay(cost); s.q.push({ tg, t: craftTime(tg), p: 0 }); SFX.play('build'); notify(`제작 시작: ${bpName(tg)}`, 'info'); saveGame(true);

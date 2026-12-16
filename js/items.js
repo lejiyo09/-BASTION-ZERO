@@ -170,7 +170,8 @@ function bpName(tg) {
 }
 const BP_KIND_NAME = { struct: '시설', wpn: '무기', arm: '방어구', med: '회복품', thr: '투척물', pack: '배낭', mod: '장비 모듈', tmod: '포탑 모듈' };
 // 시작부터 등록된 제작법 (기본 장비)
-const BP_START = ['wpn:revolver', 'wpn:scatter', 'wpn:spear', 'wpn:censer', 'med:medkit', 'med:bandage', 'thr:frag', 'arm:jacket', 'pack:pack1'];
+// 마법(판타지 자동) 장비는 시작 제작법에 없다 — 설계도 + 마력 정수로 '공명 단조'해야만 얻는다
+const BP_START = ['wpn:revolver', 'wpn:scatter', 'med:medkit', 'med:bandage', 'thr:frag', 'arm:jacket', 'pack:pack1'];
 
 // ---------- 전리품 테이블 ----------
 // 장소 계열: mil(군수) lab(연구) fac(공장) bio(생체) abyss(심연)

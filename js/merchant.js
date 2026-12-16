@@ -19,7 +19,7 @@ function genStock(visit) {
   const bps = ['tesla', 'mortar', 'frost', 'wallR', 'wallE', 'rocket', 'prism', 'harpoon', 'sonic', 'mender', 'minelayer', 'wallF', 'wallC', 'wallB', 'medbay', 'depot', 'hangar', 'pwrcore'].filter(k => STRUCTS[k] && !S.unlocks[k]);
   for (let i = 0; i < 2 && bps.length; i++) { const k = bps.splice(Math.floor(rng() * bps.length), 1)[0]; st.items.push({ id: 'bp:' + k, kind: 'bp', k, name: `설계도: ${STRUCTS[k].name}`, desc: STRUCTS[k].role + ' — 본진에서 등록하면 영구 해금', cost: { scrap: STRUCTS[k].adv ? 300 : 220, crystal: 2 }, n: 1 }); }
   // 장비 1점 (개량~희귀)
-  const gid = pickR(Object.keys(GUN).concat(Object.keys(AUTO)).filter(x => !['scatter', 'spear', 'censer'].includes(x)));
+  const gid = pickR(Object.keys(GUN).filter(x => x !== 'scatter')); // 마법 장비는 팔지 않는다 (공명 단조 전용)
   st.items.push({ id: 'gear', kind: 'gear', k: gid, r: rng() < 0.3 ? 2 : 1, name: `무기: ${WEAPONS[gid].name}`, desc: (GUN[gid] || AUTO[gid]).desc, cost: { scrap: 240, alloy: 3 }, n: 1 });
   st.items.push({ id: 'ammo', kind: 'ammo', name: '탄약 상자', desc: '경탄 60 · 산탄 20 · 중탄 30 · 특수탄 6', cost: { scrap: 90 }, n: 2 });
   const rel = Object.keys(RELICS).filter(r => !S.relics.includes(r));

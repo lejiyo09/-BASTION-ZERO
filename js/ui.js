@@ -168,7 +168,7 @@ function updateHud(dt) {
     b.classList.toggle('poor', S.scrap < STRUCTS[k].cost);
   }
   refreshWallSlot(); refreshProdSlot();
-  $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.parts ? `<span style="--c:#ffb347" title="고대 부품 — 보스·던전·군락"><b>${S.parts}</b>고대 부품</span>` : '') + (S.research.cur && !G.resRate ? `<span class="rs" title="연구소 동력/건물 없음">연구 정지</span>` : '');
+  $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.parts ? `<span style="--c:#ffb347" title="고대 부품 — 보스·던전·군락"><b>${S.parts}</b>고대 부품</span>` : '') + (S.res.ess ? `<span style="--c:#ff7ad9" title="마력 정수 — 마법 장비 공명 단조 재료 (보스·정예·던전·보안 구역·중복 마법 설계도)"><b>${S.res.ess}</b>마력 정수</span>` : '') + (S.research.cur && !G.resRate ? `<span class="rs" title="연구소 동력/건물 없음">연구 정지</span>` : '');
   $('savedot').style.opacity = G.savedFlash > 0 ? 1 : 0;
   // 목표
   renderObjectives();
