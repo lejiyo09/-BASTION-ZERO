@@ -311,12 +311,16 @@ function relayDone(k) {
 function factionChoice() {
   meet('ember');
   openChoice('두 세력의 요청', '봉인단의 이벨은 남은 중계 장치를 내버려 두라고 경고한다. 잔불 연합은 망을 다시 이어 생존자들을 모으자고 한다. 어느 쪽을 지원할 것인가? (어느 쪽을 골라도 필수 진행은 막히지 않는다)', [
-    { label: '봉인단 지원', desc: '봉인 장치로 군락 성장 -25%. 이벨이 위험 지역 정보를 공유한다.', fn: () => {
-      S.story.faction = 'seal'; radio('ivel', '…현명한 선택이길 바란다. 봉인단의 봉인 장치를 군락 근처에 설치하겠다.');
-      S.story.journal.choices.push({ t: Math.floor(S.time), text: '봉인단을 지원했다 — 군락 성장 -25%' }); } },
-    { label: '잔불 연합 지원', desc: '거점 고철 생산 +25%, 연합 생존자 1명이 즉시 합류.', fn: () => {
+    { label: '봉인단 지원', desc: '봉인 장치로 군락 성장 -25%. 이벨이 요새 주변의 가장 위험한 지역 6곳을 지도에 공개한다.', fn: () => {
+      S.story.faction = 'seal'; radio('ivel', '…현명한 선택이길 바란다. 봉인단의 봉인 장치를 군락 근처에 설치하겠다. 위험 지역 위치도 넘기지.');
+      const fs = sectorAt(S.fortress.x, S.fortress.y), fx = fs % GW, fy = fs / GW | 0; // 이벨의 위험 지역 정보: 요새 반경 6영토 안, 위협 50 이상 미탐사 지역 중 가장 위험한 6곳
+      const cand = S.sectors.map((q, i) => i).filter(i => { const q = S.sectors[i]; return q.owner === 'enemy' && q.threat >= 50 && !q.seen && Math.max(Math.abs(i % GW - fx), Math.abs((i / GW | 0) - fy)) <= 6; }).sort((a, b) => S.sectors[b].threat - S.sectors[a].threat).slice(0, 6);
+      for (const i of cand) revealSector(i); const n = cand.length;
+      if (n) logEvent(`봉인단 정보: 위협이 높은 지역 ${n}곳이 지도에 표시되었다.`, 'info');
+      S.story.journal.choices.push({ t: Math.floor(S.time), key: 'faction:seal', text: '봉인단을 지원했다 — 군락 성장 -25%' }); } },
+    { label: '잔불 연합 지원', desc: '거점 고철 생산 +25%, 연합 생존자 1명이 즉시 합류, 떠돌이 상단 가격 -10%.', fn: () => {
       S.story.faction = 'ember'; addResident(null, null, '잔불 대원'); radio('ember', '잔불 연합이 당신과 함께한다. 거점 사이 보급로를 열겠다.');
-      S.story.journal.choices.push({ t: Math.floor(S.time), text: '잔불 연합을 지원했다 — 거점 생산 +25%, 대원 합류' }); } },
+      S.story.journal.choices.push({ t: Math.floor(S.time), key: 'faction:ember', text: '잔불 연합을 지원했다 — 거점 생산 +25%, 대원 합류' }); } },
   ]);
 }
 // ---------- 반전 · 최종장 ----------
@@ -395,7 +399,7 @@ function endingChoice() {
 }
 function applyEnding(k) {
   const st = S.story; st.ending = k; st.ch = 3; st.step = 'free';
-  st.journal.choices.push({ t: Math.floor(S.time), text: `엔딩 ${k} · ${ENDINGS[k].name}을(를) 선택했다` });
+  st.journal.choices.push({ t: Math.floor(S.time), key: 'ending:' + k, text: `엔딩 ${k} · ${ENDINGS[k].name}을(를) 선택했다` });
   jMain(`엔딩 ${k} · ${ENDINGS[k].name}`, ENDINGS[k].desc + ' 세계는 계속된다.');
   if (k === 'A') { radio('ivel', '…끊었군. 고맙다. 이제 이 땅은 천천히 조용해질 거다.'); radio('lumen', '망이 끊어졌습니다. 저도 많은 것을 잊겠지만, 지휘관은 기억하겠습니다.'); st.scan = 0; }
   if (k === 'B') { for (let i = 0; i < SECTORS.length; i++) revealSector(i); radio('ember', '망이 다시 살아났다! 모든 거점이 연결됐다!'); radio('lumen', '이제 이 망은 ORPHEUS 가 아니라 우리 것입니다. 책임도 함께.'); }
@@ -437,6 +441,45 @@ function openChoice(title, text, opts, noCancel) {
   box.classList.add('show');
 }
 
+// ---------- 선택 기록 설명 (일지 「선택」 탭) ----------
+// 실제 코드에 적용되는 효과만 적는다 (world.js 군락 성장 · 생산, merchant.js 할인, pace.js 습격 규모 등)
+const CHOICE_INFO = {
+  'faction:seal': { title: '두 세력의 요청 → 봉인단 지원', who: '봉인단 · 이벨',
+    story: '중계 장치 2곳을 복구한 뒤, 망을 다시 잇자는 잔불 연합 대신 「망을 건드리지 말라」는 봉인단의 경고를 받아들였다. 봉인단이 군락 근처에 봉인 장치를 설치했고, 이벨이 위험 지역 정보를 넘겨주었다. 필수 진행(남은 중계 장치 · 최종장)은 그대로 이어진다.',
+    fx: ['모든 군락의 위협 성장 속도 −25% (습격의 기준이 되는 지역 위협이 천천히 오른다)', '선택 시점에 요새 주변(6영토 안) 위협 50 이상 미탐사 지역 중 가장 위험한 6곳을 지도에 공개'],
+    alt: '잔불 연합을 골랐다면: 거점 고철 생산 +25%, 잔불 대원 1명 합류, 상단 가격 −10%' },
+  'faction:ember': { title: '두 세력의 요청 → 잔불 연합 지원', who: '잔불 연합',
+    story: '중계 장치 2곳을 복구한 뒤, 봉인단의 경고 대신 「망을 다시 이어 생존자를 모으자」는 잔불 연합의 손을 잡았다. 연합이 거점 사이 보급로를 열었고, 대원 한 명이 기지에 합류했다. 필수 진행은 그대로 이어진다.',
+    fx: ['모든 활성 거점의 고철 생산 +25%', '잔불 대원 1명 즉시 합류 (주민)', '떠돌이 상단 가격 −10%'],
+    alt: '봉인단을 골랐다면: 군락 위협 성장 −25%, 위험 지역 정보 공개' },
+  'ending:A': { title: '공명핵의 운명 → 엔딩 A · 단절', who: '봉인단이 바라던 결말',
+    story: 'ORPHEUS 방어기를 무너뜨린 뒤 공명망을 영구히 끊었다. 군락을 깨우던 신호가 사라져 땅은 천천히 조용해진다. 루멘도 망과 함께 많은 기억을 잃었다.',
+    fx: ['군락 위협 성장 −40% (×0.6)', '모든 지역 위협 상한 60', '중계 장치 스캔 보너스 소멸'],
+    alt: 'B 재구축: 전 지도 공개 · 모든 거점 연결, 대신 군락 성장 +15% / C 공존: 군락이 아군 영토로 번지지 않음 · 습격 규모 −30%' },
+  'ending:B': { title: '공명핵의 운명 → 엔딩 B · 재구축', who: '잔불 연합이 바라던 결말',
+    story: '공명망을 ORPHEUS 가 아닌 인간의 손으로 다시 세웠다. 모든 거점이 망으로 이어졌지만, 군락도 되살아난 망에 반응한다.',
+    fx: ['세계 전 지역 지도 공개', '모든 거점이 망으로 연결 (거점 간 빠른 이동 · 연결 판정 항상 충족)', '대가: 군락 위협 성장 +15%'],
+    alt: 'A 단절: 위협 성장 −40% · 위협 상한 60 / C 공존: 군락 확산 정지 · 습격 규모 −30%' },
+  'ending:C': { title: '공명핵의 운명 → 엔딩 C · 공존', who: '생태 관측소의 진실을 안 지휘관만 고를 수 있는 결말',
+    story: '군락이 망의 원래 주인이었다는 진실을 알고, 망을 군락과 나누어 쓰기로 했다. 군락은 더 이상 사람의 땅을 침범하지 않는다.',
+    fx: ['군락이 아군 영토로 번지지 않음', '기지 습격 규모 −30%'],
+    alt: 'A 단절: 위협 성장 −40% · 위협 상한 60 / B 재구축: 전 지도 공개 · 거점 연결, 대신 군락 성장 +15%' },
+};
+// 구버전 기록(키 없음)은 문구로 추정
+function choiceKey(c) {
+  if (c.key) return c.key;
+  if (/^봉인단/.test(c.text)) return 'faction:seal';
+  if (/^잔불/.test(c.text)) return 'faction:ember';
+  const m = /^엔딩 ([ABC])/.exec(c.text); return m ? 'ending:' + m[1] : null;
+}
+function choiceHtml(c, tm) {
+  const I = CHOICE_INFO[choiceKey(c)];
+  if (!I) return `<div class="jent"><time>${tm(c.t)}</time><p>${esc(c.text)}</p></div>`;
+  return `<div class="jent jchoice"><time>${tm(c.t)}</time><b>${esc(I.title)}</b> <small>${esc(I.who)}</small>
+    <p><b class="jl">전개</b> ${esc(I.story)}</p>
+    <p><b class="jl">적용 중인 효과</b></p><ul>${I.fx.map(f => `<li>${esc(f)}</li>`).join('')}</ul>
+    <p class="alt"><b class="jl">고르지 않은 길</b> ${esc(I.alt)}</p></div>`;
+}
 // ---------- 일지 ----------
 function openJournal(tab) { G.journalOpen = true; G.jTab = tab || G.jTab || 'main'; renderJournal(); $('journal').classList.add('show'); }
 function closeJournal() { G.journalOpen = false; $('journal').classList.remove('show'); }
@@ -459,8 +502,8 @@ function renderJournal() {
   } else if (G.jTab === 'docs') {
     h += J.docs.length ? J.docs.slice().reverse().map(d => `<div class="jent"><time>${tm(d.t)}</time><b>${esc(d.title)}</b> <small>${esc(d.src || '')}</small><p class="q">${esc(d.text)}</p></div>`).join('') : '<p class="unk">아직 해독한 기록이 없다. 기록 장치와 중계 장치에서 얻는다.</p>';
   } else if (G.jTab === 'choices') {
-    h += J.choices.length ? J.choices.map(c => `<div class="jent"><time>${tm(c.t)}</time><p>${esc(c.text)}</p></div>`).join('') : '<p class="unk">아직 중요한 선택을 하지 않았다.</p>';
-    h += `<div class="jent"><b>현재 세력</b><p>${st.faction === 'seal' ? '봉인단 지원' : st.faction === 'ember' ? '잔불 연합 지원' : '미정'}</p></div>`;
+    h += `<div class="jent"><b>현재 세력</b><p>${st.faction === 'seal' ? '봉인단 지원' : st.faction === 'ember' ? '잔불 연합 지원' : '미정 — 중계 장치 2곳을 복구하면 두 세력이 선택을 요구한다'}${st.ending ? ` · 엔딩 「${ENDINGS[st.ending].name}」` : ''}</p></div>`;
+    h += J.choices.length ? J.choices.map(c => choiceHtml(c, tm)).join('') : '<p class="unk">아직 중요한 선택을 하지 않았다. 선택을 하면 여기에 무엇을 골랐는지 · 어떤 전개가 되었는지 · 지금 적용 중인 효과가 정리된다.</p>';
   } else if (G.jTab === 'events') {
     h += S.log.slice(0, 80).map(l => `<div class="jent ${l.kind}"><time>${tm(l.t)}</time><p>${esc(l.text)}</p></div>`).join('');
   }
