@@ -78,7 +78,8 @@ function storyNormalize() {
   arcCatchUp();
 }
 function syncStoryForSave() {
-  if (G.guardian && !G.guardian.dead) S.story.relays[G.guardian.gk].ghp = G.guardian.hp;
+  const gu = G.guardian;
+  if (gu && !gu.dead) { if (gu.arc) { arcBossRec(gu.arc).ghp = gu.hp; bossSyncSave(gu); } else if (gu.gk && S.story.relays[gu.gk]) S.story.relays[gu.gk].ghp = gu.hp; }
   for (const e of G.enemies) { if (e.type === 'core' && !e.dead) S.story.coreHp = e.hp; if (e.type === 'pylon' && !e.dead) S.story.pylons[e.pi] = e.hp; }
 }
 function jMain(title, text) { S.story.journal.main.push({ t: Math.floor(S.time), title, text }); }

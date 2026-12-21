@@ -128,7 +128,11 @@ function drawCarrier(c, v) {
 }
 // ---------- 정찰 차량 ----------
 const VEH_SPD = 2.4, VEH_HP = 600;
-function vehNormalize() { S.veh = S.veh || { out: false, x: 0, y: 0, hp: VEH_HP, cargo: {} }; G.drive = false; }
+function vehNormalize() { S.veh = S.veh || { out: false, x: 0, y: 0, hp: VEH_HP, cargo: {} }; S.veh.up = S.veh.up || { armor: 0, gun: 0 }; G.drive = false; }
+// 차량 개조: 장갑(내구도 +40%/단계) · 지붕 기관총(피해 +50%/단계 · 사거리 증가)
+const VEH_UP = { armor: { name: '장갑판 보강', max: 2, cost: [120, 260], desc: '최대 내구도 +40%' }, gun: { name: '지붕 기관총 개량', max: 2, cost: [100, 240], desc: '피해 +50% · 사거리 +15%' } };
+function vehMaxHp() { return VEH_HP * (1 + 0.4 * ((S.veh && S.veh.up && S.veh.up.armor) || 0)); }
+function vehGunLv() { return (S.veh && S.veh.up && S.veh.up.gun) || 0; }
 function vehTaeo() { return S.colony.residents.some(r => r.special === 'taeo' && r.comp); }
 function vehInteracts(cand) {
   const V = S.veh, P = S.player; if (!V || !V.out || G.drive) return;
@@ -139,12 +143,15 @@ function vehFortHtml() {
   let h = '<h4>정찰 차량</h4>';
   if (!ok) return h + '<p class="dsc">1장(중계 장치 복구)부터 쓸 수 있다.</p>';
   h += `<p class="dsc">요새 대체가 아닌 정찰용 — 빠른 이동(×${VEH_SPD}${vehTaeo() ? ', 태오 동승 +20%' : ''}) · 모래 · 빙판 · 늪 둔화 없음 · 소량 화물(자원 6개) · 주변 요새 정박지 탐색.</p>`;
-  h += `<div class="row"><span>상태</span><b>${V.out ? '출동 중' : '격납'} · 내구도 ${Math.round(V.hp)}/${VEH_HP}</b></div>`;
+  h += `<div class="row"><span>상태</span><b>${V.out ? '출동 중' : '격납'} · 내구도 ${Math.round(V.hp)}/${Math.round(vehMaxHp())}</b></div>`;
+  h += `<div class="row"><span>무장</span><b>지붕 기관총 Lv.${vehGunLv() + 1} — 운전 중 가까운 적을 자동 사격 · 작은 적은 들이받아 쓰러뜨린다</b></div>`;
   const cg = Object.entries(V.cargo).filter(([, n]) => n > 0).map(([k, n]) => `${RES[k].name} ${n}`).join(', ');
   h += `<div class="row"><span>화물칸</span><b>${cg || '비어 있음'}</b></div><div class="acts">`;
   h += V.out ? `<button data-act="civ:vehRecall">차량 회수 (요새 격납)</button>` : `<button data-act="civ:vehOut" ${V.hp > 0 ? '' : 'disabled'}>정찰 차량 출동</button>`;
   h += `<button data-act="civ:vehUnload" ${cg ? '' : 'disabled'}>화물 내리기 (요새 창고로)</button>`;
-  if (V.hp < VEH_HP) h += `<button data-act="civ:vehFix" ${S.scrap >= 40 ? '' : 'disabled'}>차량 수리 <i>40</i></button>`;
+  if (V.hp < vehMaxHp()) h += `<button data-act="civ:vehFix" ${S.scrap >= 40 ? '' : 'disabled'}>차량 수리 <i>40</i></button>`;
+  h += '</div><h4>차량 개조</h4><div class="acts">';
+  for (const k in VEH_UP) { const u = VEH_UP[k], lv = V.up[k] || 0; h += lv >= u.max ? `<button disabled>${u.name} 완료</button>` : `<button data-act="civ:vehUp:${k}" ${S.scrap >= u.cost[lv] ? '' : 'disabled'} title="${u.desc}">${u.name} ${lv + 1}단계 (${u.desc}) <i>${u.cost[lv]}</i></button>`; }
   return h + '</div>';
 }
 function vehAct(act) {
@@ -152,7 +159,8 @@ function vehAct(act) {
   if (act === 'vehOut') { V.out = true; V.x = f.x + FORT_HW + 140; V.y = f.y + 40; if (ATLAS.water(V.x, V.y)) { const d = nearestDry(V.x, V.y); if (d) { V.x = d.x; V.y = d.y; } } logEvent('정찰 차량 출동', 'info'); }
   else if (act === 'vehRecall') { V.out = false; if (G.drive) { G.drive = false; } }
   else if (act === 'vehUnload') { for (const k in V.cargo) { S.res[k] = (S.res[k] || 0) + V.cargo[k]; } V.cargo = {}; }
-  else if (act === 'vehFix') { if (S.scrap < 40) return; S.scrap -= 40; V.hp = VEH_HP; }
+  else if (act === 'vehFix') { if (S.scrap < 40) return; S.scrap -= 40; V.hp = vehMaxHp(); }
+  else if (act.startsWith('vehUp:')) { const k = act.slice(6), u = VEH_UP[k], lv = V.up[k] || 0; if (!u || lv >= u.max || S.scrap < u.cost[lv]) return; S.scrap -= u.cost[lv]; V.up[k] = lv + 1; if (k === 'armor') V.hp += VEH_HP * 0.4; notify(`${u.name} ${lv + 1}단계 완료`, 'good'); }
   saveGame(true); renderPanel();
 }
 function vehToggle() {
@@ -168,6 +176,31 @@ function vehTick(dt) {
   if (G.dg || G.ib) { G.drive = false; return; }
   // 자원 줍기: 운전 중 폐허 탐색으로 얻은 자원 일부는 화물칸에 (소량 화물)
   G.vehScanT = (G.vehScanT || 0) - dt;
+  const mv = P._moving; if (mv) G.vehOdo = (G.vehOdo || 0) + dt * 60;
+  // 지붕 기관총: 가까운 적 자동 사격 (지상 · 공중 모두)
+  const lv = vehGunLv(), R = 460 * (1 + lv * 0.15);
+  G.vehGunCd = (G.vehGunCd || 0) - dt;
+  const tg = nearestEnemy(P.x, P.y, R, e => !e.dead && !e.under && e.type !== 'nest');
+  if (tg) {
+    const a = Math.atan2(tg.y - P.y, tg.x - P.x); G.vehGunA = G.vehGunA === undefined ? a : G.vehGunA + clamp(angDiff(G.vehGunA, a), -8 * dt, 8 * dt);
+    if (G.vehGunCd <= 0 && Math.abs(angDiff(G.vehGunA, a)) < 0.25) {
+      G.vehGunCd = 0.2; const mx = P.x + Math.cos(G.vehGunA) * 30, my = P.y + Math.sin(G.vehGunA) * 30;
+      hurtEnemy(tg, 13 * (1 + lv * 0.5) * (1 + (S.story.ch || 0) * 0.15), 'phys', 'p', { sx: P.x, sy: P.y });
+      G.bolts.push({ pts: [[mx, my], [tg.x + rand(-6, 6), tg.y + rand(-6, 6)]], t: 0.05, col: '#ffe2a0' }); addFx('muzzle', mx, my, 12, '#ffd27a'); if (Math.random() < 0.4) SFX.play('shot');
+    }
+  } else if (G.vehGunA !== undefined) G.vehGunA += angDiff(G.vehGunA, P._lastDir ?? 0) * Math.min(1, dt * 3);
+  // 들이받기: 달리는 중 작은 지상 적을 친다 (차량이 일부 피해를 받는다)
+  if (mv) for (const e of queryEnemies(P.x, P.y, 60, G.tmp2).slice()) {
+    if (e.dead || e.air || e.under || e.still || isBossE(e) || e.type === 'nest' || ENEMIES[e.type].heavy || (e._ramT || 0) > G.t) continue;
+    if (d2(e.x, e.y, P.x, P.y) > (e.r + 40) ** 2) continue;
+    e._ramT = G.t + 0.6; const a = P._lastDir ?? 0; e.kbx += Math.cos(a) * 520; e.kby += Math.sin(a) * 520; e.stunT = Math.max(e.stunT || 0, 0.4);
+    hurtEnemy(e, 45 * (1 + (S.story.ch || 0) * 0.2), 'phys', 'p', { sx: P.x, sy: P.y }); V.hp = Math.max(1, V.hp - 4); addFx('spark', e.x, e.y, 5, '#ffd27a'); G.shake = Math.max(G.shake, 3);
+  }
+  // 먼지 · 손상 연기
+  if (mv && Math.random() < dt * 14) { const b = (P._lastDir ?? 0) + Math.PI; addFx('smoke', P.x + Math.cos(b) * 40 + rand(-12, 12), P.y + Math.sin(b) * 40 + rand(-12, 12), 14, 'rgba(150,130,100,0.35)'); }
+  const hf = V.hp / vehMaxHp();
+  if (hf < 0.5 && Math.random() < dt * (hf < 0.25 ? 12 : 5)) addFx('smoke', P.x + rand(-14, 14), P.y - 10, 12, hf < 0.25 ? 'rgba(40,30,25,0.7)' : 'rgba(90,90,90,0.5)');
+  if (hf < 0.25 && Math.random() < dt * 6) addFx('spark', P.x + rand(-10, 10), P.y + rand(-10, 10), 4, '#ff9a3a');
 }
 function vehAbsorb(d) { const V = S.veh; if (!G.drive || !V) return d; const a = d * 0.6; V.hp -= a; if (V.hp <= 0) { V.hp = 0; G.drive = false; V.out = false; notify('정찰 차량 대파 — 요새에서 수리해야 한다', 'warn'); logEvent('정찰 차량 대파', 'warn'); } return d - a; }
 // 운전 중 폐허 탐색: 지형 특화 자원 1개를 화물칸에 (최대 6개 — 요새에서 내린다)
@@ -186,14 +219,65 @@ function vehScanDock() {
 }
 function drawVehicle(c, v) {
   const V = S.veh; if (!V || !V.out) return;
-  const P = S.player, x = G.drive ? P.x : V.x, y = G.drive ? P.y : V.y; if (x < v.x0 - 100 || x > v.x1 + 100 || y < v.y0 - 100 || y > v.y1 + 100) return;
+  const P = S.player, x = G.drive ? P.x : V.x, y = G.drive ? P.y : V.y; if (x < v.x0 - 200 || x > v.x1 + 200 || y < v.y0 - 200 || y > v.y1 + 200) { vehDrawDock(c); return; }
   const a = G.drive ? (P._lastDir ?? 0) : (V.a || 0); if (G.drive) V.a = a;
+  const odo = G.vehOdo || 0, hf = V.hp / vehMaxHp(), up = V.up || {};
+  // 전조등 (진행 방향 원뿔)
   c.save(); c.translate(x, y); c.rotate(a);
-  c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(-36, -20, 78, 46);
-  for (const [wx, wy] of [[-24, -22], [22, -22], [-24, 22], [22, 22]]) { c.fillStyle = '#1a1816'; c.fillRect(wx - 10, wy - 6, 20, 12); }
-  c.fillStyle = '#6a7a4a'; c.fillRect(-38, -18, 76, 36); c.fillStyle = '#4a5a34'; c.fillRect(-10, -14, 26, 28); c.fillStyle = '#9fc4d0'; c.fillRect(16, -12, 8, 24);
-  c.strokeStyle = '#111'; c.lineWidth = 2; c.strokeRect(-38, -18, 76, 36); c.fillStyle = '#ffd36a'; c.fillRect(36, -14, 4, 6); c.fillRect(36, 8, 4, 6);
+  c.globalCompositeOperation = 'lighter';
+  const lg = c.createLinearGradient(40, 0, 300, 0); lg.addColorStop(0, 'rgba(255,240,190,0.22)'); lg.addColorStop(1, 'rgba(255,240,190,0)');
+  c.fillStyle = lg; c.beginPath(); c.moveTo(40, -14); c.lineTo(300, -90); c.lineTo(300, 90); c.lineTo(40, 14); c.closePath(); c.fill();
+  c.globalCompositeOperation = 'source-over';
+  // 그림자
+  c.fillStyle = 'rgba(0,0,0,0.4)'; c.beginPath(); c.roundRect ? c.roundRect(-40, -22, 90, 52, 10) : c.rect(-40, -22, 90, 52); c.fill();
+  // 바퀴 (주행 거리에 따라 접지면 무늬가 흐른다)
+  for (const [wx, wy] of [[-24, -23], [24, -23], [-24, 23], [24, 23]]) {
+    c.fillStyle = '#151311'; c.fillRect(wx - 12, wy - 7, 24, 14);
+    c.strokeStyle = '#3a3630'; c.lineWidth = 2; for (let k = 0; k < 4; k++) { const tx = wx - 12 + ((k * 6 + odo * 1.5) % 24); c.beginPath(); c.moveTo(tx, wy - 7); c.lineTo(tx, wy + 7); c.stroke(); }
+    c.fillStyle = '#5a564e'; c.fillRect(wx - 3, wy - 3, 6, 6);
+  }
+  // 차체
+  c.fillStyle = up.armor ? '#5a6a42' : '#6a7a4a'; c.fillRect(-40, -19, 80, 38);
+  c.fillStyle = '#56663c'; c.fillRect(-40, -19, 80, 6); c.fillRect(-40, 13, 80, 6);
+  if (up.armor) { c.fillStyle = '#4a5434'; for (let k = 0; k < 2 + up.armor; k++) c.fillRect(-36 + k * 20, -21, 14, 4), c.fillRect(-36 + k * 20, 17, 14, 4); }
+  // 전면 범퍼 · 그릴
+  c.fillStyle = '#2a2a26'; c.fillRect(38, -17, 7, 34); c.fillStyle = '#4a4a44'; for (let k = -12; k <= 12; k += 6) c.fillRect(39, k - 1, 5, 2);
+  // 앞유리 · 운전석
+  c.fillStyle = '#9fc4d0'; c.fillRect(14, -14, 10, 28); c.fillStyle = 'rgba(255,255,255,0.45)'; c.fillRect(16, -12, 3, 10);
+  // 짐칸 (화물 상자 수만큼)
+  c.fillStyle = '#4a5a34'; c.fillRect(-36, -14, 44, 28);
+  const n = Object.values(V.cargo).reduce((s, q) => s + q, 0), cols = { scrap: '#c8913a', alloy: '#9aa4ae', crystal: '#c27aff', bio: '#9be15d', fuel: '#e05a3a' };
+  let q = 0; for (const k in V.cargo) for (let m = 0; m < V.cargo[k] && q < 6; m++, q++) { const bx = -34 + (q % 3) * 14, by = -12 + ((q / 3) | 0) * 13; c.fillStyle = cols[k] || '#a08060'; c.fillRect(bx, by, 12, 11); c.strokeStyle = '#111'; c.lineWidth = 1; c.strokeRect(bx, by, 12, 11); }
+  // 예비 바퀴 · 안테나
+  c.fillStyle = '#151311'; c.beginPath(); c.arc(-44, 0, 8, 0, TAU); c.fill();
+  c.strokeStyle = '#222'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-30, 16); c.lineTo(-48 - Math.sin(G.t * 6) * 3, 26); c.stroke();
+  c.strokeStyle = '#111'; c.lineWidth = 2; c.strokeRect(-40, -19, 80, 38);
+  // 전조등 · 후미등
+  c.fillStyle = '#fff3c0'; c.fillRect(42, -15, 4, 6); c.fillRect(42, 9, 4, 6);
+  c.fillStyle = G.drive && !P._moving ? '#ff3a2a' : '#7a1a14'; c.fillRect(-42, -16, 3, 6); c.fillRect(-42, 10, 3, 6);
   c.restore();
-  if (G.vehDock) for (const d of G.vehDock) { c.strokeStyle = 'rgba(127,255,176,0.7)'; c.lineWidth = 3; c.setLineDash([10, 8]); c.strokeRect(d.x - FORT_HW, d.y - FORT_HH, FORT_HW * 2, FORT_HH * 2); c.setLineDash([]); }
+  // 지붕 기관총 (독립 회전)
+  const ga = G.drive && G.vehGunA !== undefined ? G.vehGunA : a;
+  c.save(); c.translate(x - Math.cos(a) * 2, y - Math.sin(a) * 2); c.rotate(ga);
+  c.fillStyle = '#2e2e2a'; c.beginPath(); c.arc(0, 0, 10, 0, TAU); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#3a3a36'; c.fillRect(4, -3, 22 + vehGunLv() * 4, 6); if (vehGunLv() >= 2) c.fillRect(4, -7, 20, 3);
+  c.restore();
+  // 손상 표시
+  if (hf < 0.5) { c.strokeStyle = 'rgba(30,20,10,0.8)'; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 10, y - 8); c.lineTo(x + 2, y); c.lineTo(x - 4, y + 10); c.stroke(); }
+  if (!G.drive) { c.fillStyle = '#ffd36a'; c.font = 'bold 12px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('정찰 차량', x, y - 36); }
+  vehDrawDock(c);
+}
+function vehDrawDock(c) { if (G.vehDock) for (const d of G.vehDock) { c.strokeStyle = 'rgba(127,255,176,0.7)'; c.lineWidth = 3; c.setLineDash([10, 8]); c.strokeRect(d.x - FORT_HW, d.y - FORT_HH, FORT_HW * 2, FORT_HH * 2); c.setLineDash([]); } }
+// 운전 중 계기판 (화면 우하단)
+function vehDrawScreen(c) {
+  const V = S.veh; if (!G.drive || !V) return;
+  const x0 = VW - 236, y0 = VH - 104, n = Object.values(V.cargo).reduce((s, q) => s + q, 0), hf = V.hp / vehMaxHp();
+  c.fillStyle = 'rgba(14,12,8,0.8)'; c.fillRect(x0, y0, 220, 88); c.strokeStyle = '#6a7a4a'; c.lineWidth = 1; c.strokeRect(x0, y0, 220, 88);
+  c.fillStyle = '#e8e0c8'; c.font = 'bold 13px "Noto Sans KR",sans-serif'; c.textAlign = 'left'; c.fillText(`정찰 차량 · 기관총 Lv.${vehGunLv() + 1}`, x0 + 10, y0 + 19);
+  c.fillStyle = '#a8a090'; c.font = '12px "Noto Sans KR",sans-serif'; c.fillText('내구도', x0 + 10, y0 + 42);
+  c.fillStyle = '#2a261e'; c.fillRect(x0 + 58, y0 + 32, 150, 11); c.fillStyle = hf > 0.5 ? '#9be15d' : hf > 0.25 ? '#ffb347' : '#ff5a4a'; c.fillRect(x0 + 58, y0 + 32, 150 * clamp(hf, 0, 1), 11);
+  c.fillStyle = '#a8a090'; c.fillText(`화물 ${n}/6`, x0 + 10, y0 + 62);
+  for (let k = 0; k < 6; k++) { c.fillStyle = k < n ? '#c8913a' : '#2a261e'; c.fillRect(x0 + 70 + k * 22, y0 + 52, 18, 12); }
+  c.fillStyle = '#8a8270'; c.fillText('[K] 하차 · [L] 정박지 탐색', x0 + 10, y0 + 81);
 }
 function bastionUpdate(dt) { carrierTick(dt); fortMarchTick(dt); vehTick(dt); if (G.vehDock) { for (const d of G.vehDock) d.t -= dt; G.vehDock = G.vehDock.filter(d => d.t > 0); if (!G.vehDock.length) G.vehDock = null; } }

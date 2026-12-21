@@ -39,8 +39,8 @@ const GUARD_PH = {
 const GUARD_PH_NAME = ['탐색', '구조물 공격', '폭주'];
 const BOSS_PH_NAME = ['장갑 단계', '장갑 파괴 · 공성', '격노'];
 
-function bossFam(e) { return { boss: 'mil', echo: 'lab', plague: 'bio', iron: 'mil', queen: 'bio' }[gKey(e)] || 'mil'; }
-function gKey(e) { return e.type === 'boss' ? 'boss' : e.type === 'queen' ? 'queen' : e.arcG || RELAYS[e.gk].guardian; }
+function bossFam(e) { return { boss: 'mil', echo: 'lab', plague: 'bio', iron: 'mil', queen: 'bio' }[e.arc ? e.arcG : gKey(e)] || 'mil'; }
+function gKey(e) { return e.type === 'boss' ? 'boss' : e.type === 'queen' ? 'queen' : e.arc ? 'a_' + e.arc : e.arcG || RELAYS[e.gk].guardian; }
 function partMax(e, k) { const d = BOSS_PARTS[gKey(e)][k]; return d.hp < 1 ? d.hp * e.maxhp : d.hp; }
 function partBroken(e, k) { return !e.parts || !(e.parts[k] > 0); }
 // 부위 초기화 (저장된 상태가 있으면 이어서)
@@ -56,6 +56,7 @@ function bossDefMul(e, o, dmg) {
   const P = S.player, sx = o.sx ?? P.x, sy = o.sy ?? P.y, a = Math.atan2(sy - e.y, sx - e.x), df = angDiff(e.face, a), rel = Math.abs(df);
   e._pz = rel < 1.2 ? 'front' : rel > 2.3 ? 'rear' : df > 0 ? 'right' : 'left'; e._praw = dmg; e._pap = !!o.ap;
   if (e.type === 'queen') return (e.stun > 0 ? 1.5 : 1) * (e._pz === 'front' && !partBroken(e, 'carapace') ? 0.6 : e._pz === 'rear' ? 1.2 : 1);
+  if (e.arc) return arcDefMul(e);
   if (e.type !== 'boss') return e._pz === 'rear' ? 1.15 : 1;
   const armored = !partBroken(e, 'armor');
   if (e.stun > 0) return e._pz === 'rear' ? 2.2 : 1.8;            // 기절: 후방 핵 치명
@@ -279,17 +280,19 @@ function updateGuardian(e, dt) {
   if (e.arc && (P._down || d2(P.x, P.y, p.x, p.y) > 2600 * 2600)) { arcBossLeft(e); return; }
   if (P._down || d2(P.x, P.y, p.x, p.y) > 2300 * 2300) { r.ghp = e.hp; r.st = 'weak'; bossSyncSave(e); e.dead = true; G.guardian = null; notify(`${gd.name}이(가) 중계 장치로 물러났다.`, 'info'); return; }
   e.phInv = Math.max(0, e.phInv - dt);
+  if (e.arc) arcBossTick(e, dt);
   const ph = guardPhaseOf(e);
   if (ph > e.bph) {
     e.bph = ph; e.phInv = 1.0; e.atkT = 1.6; e.ai = 0; G.shake = 14; SFX.play('roar');
     addFx('nova', e.x, e.y, 220, gd.col);
     notify(`${gd.name} ${ph + 1}단계 — ${ph === 1 ? '구조물 · 비콘을 노리는 공격이 추가된다' : '폭주! 공격이 빨라진다'}`, 'warn');
+    if (e.arc) arcBossPhase(e, ph);
   }
   if (e.dashT > 0) { guardDash(e, dt); return; }
   const dx = P.x - e.x, dy = P.y - e.y, dd = Math.hypot(dx, dy) || 1;
   // 회전 속도 제한: 옆 · 뒤로 돌아가면 측면 부위를 노릴 수 있다 (시전 중에는 회전하지 않는다)
   if (!e.casting) e.face += clamp(angDiff(e.face, Math.atan2(dy, dx)), -1.3 * dt, 1.3 * dt);
-  const legs = gKey(e) === 'iron' && partBroken(e, 'legs') ? 0.65 : 1;
+  const legs = (gKey(e) === 'iron' && partBroken(e, 'legs')) || (gKey(e) === 'a_overseer' && partBroken(e, 'tracks')) ? 0.65 : 1;
   if (dd > 180 && !e.casting) { e.x += dx / dd * e.spd * legs * dt; e.y += dy / dd * e.spd * legs * dt; pushOutStatic(e, e.r * 0.8); pushOutWalls(e, e.r * 0.8, false); }
   if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(12)) P._iframe = 0.6; }
   for (const s of G.sGrid.query(e.x, e.y, e.r + 40, G.tmp2)) if (!s.wreck && s.home !== 'f' && d2(s.x, s.y, e.x, e.y) < (e.r + STRUCTS[s.type].r) ** 2) damageStruct(s, 60 * dt);
@@ -302,6 +305,7 @@ function updateGuardian(e, dt) {
 }
 function guardianAttack(e, kind) {
   const P = S.player, col = ELEM[e.gd.elem].color, gk = gKey(e);
+  if (e.arc && arcBossAttack(e, kind)) return;
   if (kind === 'summon') { if (e.summoned && e.bph < 2) kind = 'ring'; else e.summoned = true; }
   if (kind === 'volley') {
     // 부위에 따라 탄 수가 줄어든다

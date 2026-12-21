@@ -300,11 +300,14 @@ function rgGlow(c, x, y, r, col) { const g = c.createRadialGradient(x, y, 0, x, 
 
 function drawEnemy(c, e) {
   const t = e.type;
+  if (e.deepK) { drawDeepFoe(c, e); return; }
   if (t === 'queen') { drawQueen(c, e); return; }
   if (e.under) { c.fillStyle = 'rgba(90,70,50,0.8)'; c.beginPath(); c.ellipse(e.x, e.y, 14, 9, e.face, 0, TAU); c.fill(); c.fillStyle = 'rgba(160,130,90,0.6)'; c.beginPath(); c.ellipse(e.x - 3, e.y - 3, 7, 4, e.face, 0, TAU); c.fill(); return; }
   const sc = (e.elite ? 1.35 : 1) * (e.dsc || 1);
   if (e.warden && G.dg && e.dsc) drawDgBossFx(c, e);
   if (e.elite) { c.strokeStyle = `rgba(255,210,90,${0.5 + Math.sin(G.t * 6) * 0.3})`; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, e.r + 6, 0, TAU); c.stroke(); }
+  if (t === 'guardian' && e.arc) { drawArcBoss(c, e); drawBossParts(c, e); return; }
+  if ((e.arcDrone || e.arcClone) && !e.deepK) { drawArcMinion(c, e); return; }
   if (t === 'guardian') { spr(c, SPR.guard[e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron')], e.x, e.y, e.face); if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, SPR.guard[e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron')], e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; } drawBossParts(c, e); return; }
   if (t === 'pylon') { spr(c, SPR.pylon, e.x, e.y - 40); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y - 116 + 40, 34 + Math.sin(G.t * 4 + e.pi) * 6, 'rgba(194,122,255,0.6)'); c.globalCompositeOperation = 'source-over'; if (G.core && !G.core.dead) { c.strokeStyle = 'rgba(194,122,255,0.35)'; c.lineWidth = 3; c.beginPath(); c.moveTo(e.x, e.y - 76); c.lineTo(G.core.x, G.core.y); c.stroke(); } hpBar(c, e.x, e.y - 140, 80, e.hp / e.maxhp, '#c27aff'); return; }
   if (t === 'core') { spr(c, SPR.core, e.x, e.y, G.t * 0.2); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, 70 + Math.sin(G.t * 3) * 10, 'rgba(255,90,122,0.6)'); if (e.shielded) { c.strokeStyle = `rgba(194,122,255,${0.5 + Math.sin(G.t * 5) * 0.2})`; c.lineWidth = 6; c.beginPath(); c.arc(e.x, e.y, e.r + 30, 0, TAU); c.stroke(); } c.globalCompositeOperation = 'source-over'; return; }
@@ -368,6 +371,7 @@ function render(rdt) {
   // 생물군계 지형 타일
   const lo = z * DPR <= 1.3;
   drawGround(c, v);
+  if (G.dive) diveDrawFloor(c, v);
   // 영토 색조 / 경계
   drawTerritoryTint(c);
   c.strokeStyle = 'rgba(255,211,106,0.055)'; c.lineWidth = 3; c.setLineDash([24, 28]);
@@ -402,7 +406,7 @@ function render(rdt) {
   }
   drawBridges(c, v);
   civDraw(c, v);
-  drawCarrier(c, v); drawVehicle(c, v); diveDraw(c, v); arcDraw(c, v);
+  drawCarrier(c, v); drawVehicle(c, v); diveDraw(c, v); arcDraw(c, v); arcHzDraw(c);
   // 지역 오브젝트
   if (S.bases) drawExtraBases(c, v, rdt);
   for (let gy = Math.max(0, ((v.y0 - 300) / SECT) | 0); gy <= Math.min(GH - 1, ((v.y1 + 300) / SECT) | 0); gy++) for (let gx = Math.max(0, ((v.x0 - 300) / SECT) | 0); gx <= Math.min(GW - 1, ((v.x1 + 300) / SECT) | 0); gx++) { // 화면 안 영토만
@@ -466,7 +470,7 @@ function render(rdt) {
   // 플레이어
   if (!(P._down > 0)) {
     if (P._iframe > 0 && (G.t * 20 | 0) % 2) c.globalAlpha = 0.5;
-    if (G.dive && G.dive.mode === 'sub') diveDrawSub(c); else drawPlayer(c, P, G.t, P._aim ?? 0);
+    if (G.dive && G.dive.mode === 'sub') diveDrawSub(c); else if (G.drive) { /* 운전 중: 차량이 플레이어를 대신 그린다 */ } else { drawPlayer(c, P, G.t, P._aim ?? 0); if (G.dive) diveDrawDiver(c); }
     c.globalAlpha = 1;
     const csIt = S.inv && S.inv.eq.w.find(w => w && w.b === 'censer'), cs = csIt ? G.wrt[csIt.uid] : P.weapons.find(w => w.id === 'censer');
     if (cs && cs._orbs) { c.globalCompositeOperation = 'lighter'; const R = Math.hypot(cs._orbs[0][0] - P.x, cs._orbs[0][1] - P.y);
@@ -544,6 +548,7 @@ function render(rdt) {
   c.drawImage(G.vig.c, 0, 0, VW, VH);
   if (G.dg) drawDungeonDark(c);
   if (G.dive) diveDrawScreen(c);
+  if (G.drive) vehDrawScreen(c);
   drawGuideArrow(c);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }
   if (G.flash > 0) { G.flash -= rdt; c.fillStyle = `rgba(0,0,0,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, VW, VH); }

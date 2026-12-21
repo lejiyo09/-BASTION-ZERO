@@ -91,7 +91,7 @@ function diveEnd(how, at) {
   if (how === 'dock' || how === 'shore') txt = diveDeposit(V.cargo);
   else if (how === 'emergency') { const keep = V.cargo.filter((_, k) => k % 2 === 0); txt = diveDeposit(keep); }
   if (V.mode === 'sub') D.hull = Math.max(0, Math.round(V.hull));
-  G.dive = null; D.dive = null; P.swim = false;
+  G.dive = null; D.dive = null; P.swim = false; deepFoeClear(); G.diveBub = null;
   if (at) { P.x = at.x; P.y = at.y; }
   P._lx = P.x; P._ly = P.y; G.diveSonar = null;
   const lbl = how === 'dock' ? '부두에 정박했다' : how === 'shore' ? '물 밖으로 나왔다' : how === 'emergency' ? '비상 귀환 장치로 복귀했다 — 화물 절반을 잃었다' : '잠수가 중단되었다 — 화물을 모두 잃었다';
@@ -320,8 +320,8 @@ function diveCollide(o) {
 }
 function diveTick(dt) {
   const V = G.dive, P = S.player, D = S.deep; if (!V) return;
-  if (P._down > 0) { G.dive = null; D.dive = null; P.swim = false; if (V.mode === 'sub') D.hull = 0; notify('잠수 중 쓰러졌다 — 화물을 모두 잃었다.', 'warn'); return; }
-  V.t += dt;
+  if (P._down > 0) { G.dive = null; D.dive = null; P.swim = false; deepFoeClear(); if (V.mode === 'sub') D.hull = 0; notify('잠수 중 쓰러졌다 — 화물을 모두 잃었다.', 'warn'); return; }
+  V.t += dt; deepFoeTick(dt);
   const d = waterAt(P.x, P.y) ? ATLAS.depth(P.x, P.y) : 0, z = ATLAS.zoneOf(d); V.d = d; V.z = z;
   if (d > D.maxD) D.maxD = Math.round(d);
   // 산소 · 동력
@@ -344,7 +344,7 @@ function diveTick(dt) {
   if (V.evT <= 0) {
     V.evT = 16 + Math.random() * 14;
     const th = z.id === 'deep' ? 34 : z.id === 'abyssal' ? 52 : z.id === 'trench' ? 70 : z.id === 'shelf' ? 22 : 0;
-    if (th && Math.random() < (z.id === 'shelf' ? 0.35 : 0.6)) { const n = z.id === 'shelf' ? 1 : 1 + (Math.random() < 0.5 ? 1 : 0); for (let k = 0; k < n; k++) { const a = Math.random() * TAU; spawnEnemy('flyer', P.x + Math.cos(a) * 700, P.y + Math.sin(a) * 700, th); } notifyOnce('deepmob', '심해 생물 접근!', 'warn'); }
+    if (th && Math.random() < (z.id === 'shelf' ? 0.35 : 0.6)) { const n = z.id === 'shelf' ? 1 : 1 + (Math.random() < 0.5 ? 1 : 0); for (let k = 0; k < n; k++) { const a = Math.random() * TAU, e = spawnEnemy('flyer', P.x + Math.cos(a) * 700, P.y + Math.sin(a) * 700, th); if (e) deepFoeSkin(e, z.id); } notifyOnce('deepmob', '심해 생물 접근!', 'warn'); }
     if (z.id === 'trench' && !S.deep.gear.shield) { hurtPlayer(6, 'hazard'); notifyOnce('reso', '공명 이상 — 차폐 장비가 없다', 'warn'); }
   }
   if (Math.random() < dt * 3) addFx('smoke', P.x + rand(-10, 10), P.y - 12, 6, 'rgba(200,235,255,0.45)');
@@ -357,9 +357,7 @@ function diveDraw(c, v) {
   for (const o of S.deep.outs) {
     if (o.x < v.x0 - 300 || o.x > v.x1 + 300 || o.y < v.y0 - 300 || o.y > v.y1 + 300) continue;
     if (!on) { if (o.m.buoy) { c.fillStyle = '#ff6a3a'; c.beginPath(); c.arc(o.x, o.y, 14, 0, TAU); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 2; c.stroke(); } continue; }
-    c.fillStyle = '#2a3a48'; c.strokeStyle = '#9fe6ff'; c.lineWidth = 3; c.beginPath(); c.arc(o.x, o.y, 80, 0, TAU); c.fill(); c.stroke();
-    const mods = Object.keys(o.m); mods.forEach((k, q) => { const a = q / mods.length * TAU - Math.PI / 2; c.fillStyle = k === 'press' ? '#4a6a80' : '#3a5060'; c.beginPath(); c.arc(o.x + Math.cos(a) * 120, o.y + Math.sin(a) * 120, 34, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#cfefff'; c.font = '11px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(DEEP_MOD[k].name, o.x + Math.cos(a) * 120, o.y + Math.sin(a) * 120 + 4); });
-    if ((G.t * 2 | 0) % 2) { c.globalCompositeOperation = 'lighter'; glow(c, o.x, o.y, 40, 'rgba(127,224,255,0.5)'); c.globalCompositeOperation = 'source-over'; }
+    diveDrawOutpost(c, o);
   }
   if (!on) return;
   // 해저 지점 구조물
@@ -371,35 +369,14 @@ function diveDraw(c, v) {
   // 회수 지점
   deepNear(n => { if (n.x < v.x0 - 60 || n.x > v.x1 + 60 || n.y < v.y0 - 60 || n.y > v.y1 + 60) return; c.fillStyle = '#5a4a38'; c.fillRect(n.x - 18, n.y - 10, 36, 20); c.strokeStyle = '#111'; c.lineWidth = 2; c.strokeRect(n.x - 18, n.y - 10, 36, 20); c.globalCompositeOperation = 'lighter'; glow(c, n.x, n.y, 30, `rgba(255,200,90,${0.2 + Math.sin(G.t * 3) * 0.1})`); c.globalCompositeOperation = 'source-over'; });
 }
-function diveDrawSub(c) {
-  const V = G.dive, P = S.player;
-  {
-    const a = P._lastDir ?? 0; c.save(); c.translate(P.x, P.y); c.rotate(a);
-    c.fillStyle = V.gear === 'abyss' ? '#c8a040' : '#d8c060'; c.strokeStyle = '#111'; c.lineWidth = 3;
-    c.beginPath(); c.ellipse(0, 0, 58, 26, 0, 0, TAU); c.fill(); c.stroke();
-    c.fillStyle = '#7fd8ff'; c.beginPath(); c.arc(30, 0, 12, 0, TAU); c.fill(); c.stroke();
-    c.fillStyle = '#555'; c.fillRect(-70, -8, 14, 16); c.restore();
-  }
-}
-function diveDrawSite(c, sid, s) {
-  c.save(); c.lineWidth = 3; c.strokeStyle = 'rgba(160,200,220,0.6)'; c.fillStyle = 'rgba(40,60,70,0.85)';
-  if (sid === 'sunkcity') { for (let k = 0; k < 14; k++) { const x = s.x + ((k * 397) % 1800) - 900, y = s.y + ((k * 613) % 1400) - 700, w = 120 + (k * 53) % 160, h = 90 + (k * 71) % 140; c.fillRect(x, y, w, h); c.strokeRect(x, y, w, h); } c.strokeStyle = 'rgba(80,90,90,0.8)'; c.lineWidth = 6; c.beginPath(); c.moveTo(s.x - 700, s.y + 420); c.lineTo(s.x - 2600, s.y + 1800); c.stroke(); }
-  else if (sid === 'deepobs') { c.beginPath(); c.arc(s.x, s.y, 260, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); if ((G.t * 1.5 | 0) % 2) { c.globalCompositeOperation = 'lighter'; glow(c, s.x, s.y - 120, 46, 'rgba(255,240,180,0.7)'); c.globalCompositeOperation = 'source-over'; } }
-  else if (sid === 'convoy') { for (let k = -1; k <= 1; k++) { c.save(); c.translate(s.x + k * 520, s.y + k * 80); c.rotate(0.3 * k); c.beginPath(); c.ellipse(0, 0, 220, 60, 0, 0, TAU); c.fill(); c.stroke(); c.restore(); } }
-  else if (sid === 'vents') { for (let k = 0; k < 5; k++) { const x = s.x + (k - 2) * 160, y = s.y + ((k * 97) % 120) - 60; c.beginPath(); c.moveTo(x - 50, y + 40); c.lineTo(x, y - 60); c.lineTo(x + 50, y + 40); c.closePath(); c.fill(); c.stroke(); if (Math.random() < 0.3) addFx('smoke', x, y - 60, 14, 'rgba(255,160,90,0.4)'); } }
-  else if (sid === 'blacktrench') { c.fillStyle = 'rgba(20,20,26,0.95)'; c.fillRect(s.x - 900, s.y - 160, 1800, 320); c.strokeRect(s.x - 900, s.y - 160, 1800, 320); c.strokeStyle = 'rgba(194,122,255,0.75)'; for (const dx of [-110, 0, 110]) { c.beginPath(); c.arc(s.x + dx, s.y, 70, 0, TAU); c.stroke(); } }
-  c.fillStyle = '#cfefff'; c.font = 'bold 15px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(`${s.name} · ${s.depth}m`, s.x, s.y - 300);
-  c.restore();
-}
 // 화면 효과: 수심에 따른 어둠 · 조명 · 계기판 · 소나 표시
 function diveDrawScreen(c) {
   const V = G.dive; if (!V) return;
   const P = S.player, d = V.d || 0, light = DIVE_GEAR[V.gear].light, z = G.cam.z;
   const sx = VW / 2 + (P.x - G.cam.x) * z, sy = VH / 2 + (P.y - G.cam.y) * z;
   const dark = Math.min(0.94, 0.25 + Math.log10(1 + d) * 0.24), rad = Math.max(110, clamp(650 - Math.log10(1 + d) * 130, 160, 650) + light * 45 - (V.mode === 'sub' && V.pw <= 0 ? 120 : 0)) * z;
-  const g = c.createRadialGradient(sx, sy, rad * 0.25, sx, sy, rad);
-  g.addColorStop(0, 'rgba(0,30,50,0.12)'); g.addColorStop(1, `rgba(0,8,20,${dark})`);
-  c.fillStyle = g; c.fillRect(0, 0, VW, VH);
+  const lit = V.mode === 'sub' ? V.pw > 0 : V.gear === 'suit';
+  diveDarkness(c, sx, sy, rad, dark, lit ? { a: P._lastDir ?? 0, len: rad * (V.mode === 'sub' ? 2.6 : 1.8), w: V.mode === 'sub' ? 0.36 : 0.28 } : null);
   // 소나 파동 · 반응
   const SN = G.diveSonar;
   if (SN) {

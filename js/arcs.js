@@ -111,7 +111,8 @@ function arcSpawnBoss(k) {
   if (k === 'orpheus') radio('orpheus', '나는 계산했다. 너희가 서로를 믿지 못한다는 것을. 그래서 내가 결정한다.');
 }
 function arcBossKilled(e) {
-  const k = e.arc, A = S.story.arc, r = arcBossRec(k); r.ghp = 0; r.st = 'dead'; G.guardian = null;
+  const k = e.arc, A = S.story.arc, r = arcBossRec(k); r.ghp = 0; arcHzClear();
+  for (const q of G.enemies) if ((q.arcDrone || q.arcClone) && !q.dead) { q.dead = true; addFx('die', q.x, q.y, 20, '#ff5a7a'); } r.st = 'dead'; G.guardian = null;
   for (let i = 0; i < 24; i++) dropPickup('scrap', e.x + rand(-90, 90), e.y + rand(-90, 90), 7);
   G.shake = 18; SFX.play('roar'); bossKillBonus(e);
   logEvent(`${ARC_BOSS[k].name} 격파!`, 'good');
@@ -189,7 +190,7 @@ function arcUpdate(dt) {
   }
 }
 // 이탈한 보스 (bosses2.updateGuardian 에서 호출)
-function arcBossLeft(e) { const r = arcBossRec(e.arc); r.ghp = e.hp; bossSyncSave(e); e.dead = true; G.guardian = null; notify(`${e.gd.name}이(가) 물러났다.`, 'info'); }
+function arcBossLeft(e) { arcHzClear(); const r = arcBossRec(e.arc); r.ghp = e.hp; bossSyncSave(e); e.dead = true; G.guardian = null; notify(`${e.gd.name}이(가) 물러났다.`, 'info'); }
 // ---------- 상호작용 ----------
 function arcConsPos(k) { const s = arcSite('finallab'), a = -Math.PI / 2 + k * TAU / 3; return { x: s.x + Math.cos(a) * 520, y: s.y + Math.sin(a) * 520 }; }
 const ARC_CONS = ['인간 권한', 'AI 권한', '생태 권한'];
@@ -295,10 +296,8 @@ function arcDraw(c, v) {
     const D = ARC_SITE[id]; if (D.ch !== A.n) continue; const s = arcSite(id);
     if (s.x < v.x0 - 800 || s.x > v.x1 + 800 || s.y < v.y0 - 800 || s.y > v.y1 + 800) continue;
     const done = A.done[id];
-    c.fillStyle = done ? '#3a4a3a' : '#3a2e28'; c.strokeStyle = done ? '#7cffb0' : '#ffb347'; c.lineWidth = 4;
-    c.fillRect(s.x - 90, s.y - 60, 180, 120); c.strokeRect(s.x - 90, s.y - 60, 180, 120);
-    c.globalCompositeOperation = 'lighter'; glow(c, s.x, s.y, 60 + Math.sin(G.t * 3) * 8, done ? 'rgba(124,255,176,0.35)' : 'rgba(255,179,71,0.4)'); c.globalCompositeOperation = 'source-over';
-    c.fillStyle = '#fff'; c.font = 'bold 15px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(s.name + (done ? ' · 복구됨' : ''), s.x, s.y - 76);
+    arcSiteArt(c, id, s, done, G.t);
+    c.fillStyle = '#fff'; c.font = 'bold 16px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.lineWidth = 4; const ly = s.y - (D.kind === 'final' ? 240 : D.kind === 'heart' ? 240 : 190); c.strokeText(s.name + (done ? ' · 복구됨' : ''), s.x, ly); c.fillText(s.name + (done ? ' · 복구됨' : ''), s.x, ly);
     if (D.kind === 'final' && A.step === 'consoles') for (let k = 0; k < 3; k++) { const p = arcConsPos(k); c.fillStyle = A.cons[k] ? '#7cffb0' : '#c27aff'; c.beginPath(); c.arc(p.x, p.y, 34, 0, TAU); c.fill(); c.fillStyle = '#fff'; c.fillText(ARC_CONS[k], p.x, p.y - 44); }
   }
 }
