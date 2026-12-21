@@ -24,7 +24,7 @@ function genStock(visit) {
   // 총기 부품 2점
   const pp = Object.keys(FA_PART).filter(k => !/_std$|_145$/.test(k));
   for (let i = 0; i < 2; i++) { const k = pickR(pp); if (st.items.some(x => x.k === k)) continue; st.items.push({ id: 'fpart:' + k, kind: 'fpart', k, name: `부품: ${FA_PART[k].name}`, desc: `${FA_SLOT_NAME[FA_PART[k].slot]} — ${faFxText(FA_PART[k])}`, cost: { scrap: 110 + (FA_PART[k].slot === 'optic' || FA_PART[k].slot === 'muzzle' ? 50 : 0) }, n: 1 }); }
-  st.items.push({ id: 'ammo', kind: 'ammo', name: '탄약 상자', desc: '경탄 60 · 산탄 20 · 중탄 30 · 특수탄 6', cost: { scrap: 90 }, n: 2 });
+  st.items.push({ id: 'ammo', kind: 'ammo', name: '탄약 상자', desc: '소구경 보통탄 60 · 12게이지 벅샷 20 · 대구경 보통탄 30 · 특수 화기탄 6', cost: { scrap: 90 }, n: 2 });
   const rel = Object.keys(RELICS).filter(r => !S.relics.includes(r));
   if (rel.length) { const r = pickR(rel); st.items.push({ id: 'relic:' + r, kind: 'relic', k: r, name: `유물: ${RELICS[r].name}`, desc: RELICS[r].desc, cost: { scrap: 420, crystal: 6 }, n: 1 }); }
   st.items.push({ id: 'part', kind: 'part', name: '요새 강화 부품', desc: '요새 업그레이드 1회에 고철 대신 쓴다.', cost: { scrap: 260, alloy: 3 }, n: 1 });

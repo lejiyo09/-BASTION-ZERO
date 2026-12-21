@@ -185,7 +185,7 @@ function renderCraft() {
     const tabs = [['wpn', '무기'], ['arm', '방어구'], ['pack', '배낭'], ['mod', '장비 모듈']];
     h += `<div class="ctabs">${tabs.map(([k, n]) => `<button class="sbtn ${G.craftTab === k ? 'on' : ''}" data-ct="${k}">${n}</button>`).join('')}</div>`;
     h += `<div class="cq">대기열 ${s.q.length}/4: ${s.q.map((j, i) => `<span>${esc(bpName(j.tg))} ${i === 0 ? Math.floor(j.p / j.t * 100) + '%' : ''}</span>`).join('') || '없음'} · 제작품은 <b>본진 보관함</b>으로 · '개량' 등급, 랜덤 옵션 없음</div><div class="clist">`;
-    const ids = G.craftTab === 'wpn' ? Object.keys(GUN).concat(Object.keys(AUTO)) : G.craftTab === 'arm' ? Object.keys(ARMORS) : G.craftTab === 'pack' ? Object.keys(PACKS) : Object.keys(MODULES);
+    const ids = G.craftTab === 'wpn' ? Object.keys(GUN).filter(id => !(typeof FA_LEGACY !== 'undefined' && FA_LEGACY[id])).concat(Object.keys(AUTO)) /* 실총으로 바뀐 옛 계열(증기 산탄총 등)은 목록에서 뺀다 */ : G.craftTab === 'arm' ? Object.keys(ARMORS) : G.craftTab === 'pack' ? Object.keys(PACKS) : Object.keys(MODULES);
     if (G.craftTab === 'wpn') h += `<p class="dsc" style="grid-column:1/-1">✦ <b style="color:#ff7ad9">마법 장비</b>는 떨어지지도 팔지도 않는다. 설계도를 등록하고 연구 「공명 단조술」(무기 공학)을 마친 뒤, 마력 정수 + 고급 재료로 <b>공명 단조</b>해야 한다. 단조품은 프로토타입 등급 · 랜덤 옵션 3개 · 피해 ×${FORGE_DMG}. ${forgeReady() ? '<b class="ok">단조 가능</b>' : '<b class="warn">공명 단조술 미연구</b>'} · 보유 마력 정수 ${S.res.ess || 0}</p>`;
     for (const id of ids) { const tg = G.craftTab + ':' + id, c = matScale(recipeCost(tg), s.mod === 'thrift' ? 0.75 : 1), mg = G.craftTab === 'wpn' && AUTO[id]; h += bpRow(tg, c, 'q', mg ? (forgeReady() ? `✦ 공명 단조 ${craftTime(tg)}초` : '✦ 「공명 단조술」 연구 필요') : `제작 ${craftTime(tg)}초`, !pw || (mg && !forgeReady())); }
     h += '</div>';
@@ -210,8 +210,10 @@ function renderCraft() {
     for (const id in TMODS) h += bpRow('tmod:' + id, c, 'tm', '조립 30초', !pw);
     h += '</div>';
   } else if (s.type === 'ammofab') {
-    h += `<p class="dsc">생산할 탄약 종류를 고른다. 고철 예비량 40은 남겨 둔다.</p><div class="clist">`;
+    h += `<p class="dsc">생산할 탄약을 고른다. 보통탄은 구경 묶음(소구경 · 대구경 · 12게이지)으로, 특수 탄종은 구경마다 따로 만든다. 고철 예비량 40은 남겨 둔다.</p><div class="clist">`;
     for (const a of AMMO_ORDER) { const R = AMMO_RECIPE[a], c = matScale(R.c, s.mod === 'eff' ? 0.6 : 1); h += `<div class="crow"><div><b style="color:${AMMO[a].col}">${AMMO[a].name}</b> <small>${AMMO[a].desc} · 보유 ${S.inv.ammo[a]}</small><div class="rcs">${R.t}초마다 ${Math.round(R.n * (s.mod === 'bulk' ? 1.5 : 1))}발 · ${matHtml(c)}</div></div><button data-ca="ammo" data-v="${a}" ${(s.ammo || 'light') === a ? 'disabled' : ''}>${(s.ammo || 'light') === a ? '생산 중' : '선택'}</button></div>`; }
+    for (const x of faXAmmoList()) { const a = x.key, R = ammoRecipe(a), A = ammoLabel(a), c = matScale(R.c, s.mod === 'eff' ? 0.6 : 1); h += `<div class="crow"><div><b style="color:${A.col}">${A.name}</b> <small>${FA_LOAD[x.load].desc} · 보유 ${S.inv.ammoX[a.slice(2)] || 0}</small><div class="rcs">${R.t}초마다 ${Math.round(R.n * (s.mod === 'bulk' ? 1.5 : 1))}발 · ${matHtml(c)}</div></div><button data-ca="ammo" data-v="${a}" ${(s.ammo || 'light') === a ? 'disabled' : ''}>${(s.ammo || 'light') === a ? '생산 중' : '선택'}</button></div>`; }
+    if (!faXAmmoList().length) h += '<p class="dsc">특수 탄종(철갑 · 확장 · 아음속 · 슬러그)은 해당 구경의 실총을 가지고 있으면 여기서 생산할 수 있다.</p>';
     h += '</div>';
   }
   const box = $('craftbox'); box.innerHTML = h; paintIcons(box);

@@ -123,7 +123,7 @@ function navChipUpdate(rdt) {
     if (G.dg || G.ib || G.up) h = `<b>▶ ${name}</b><em>지하·실내 — 밖으로 나가면 안내 재개</em>`;
     else {
       const g = G.guide, m = Math.round(((g && g.len) || dist(S.player.x, S.player.y, t.x, t.y)) / 10);
-      h = `<b>▶ ${name}</b><em>${g && g.noRoute ? '경로 없음 · 직선 ' : ''}${m.toLocaleString()}m${g && g.viaTunnel ? ' · 지하 통로 경유' : ''}</em>`;
+      h = `<b>▶ ${name}</b><em>${g && g.noRoute ? '경로 없음 · 직선 ' : ''}${m.toLocaleString()}m${g && g.viaTunnel ? ' · 지하 통로 경유' : ''}${g && g.viaSea ? ' · 항로 경유' : ''}</em>${g && g.seaHint ? `<i>⛴ ${esc(g.seaHint)}</i>` : ''}`;
     }
   }
   if (G.navChipH !== h) { G.navChipH = h; el.innerHTML = h; el.style.display = h ? '' : 'none'; el.className = G.guide && G.guide.noRoute ? 'nr' : ''; }

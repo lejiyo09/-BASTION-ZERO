@@ -26,7 +26,10 @@ const PHYS = WORLD + 2000, IPLANE_X = WORLD + 1000;
 const SIL = k => (((k / CORE_N) | 0) + CORE_OFF) * LGN + (k % CORE_N) + CORE_OFF;
 const SI = k => LIi(SIL(k));
 const GRID = GW; // 이전 코드 호환
-const SAVE_KEY = 'bastion_zero_save_v1'; // 키는 유지: 기존 저장을 그대로 읽고 새 버전으로 변환
+// 관리자 모드(?admin=1): 저장 슬롯을 따로 쓴다. 일반 저장은 처음 한 번 복사만 하고 절대 덮어쓰지 않는다.
+const IS_ADMIN = (() => { try { return /(^|[?&#])admin(=1)?(&|$)/.test(location.search.slice(1)) || /admin/.test(location.hash); } catch (e) { return false; } })();
+const SAVE_KEY = IS_ADMIN ? 'bastion_zero_save_admin' : 'bastion_zero_save_v1'; // 일반 키는 유지: 기존 저장을 그대로 읽고 새 버전으로 변환
+if (IS_ADMIN) { try { if (!localStorage.getItem(SAVE_KEY) && localStorage.getItem('bastion_zero_save_v1')) localStorage.setItem(SAVE_KEY, localStorage.getItem('bastion_zero_save_v1')); } catch (e) { } }
 const SAVE_VERSION = 6; // 6: 총기 개편 (실총 모델 · 파츠 · 등급 폐지)
 // ---------- 성긴 영토 저장소 ----------
 // 길이 250000 의 성긴 배열. forEach/map/filter/some/find/findIndex/indexOf/reduce/for-of 는 실제로 만들어진 칸만

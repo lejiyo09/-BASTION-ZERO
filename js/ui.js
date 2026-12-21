@@ -597,7 +597,8 @@ function fortPanelHtml() {
     <button data-act="colony">주민 관리 (C)</button>
     ${cctvBtn('F')}
   </div>
-  <h4>탄약 보급 (고철) <small>보유: ${AMMO_ORDER.map(a => AMMO[a].name + ' ' + S.inv.ammo[a]).join(' · ')}</small></h4><div class="acts">${AMMO_ORDER.map(a => `<button data-act="ammo" data-v="${a}" ${S.scrap < AMMO_BUY[a] ? 'disabled' : ''}>${AMMO[a].name} +${AMMO[a].pack} <i>${AMMO_BUY[a]}</i><em>${AMMO[a].desc}</em></button>`).join('')}</div>`;
+  <h4>탄약 보급 (고철) <small>보통탄 — 구경별 총이 같은 보유량을 함께 쓴다</small></h4><div class="acts">${AMMO_ORDER.map(a => `<button data-act="ammo" data-v="${a}" ${S.scrap < AMMO_BUY[a] ? 'disabled' : ''}>${AMMO[a].name} +${AMMO[a].pack} (보유 ${S.inv.ammo[a]}) <i>${AMMO_BUY[a]}</i><em>${AMMO[a].desc}</em></button>`).join('')}</div>
+  ${(() => { const L = faXAmmoList(); return L.length ? `<h4>특수 탄종 보급 (고철) <small>가진 총의 구경만 · 무기고에서 탄종을 바꿔 장전</small></h4><div class="acts">${L.map(x => { const A = ammoLabel(x.key), c = FA_LOAD_BUY[x.load]; return `<button data-act="ammoX" data-v="${x.key}" ${S.scrap < c ? 'disabled' : ''}><span style="color:${A.col}">${A.name}</span> +${FA_LOAD_PACK[x.load]} (보유 ${S.inv.ammoX[x.key.slice(2)] || 0}) <i>${c}</i><em>${FA_LOAD[x.load].desc}</em></button>`; }).join('')}</div>` : '<p class="dsc">특수 탄종(철갑 · 확장 · 아음속 · 슬러그)은 해당 구경의 실총을 가지고 있으면 여기서 보급할 수 있다.</p>'; })()}`;
   h += travelHtml({ kind: 'fort' });
   if (st.flags.leap) {
     const outs = allBases();
@@ -662,6 +663,7 @@ function panelAct(act, v) {
   else if (act === 'tm') { installTmod(p.data, +v); return; }
   else if (act === 'untm') { removeTmod(p.data); return; }
   else if (act === 'ammo') { buyAmmo(v); return; }
+  else if (act === 'ammoX') { buyAmmoX(v); return; }
   else if (act === 'ptoggle') { const s = p.data; s.off = !s.off; notify(`${STRUCTS[s.type].name} ${s.off ? '정지' : '가동'}`, 'info'); }
   else if (act === 'research') { closePanel(); openResearch(); return; }
   else if (act === 'arm') { for (const s of S.structs) if (s.home === 'f') s.offline = false; S.story.flags.arm = true; SFX.play('level'); closePanel(); advancePrologue('clear'); return; }
@@ -879,8 +881,32 @@ function renderColony() {
   $('cbody').querySelectorAll('[data-scout]').forEach(b => b.onclick = () => { const r = C.residents.find(x => x.id === +b.dataset.scout); dispatchScout(r, +$('ssec' + r.id).value); saveGame(true); renderColony(); });
 }
 
+// ---------- 버전 · 패치 노트 (일시 정지 화면 아래) ----------
+// GAME_VER 는 sw.js VERSION('bz-' + GAME_VER)과 같이 올린다.
+const GAME_VER = '2026-12-21d1';
+const PATCH_NOTES = [
+  { v: '2026-12-21d1', items: [
+    '바다 건너 목표 안내: 같은 땅의 항구 → 여객 항로 → 도착 항구 순으로 안내 (해안선으로 잘못 안내하던 문제 수정). HUD에 승선 · 하선 안내',
+    '1장 수호자 첫 처치 시 자동차(정찰 차량) 설계도 지급 (이미 잡은 저장도 1회 지급)',
+    '탄약 이름을 현재 구경 체계로 정리 (소구경 보통탄 · 대구경 보통탄 · 12게이지 벅샷 · 특수 화기탄)',
+    '요새 보급 · 탄약 공장에서 가진 총 구경의 특수 탄종(철갑 · 확장 · 아음속 · 슬러그) 보급 · 생산',
+    '무기 제작소에서 실총으로 바뀐 옛 무기 계열 7종 제거',
+    '관리자 모드(?admin=1, 별도 저장 슬롯) 추가',
+  ] },
+  { v: '2026-12-21c2', items: ['오토바이: [L] 니트로 · 달리는 중 25% 회피', '장갑 수송차: [L] 박격포 일제 사격 · 정차 중 체력 회복(이동 보급소)'] },
+  { v: '2026-12-21c1', items: [
+    '철도 22개 노선 · 공유 복선(겹침 없음) · 모든 정차역에 역 건물 · 매표 창구', '기차 탑승 장면이 보이도록 (전망 객차 · 속도 · 다음 역 HUD)',
+    '객차 내부(식당칸 · 정비칸 · 차장 · 소포 의뢰) · 잠수함 내부(기관실 · 선원실 · 조종실)', '새 게임은 자전거로 시작 · 다른 이동수단은 설계도 → 요새에서 개발 (이전 저장의 정찰 차량은 유지)',
+    '버린 물건이 바로 다시 주워지지 않게', '마법 장비 추가 하향 (피해 약 −33%)', '잠수정 · 잠수부 그림 개선',
+  ] },
+  { v: '2026-12 초', items: ['총기 개편: 실총 24종 · 부품 107종 · 구경 · 탄종 · 무기고', '지하 통로 · 원격 CCTV · 연구 14종 · 몬스터 강화 곡선', '세계 재구성(100만 단위 세계 · 도시 · 철도 · 항로 · 심해 · 2부 스토리)'] },
+];
+function verHtml() {
+  return `<div class="verbox"><div><b>BASTION ZERO</b> 버전 ${GAME_VER} · 저장 형식 v${SAVE_VERSION}${typeof IS_ADMIN !== 'undefined' && IS_ADMIN ? ' · <b style="color:#ff7ad9">관리자 모드</b>' : ''}</div>
+    <details><summary>패치 노트</summary>${PATCH_NOTES.map(n => `<h5>${n.v}</h5><ul>${n.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`).join('')}</details></div>`;
+}
 // ---------- 메뉴 · 설정 ----------
-function openPause() { G.pauseOpen = true; $('pause').classList.add('show'); renderSettings(); renderKeySettings(); $('confirmnew').style.display = 'none'; }
+function openPause() { G.pauseOpen = true; $('pause').classList.add('show'); renderSettings(); renderKeySettings(); $('confirmnew').style.display = 'none'; if ($('verinfo')) $('verinfo').innerHTML = verHtml(); }
 function closePause() { G.pauseOpen = false; $('pause').classList.remove('show'); }
 function toggleHelp(v) { $('help').classList.toggle('show', v); }
 function renderSettings() {

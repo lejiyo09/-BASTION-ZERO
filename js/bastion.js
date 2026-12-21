@@ -148,10 +148,13 @@ function vehNormalize(isNew) {
     if (!fresh) { V.owned.scout = 1; V.kind = 'scout'; } else { V.kind = 'bike'; V.hp = Math.min(V.hp, VEH_KIND.bike.hp); }
   }
   V.bp = V.bp || {}; V.kind = V.owned[V.kind] ? V.kind : 'bike';
+  if (!V.g1bp && S.story && S.story.relays && Object.values(S.story.relays).some(r => r.st === 'ready' || r.st === 'done')) vehBossReward(); // 이미 1장 수호자를 잡은 저장도 한 번 받는다
   if (!V.ch1bp && S.story && S.story.ch >= 2) vehCh1Reward(true); // 이미 1장을 끝낸 저장도 보상을 한 번 받는다
 }
 function vehGrantBp(k, src) { const V = S.veh; if (!k || V.owned[k] || V.bp[k]) return false; V.bp[k] = 1; logEvent(`이동수단 설계도 획득: ${VEH_KIND[k].name}${src ? ' (' + src + ')' : ''} — 요새 [이동수단]에서 개발`, 'good'); notify(`설계도: ${VEH_KIND[k].name}`, 'good'); return true; }
 function vehCh1Reward(silent) { const V = S.veh; if (!V || V.ch1bp) return; V.ch1bp = 1; const k = VEH_BP_ORDER.find(q => !V.owned[q] && !V.bp[q]); if (k) vehGrantBp(k, '1장 완료 보상'); else if (!silent) notify('1장 보상: 모든 이동수단을 이미 갖고 있다.', 'info'); }
+// 1장 보스(중계 장치 수호자) 첫 처치: 자동차(정찰 차량) 설계도. 이미 있으면 다음 이동수단 설계도.
+function vehBossReward() { const V = S.veh; if (!V || V.g1bp) return; V.g1bp = 1; const k = !V.owned.scout && !V.bp.scout ? 'scout' : VEH_BP_ORDER.find(q => !V.owned[q] && !V.bp[q]); if (k) vehGrantBp(k, '1장 수호자 처치'); }
 // 건물 수색 (정비소 · 공장 · 주차장): 드물게 이동수단 설계도
 function vehBpChance(type) { if (!S.veh || !['garage', 'factory', 'parking'].includes(type) || Math.random() > 0.05) return; const k = VEH_BP_ORDER.filter(q => !S.veh.owned[q] && !S.veh.bp[q]); if (k.length) vehGrantBp(k[(Math.random() * k.length) | 0], '건물 수색'); }
 function vehDevTick(dt) { const V = S.veh; if (!V || !V.dev) return; V.dev.p += dt; if (V.dev.p >= V.dev.t) { const k = V.dev.k; V.owned[k] = 1; delete V.bp[k]; V.dev = null; logEvent(`이동수단 개발 완료: ${VEH_KIND[k].name}`, 'good'); notify(`${VEH_KIND[k].name} 개발 완료 — 요새에서 출동할 수 있다`, 'good'); SFX.play('level'); saveGame(true); } }
@@ -167,7 +170,7 @@ function vehInteracts(cand) {
 function vehFortHtml() {
   const V = S.veh, K = vehK();
   let h = '<h4>이동수단</h4>';
-  h += `<p class="dsc">자전거는 기본 지급. 다른 이동수단은 <b>설계도</b>(1장 완료 보상 · 정비소/공장 수색)를 얻은 뒤 여기서 개발한다. 요새 대체가 아닌 개인 이동용.</p>`;
+  h += `<p class="dsc">자전거는 기본 지급. 다른 이동수단은 <b>설계도</b>(1장 수호자 첫 처치 → 자동차 · 1장 완료 보상 · 정비소/공장/주차장 수색)를 얻은 뒤 여기서 개발한다. 요새 대체가 아닌 개인 이동용.</p>`;
   h += `<div class="row"><span>현재</span><b>${K.name} · ${V.out ? '출동 중' : '격납'} · 내구도 ${Math.round(V.hp)}/${Math.round(vehMaxHp())}</b></div>`;
   h += `<div class="row"><span>성능</span><b>속도 ×${K.spd}${V.kind === 'scout' && vehTaeo() ? ' (태오 동승 +20%)' : ''} · 화물 ${K.cargo} · ${K.desc}</b></div>`;
   const cg = Object.entries(V.cargo).filter(([, n]) => n > 0).map(([k, n]) => `${RES[k].name} ${n}`).join(', ');

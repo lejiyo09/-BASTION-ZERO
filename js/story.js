@@ -430,6 +430,7 @@ function guardianKilled(e) {
   const r = S.story.relays[e.gk]; r.st = 'ready'; r.ghp = 0; G.guardian = null;
   for (let i = 0; i < 20; i++) dropPickup('scrap', e.x + rand(-80, 80), e.y + rand(-80, 80), 6);
   G.shake = 18; SFX.play('roar'); bossKillBonus(e);
+  if (typeof vehBossReward === 'function') vehBossReward(); // 1장 보스 첫 처치: 자동차 설계도
   logEvent(`수호자 ${e.gd.name} 처치! ${RELAYS[e.gk].name}을(를) 가동할 수 있다.`, 'good');
   saveGame(true);
 }

@@ -371,6 +371,30 @@ function faSetLoad(it, load) {
   faReturnRounds(it, it.mag || 0); it.mag = 0; it.fa.load = load; it.fa._k = null; return true;
 }
 // 특수탄 픽업 이름 (p.a = 'x:구경:탄종')
+// ---------- 탄약 이름 · 보급 (실총 구경 체계에 맞춤) ----------
+// 보유량 키(light · heavy · shell · special)는 저장 호환을 위해 그대로 두고, 이름 · 설명만 현재 구경 체계로 바꾼다.
+(function () {
+  const cals = pool => Object.values(FA_CAL).filter(c => c.pool === pool).map(c => c.name).join(' · ');
+  Object.assign(AMMO.light, { name: '소구경 보통탄', desc: `권총 · 기관단총 · 돌격소총 보통탄 — ${cals('light')}` });
+  Object.assign(AMMO.heavy, { name: '대구경 보통탄', desc: `전투 · 저격 · 지정사수 소총 보통탄 — ${cals('heavy')}` });
+  Object.assign(AMMO.shell, { name: '12게이지 벅샷', desc: `산탄총 보통탄 — ${cals('shell')}` });
+  Object.assign(AMMO.special, { name: '특수 화기탄', desc: '실총이 아닌 특수 화기용 — 유탄발사기 · 작살총 · 레일라이플' });
+})();
+// 특수 탄종(철갑 · 확장 · 아음속 · 슬러그) 제작 비용 — 구경마다 따로 보유한다 (ammoX)
+const FA_LOAD_COST = { ap: { scrap: 6, alloy: 1 }, hp: { scrap: 6 }, sub: { scrap: 5, crystal: 1 }, slug: { scrap: 5 } };
+const FA_LOAD_BUY = { ap: 16, hp: 14, sub: 14, slug: 12 }; // 요새 보급(고철)
+// 지금 가진 실총(장착 · 가방 · 보관함)의 구경 목록
+function faOwnedCals() {
+  const I = S.inv, set = new Set();
+  for (const it of [...(I.eq.w || []), ...I.bag, ...I.stash]) if (it && it.k === 'wpn' && it.fa && FA_MODEL[it.b]) set.add(FA_MODEL[it.b].cal);
+  return [...set];
+}
+// 특수 탄종 목록: [{ key:'x:cal:load', cal, load }] (가진 총의 구경만)
+function faXAmmoList() { const out = []; for (const c of faOwnedCals()) for (const l of FA_CAL[c].loads) if (l !== 'std') out.push({ key: 'x:' + c + ':' + l, cal: c, load: l }); return out; }
+function buyAmmoX(key) {
+  const [, c, l] = key.split(':'); if (!FA_CAL[c] || !FA_LOAD_BUY[l]) return; const cost = FA_LOAD_BUY[l];
+  if (S.scrap < cost) return notify('고철이 부족하다.', 'warn'); S.scrap -= cost; ammoGain(key, FA_LOAD_PACK[l]); SFX.play('pick'); refreshAmmoHud(); renderPanel();
+}
 function ammoLabel(a) {
   if (a && a.startsWith('x:')) { const [, c, l] = a.split(':'); return { name: `${FA_CAL[c].name} ${FA_LOAD[l].name}`, col: FA_LOAD[l].col || '#ddd' }; }
   return AMMO[a] || { name: a, col: '#ddd' };

@@ -357,6 +357,7 @@ function updateTimers(dt) { for (let i = timers.length - 1; i >= 0; i--) { timer
 function hurtPlayer(d, kind, src) {
   const P = S.player;
   if (P._down || (P._iframe || 0) > 0 || (P._dash || 0) > 0) return false;
+  if (G.adminGod) return false; // 관리자 모드: 무적
   if (S.inv) { d = armorDamage(d, kind || 'hazard', src); if (d <= 0) return false; }
   if (vehDodge()) return false; // 오토바이: 달리는 중 회피
   d = vehAbsorb(d);
@@ -382,7 +383,7 @@ function updatePlayer(dt) {
   const bogFree = ps.fx && ps.fx.bio;
   let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P) * (G.dg ? dgSlowMul(P) : 1) * (G.up ? upSlowMul(P) : 1) * ((P._chillT || 0) > 0 ? 0.7 : 1);
   if (P._chillT > 0) P._chillT -= dt;
-  sp *= vehSpeedMul() * diveSpeedMul() * ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
+  sp *= (G.adminSpd || 1) * vehSpeedMul() * diveSpeedMul() * ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
   P._hasteT = Math.max(0, (P._hasteT || 0) - dt);
   if (P._dash > 0) { P._dash -= dt; sp = 820; mx = P._dx; my = P._dy; if (Math.random() < 0.8) addFx('smoke', P.x, P.y, 10, 'rgba(200,190,170,0.5)'); }
   if (G.ride || G.carrierRide) { const rp = G.ride ? civRidePos() : { x: S.fortress.x, y: S.fortress.y + FORT_HH * 0.3 }; if (rp) { P.x = rp.x; P.y = rp.y; } P._moving = false; P._dash = 0; } // 탑승 중: 열차 · 배와 함께 이동

@@ -16,7 +16,7 @@ Object.assign(STRUCTS, {
     role: '소모품 자동 생산 · 포탑 모듈', desc: '선택한 회복품·투척물을 계속 자동 생산한다(재료 소모). 고대 부품으로 포탑 모듈을 조립한다.',
     mods: [{ id: 'line', name: '생산 라인형', desc: '자동 생산 속도 +60%' }, { id: 'rare', name: '정밀 조립형', desc: '포탑 모듈 조립에 고대 부품 대신 공명 결정 6' }] },
   ammofab: { name: '탄약 공장', cat: 'prod', cost: 90, hp: 320, r: 22, slot: false, energy: 2,
-    role: '탄약 자동 생산', desc: '선택한 탄약을 고철(중탄·특수탄은 합금도)로 계속 생산해 탄약고에 채운다.',
+    role: '탄약 자동 생산', desc: '선택한 탄약을 계속 생산해 탄약고에 채운다 — 보통탄(소구경 · 대구경 · 12게이지 · 특수 화기탄)과 가진 총 구경의 특수 탄종(철갑 · 확장 · 아음속 · 슬러그).',
     mods: [{ id: 'bulk', name: '대량 생산형', desc: '생산량 +50%' }, { id: 'eff', name: '절약형', desc: '재료 -40%' }] },
 });
 const CRAFT_ORDER = ['workshop', 'modbench', 'assembler', 'ammofab'];
@@ -55,6 +55,12 @@ const CONSUMABLE = {
   'thr:flare': { c: { scrap: 10 }, n: 2 }, 'thr:sticky': { c: { alloy: 2, scrap: 15 }, n: 1 }, 'thr:smoke': { c: { scrap: 12 }, n: 2 }, 'thr:grav': { c: { crystal: 4 }, n: 1 },
 };
 const AMMO_RECIPE = { light: { c: { scrap: 4 }, n: 30, t: 10 }, shell: { c: { scrap: 4 }, n: 12, t: 10 }, heavy: { c: { scrap: 4, alloy: 1 }, n: 20, t: 12 }, special: { c: { scrap: 3, alloy: 1 }, n: 4, t: 15 } };
+// 탄약 공장 레시피: 보통탄(보유량 4종) + 특수 탄종 'x:구경:탄종' (구경마다 따로 보유)
+function ammoRecipe(type) {
+  if (AMMO_RECIPE[type]) return AMMO_RECIPE[type];
+  if (type && type.startsWith('x:')) { const [, c, l] = type.split(':'); if (typeof FA_CAL !== 'undefined' && FA_CAL[c] && FA_LOAD_COST[l]) return { c: FA_LOAD_COST[l], n: FA_LOAD_PACK[l], t: 14 }; }
+  return null;
+}
 const TMOD_COST = { alloy: 5, crystal: 3, parts: 1 };
 function craftTime(tg) { const [k, id] = tg.split(':'); return k === 'wpn' && AUTO[id] ? FORGE_T : k === 'wpn' || k === 'arm' ? 24 : k === 'pack' ? 18 : 12; }
 // ---------- 공명 단조 (마법 장비) ----------
@@ -100,10 +106,10 @@ STRUCT_FN.assembler = function (s, dt) {
 };
 STRUCT_FN.ammofab = function (s, dt) {
   s._work = false; s._prog = -1; if (!prodPowered(s)) return;
-  const type = s.ammo || 'light', R = AMMO_RECIPE[type], c = matScale(R.c, s.mod === 'eff' ? 0.6 : 1);
+  const type = s.ammo || 'light', R = ammoRecipe(type); if (!R) { s.ammo = 'light'; return; } const c = matScale(R.c, s.mod === 'eff' ? 0.6 : 1);
   if (!matOk(c) || S.scrap < 40 + (c.scrap || 0)) { s._starve = true; return; } s._starve = false;
   s._work = true; s.pt = (s.pt || 0) + dt * (1 + 0.25 * (s.lv - 1)); s._prog = s.pt / R.t;
-  if (s.pt >= R.t) { s.pt = 0; matPay(c); const n = Math.round(R.n * (s.mod === 'bulk' ? 1.5 : 1) * (RS('w_ammo') && (type === 'heavy' || type === 'special') ? 1.5 : 1)); S.inv.ammo[type] += n; addText(s.x, s.y - 34, `+${n} ${AMMO[type].name}`, AMMO[type].col, 0.8); refreshAmmoHud(); }
+  if (s.pt >= R.t) { s.pt = 0; matPay(c); const n = Math.round(R.n * (s.mod === 'bulk' ? 1.5 : 1) * (RS('w_ammo') && (type === 'heavy' || type === 'special' || type.startsWith('x:')) ? 1.5 : 1)); ammoGain(type, n); addText(s.x, s.y - 34, `+${n} ${ammoLabel(type).name}`, ammoLabel(type).col, 0.8); refreshAmmoHud(); }
 };
 function craftQueue(s, tg) {
   const cost = matScale(recipeCost(tg), s.mod === 'thrift' ? 0.75 : 1);

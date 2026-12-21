@@ -297,7 +297,84 @@ function sgEdges(i) {
     const ci = sectorCenter(i), cj = sectorCenter(j);
     for (const off of [0, -500, 500, -850, 850]) { const p = boundaryPoint(i, j, off); if (!ATLAS.water(p.x, p.y) && !ATLAS.water(p.x + (ci.x - p.x) * 0.25, p.y + (ci.y - p.y) * 0.25) && !ATLAS.water(p.x + (cj.x - p.x) * 0.25, p.y + (cj.y - p.y) * 0.25)) { e.push({ to: j, p }); break; } }
   }
+  for (const q of seaEdgesFrom(i)) e.push(q); // 항구: 여객 항로로 건너편 항구까지 (배 탑승)
   SGC.set(i, e); return e;
+}
+// ---------- 대륙 · 섬 구분 (바다 건너 안내용) ----------
+// 4000 단위 격자에서 육지 칸을 이어 붙여 번호를 매긴다 (처음 한 번, 약 6만 칸).
+const LM_R = 4000; let LM_ID = null, LM_N = 0;
+function landId(x, y) {
+  const N = Math.ceil(WORLD / LM_R);
+  if (!LM_ID) {
+    LM_ID = new Int32Array(N * N).fill(-1); const dry = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) dry[j * N + i] = ATLAS.water(i * LM_R + LM_R / 2, j * LM_R + LM_R / 2) ? 0 : 1;
+    const st = [];
+    for (let k = 0; k < N * N; k++) {
+      if (!dry[k] || LM_ID[k] >= 0) continue; const id = LM_N++; LM_ID[k] = id; st.push(k);
+      while (st.length) { const q = st.pop(), qi = q % N, qj = (q / N) | 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ni = qi + di, nj = qj + dj; if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue; const n = nj * N + ni; if (dry[n] && LM_ID[n] < 0) { LM_ID[n] = id; st.push(n); } } }
+    }
+  }
+  const ci = clamp((x / LM_R) | 0, 0, N - 1), cj = clamp((y / LM_R) | 0, 0, N - 1);
+  if (LM_ID[cj * N + ci] >= 0) return LM_ID[cj * N + ci];
+  for (let r = 1; r <= 2; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue; const v = LM_ID[nj * N + ni]; if (v >= 0) return v; }
+  return -1;
+}
+// 다른 대륙 · 섬의 목표: 출발지와 같은 땅의 항구 → (여객 항로) → … → 목표와 같은 땅의 항구 → 목표.
+// 항구 사이 계획은 작은 그래프(다익스트라), 첫 항구까지는 육지 경로로 잇는다. 갈 수 있는 항구가 없으면 null.
+function seaPlan(x0, y0, x1, y1) {
+  const a = landId(x0, y0), b = landId(x1, y1); if (a < 0 || b < 0 || a === b) return null;
+  seaEdgesFrom(-1); if (!SEA_EDGES || !SEA_EDGES.size) return null;
+  const nodes = new Map(); // key: 도시 영토 → { lm, p(부두), edges }
+  for (const [sa, list] of SEA_EDGES) for (const e of list) { if (!nodes.has(sa)) nodes.set(sa, { lm: e.fromLm, p: e.p, edges: [] }); nodes.get(sa).edges.push(e); }
+  const dist_ = new Map(), prev = new Map(), done = new Set(), q = [];
+  for (const [k, n] of nodes) if (n.lm === a) { const d = Math.hypot(n.p.x - x0, n.p.y - y0) * 1.3; dist_.set(k, d); q.push(k); }
+  let best = null, bestD = Infinity;
+  while (q.length) {
+    q.sort((u, v) => dist_.get(v) - dist_.get(u)); const u = q.pop(); if (done.has(u)) continue; done.add(u);
+    const n = nodes.get(u), du = dist_.get(u);
+    for (const e of n.edges) {
+      const to = nodes.get(e.to), lmTo = e.toLm;
+      const c = du + e.cost;
+      if (lmTo === b) { const tot = c + Math.hypot(e.exit.x - x1, e.exit.y - y1) * 1.3; if (tot < bestD) { bestD = tot; best = { u, e }; } }
+      if (to && c < (dist_.has(e.to) ? dist_.get(e.to) : Infinity)) { dist_.set(e.to, c); prev.set(e.to, { from: u, e }); q.push(e.to); }
+    }
+  }
+  if (!best) return null;
+  const legs = [best.e]; for (let v = best.u; prev.has(v); v = prev.get(v).from) legs.unshift(prev.get(v).e);
+  return legs;
+}
+// 바다 계획 → 안내 경유점: (첫 항구까지 육지 경로) + 항구마다 [승선 부두, 도착 부두] + 목표
+function seaRoute(x0, y0, x1, y1, legs) {
+  const e0 = legs[0], land = routeBetween(x0, y0, e0.p.x, e0.p.y, false, 3000, true) || [{ x: e0.p.x, y: e0.p.y }];
+  const pts = land.slice(0, -1);
+  for (const e of legs) { pts.push({ x: e.p.x, y: e.p.y, sea: e.sea }); pts.push({ x: e.exit.x, y: e.exit.y, seaExit: e.sea }); }
+  pts.push({ x: x1, y: y1 }); return pts;
+}
+// 항로 간선: 사람이 탈 수 있는 배(화물 전용 제외)가 다니는 항로의 두 항구를 잇는다.
+// 출발점 p = 출발 항구 부두 끝(승선 지점), exit = 도착 항구 부두 끝. 비용 = 항로 거리 + 대기 4000.
+let SEA_EDGES = null;
+function seaEdgesFrom(i) {
+  if (typeof civLayout !== 'function' || !ATLAS.SEAWAYS) return [];
+  if (!SEA_EDGES) {
+    SEA_EDGES = new Map();
+    const pier = id => { const c = ATLAS.CITIES.find(q => q.id === id); if (!c) return null; const L = civLayout(c); return L && L.pierEnd ? { c, x: L.pierEnd.x, y: L.pierEnd.y } : null; };
+    for (const W of ATLAS.SEAWAYS) {
+      if (!W.kinds.some(k => k !== 'cargo')) continue;
+      for (let a = 0; a < W.stops.length; a++) for (let b = 0; b < W.stops.length; b++) {
+        if (a === b) continue;
+        const A = pier(W.stops[a].id), B = pier(W.stops[b].id); if (!A || !B) continue;
+        const sa = sectorIdx(A.c.x, A.c.y), sb = sectorIdx(B.c.x, B.c.y); if (sa === sb) continue;
+        const len = Math.abs(W.at[b] - W.at[a]);
+        if (!SEA_EDGES.has(sa)) SEA_EDGES.set(sa, []);
+        const list = SEA_EDGES.get(sa), old = list.find(q => q.to === sb);
+        if (old && old.cost <= len + 4000) continue;
+        if (old) list.splice(list.indexOf(old), 1);
+        list.push({ to: sb, p: { x: A.x, y: A.y }, exit: { x: B.x, y: B.y }, sea: { line: W.name, from: A.c.name, to: B.c.name }, cost: len + 4000, fromLm: landId(A.c.x, A.c.y), toLm: landId(B.c.x, B.c.y) });
+      }
+    }
+  }
+  return i < 0 ? [] : SEA_EDGES.get(i) || [];
 }
 function buildSectorGraph() {
   SGC.clear(); LEGE.clear();
@@ -349,16 +426,16 @@ function routeBetween(x0, y0, x1, y1, noTunnel, maxN, partial) {
     if (partial) { const q = pos.get(u), h = H(q.x, q.y); if (h < bestH) { bestH = h; best = u; } }
     const pu = pos.get(u), du = dist_.get(u);
     for (const e of SGRAPH[u]) {
-      if (noTunnel && e.tunnel) continue;
-      const exit = e.tunnel ? e.tunnel : e.p;
-      const c = du + dist(pu.x, pu.y, e.p.x, e.p.y) + (e.tunnel ? 200 : 0);
+      if (noTunnel && (e.tunnel || e.sea)) continue; // 요새는 지하 통로 · 여객선을 쓸 수 없다
+      const exit = e.tunnel ? e.tunnel : e.exit ? e.exit : e.p;
+      const c = du + dist(pu.x, pu.y, e.p.x, e.p.y) + (e.tunnel ? 200 : 0) + (e.cost || 0);
       if (c < (dist_.has(e.to) ? dist_.get(e.to) : Infinity)) { dist_.set(e.to, c); prev.set(e.to, { from: u, e }); pos.set(e.to, { x: exit.x, y: exit.y }); hpush(c + H(exit.x, exit.y), e.to); }
     }
   }
   let end = t;
   if (!prev.has(t)) { if (!partial || best === s) return null; end = best; }
   const pts = [{ x: x1, y: y1 }];
-  for (let v = end; prev.has(v); v = prev.get(v).from) { const e = prev.get(v).e; if (e.tunnel) pts.push({ x: e.tunnel.x, y: e.tunnel.y, tunnelExit: true }); pts.push({ x: e.p.x, y: e.p.y, tunnel: !!e.tunnel }); }
+  for (let v = end; prev.has(v); v = prev.get(v).from) { const e = prev.get(v).e; if (e.tunnel) pts.push({ x: e.tunnel.x, y: e.tunnel.y, tunnelExit: true }); if (e.sea) pts.push({ x: e.exit.x, y: e.exit.y, seaExit: e.sea }); pts.push({ x: e.p.x, y: e.p.y, tunnel: !!e.tunnel, sea: e.sea || null }); }
   return pts.reverse();
 }
 // ---------- 경로 안내 (내비게이션) ----------
@@ -369,7 +446,8 @@ function guideUpdate(tr, rdt) {
   if (!tr || tr.x === undefined) { G.guide = null; G.trRoute = null; return null; }
   const ps = sectorAt(P.x, P.y), key = Math.round(tr.x) + ',' + Math.round(tr.y);
   g.t = (g.t || 0) - rdt; g.lt = (g.lt || 0) - rdt;
-  if (g.key !== key || g.ps !== ps || g.t <= 0 || !g.far) { g.key = key; g.ps = ps; const fr = Math.max(Math.abs(tr.x - P.x), Math.abs(tr.y - P.y)) > 60 * SECT; g.t = fr ? 6 : 3; const rt = fr ? routeBetween(P.x, P.y, tr.x, tr.y, false, 3000, true) : routeBetween(P.x, P.y, tr.x, tr.y); g.noRoute = !rt; g.far = rt || [{ x: tr.x, y: tr.y }]; g.viaTunnel = !!rt && rt.some(p => p.tunnel); g.lt = 0; }
+  const sailing = G.ride && G.ride.sea && g.far && g.key === key && g.viaSea; // 항해 중: 바다 위에서는 다시 계산하지 않는다 (도착 항구까지 유지)
+  if (!sailing && (g.key !== key || g.ps !== ps || g.t <= 0 || !g.far)) { g.key = key; g.ps = ps; const fr = Math.max(Math.abs(tr.x - P.x), Math.abs(tr.y - P.y)) > 60 * SECT; g.t = fr ? 6 : 3; let rt = fr ? routeBetween(P.x, P.y, tr.x, tr.y, false, 3000, true) : routeBetween(P.x, P.y, tr.x, tr.y); const sp = (!rt || !rt.some(q => q.sea)) && seaPlan(P.x, P.y, tr.x, tr.y); if (sp) rt = seaRoute(P.x, P.y, tr.x, tr.y, sp); g.noRoute = !rt; g.far = rt || [{ x: tr.x, y: tr.y }]; g.viaTunnel = !!rt && rt.some(p => p.tunnel); g.viaSea = !!rt && rt.some(p => p.sea); g.lt = 0; }
   // 다음 경유점까지 지형 경로 (0.5초마다 또는 많이 움직였을 때)
   const wp = g.far[0], moved = !g.lp || d2(P.x, P.y, g.lx, g.ly) > 120 * 120;
   if ((g.lt <= 0 || moved) && wp) {
@@ -383,7 +461,10 @@ function guideUpdate(tr, rdt) {
     g.lp = true;
   }
   // 이미 지나친 경유점은 버린다
-  while (g.far.length > 1 && d2(P.x, P.y, g.far[0].x, g.far[0].y) < 140 * 140 && !g.far[0].tunnel) g.far.shift();
+  while (g.far.length > 1 && d2(P.x, P.y, g.far[0].x, g.far[0].y) < (g.far[0].sea ? 260 : 140) ** 2 && !g.far[0].tunnel && !(g.far[0].sea && !G.ride)) g.far.shift();
+  if (g.far.length > 1 && g.far[0].sea && G.ride && G.ride.sea) g.far.shift(); // 배에 올랐다: 다음은 도착 항구
+  // 다음 할 일 (HUD): 승선 항구로 가기 / 배 타고 이동 중
+  const nx = g.far[0], fs = g.far.find(q => q.sea); g.seaHint = nx && !nx.sea && !nx.seaExit && fs ? `${fs.sea.from} 부두로 이동 → ${fs.sea.to}행 배 (${fs.sea.line})` : nx && nx.sea ? `${nx.sea.from} 부두에서 ${nx.sea.to}행 배 승선 (${nx.sea.line})` : nx && nx.seaExit ? (G.ride && G.ride.sea ? `배로 이동 중 — ${nx.seaExit.to}에서 하선` : `${nx.seaExit.to} 항구로 (배)`) : null;
   G.trRoute = (g.local ? g.local.slice(0, -1) : []).concat(g.far);
   g.len = routeLength(G.trRoute, P.x, P.y);
   return G.trRoute;

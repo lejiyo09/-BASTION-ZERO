@@ -98,7 +98,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .obj.trk{box-shadow:0 0 0 1px #9fe6ff inset,0 0 10px rgba(159,230,255,.35)}
 .obj.trk .ot::after{content:' · 안내 중';color:#9fe6ff;font-weight:700}
 #navchip{pointer-events:none;background:rgba(10,24,30,.88);border:1px solid #2a5a6a;border-left:3px solid #9fe6ff;border-radius:0 5px 5px 0;padding:4px 9px;font-size:12.5px;margin-bottom:4px;display:flex;gap:8px;justify-content:space-between}
-#navchip b{color:#bff2ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#navchip em{font-style:normal;color:#9fe6ff;font-size:12px;white-space:nowrap}#navchip.nr{border-left-color:var(--bad)}#navchip.nr em{color:#ffb3a0}
+#navchip b{color:#bff2ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#navchip em{font-style:normal;color:#9fe6ff;font-size:12px;white-space:nowrap}#navchip{flex-wrap:wrap}.verbox{margin-top:12px;padding-top:8px;border-top:1px solid #3a3428;font-size:12px;color:#a8a090}.verbox details{margin-top:4px}.verbox summary{cursor:pointer;color:#ffd36a}.verbox h5{margin:8px 0 2px;color:#e8e0c8}.verbox ul{margin:0;padding-left:18px;max-height:none}.verbox li{margin:2px 0}#navchip i{flex-basis:100%;font-style:normal;color:#ffd36a;font-size:12px;white-space:normal}#navchip.nr{border-left-color:var(--bad)}#navchip.nr em{color:#ffb3a0}
 .bcard{border:1px solid #3a4a5a;border-left:3px solid #7fd8ff;background:rgba(10,20,30,.7);padding:6px 9px;margin-bottom:10px;border-radius:0 6px 6px 0}
 .bcard h4{margin:0 0 4px}.bcard.dmg{border-left-color:#ffb347}.bcard.crit{border-left-color:#ff4a3a}.bcard.ruin{border-left-color:#888}.bcard.rec{box-shadow:0 0 10px rgba(255,70,50,.45)}
 #cctv{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:12;display:none;background:rgba(8,12,12,.96);border:1px solid #3a6a5a;border-radius:8px;padding:8px 10px;width:min(900px,98vw);pointer-events:auto;box-shadow:0 8px 30px rgba(0,0,0,.6)}
@@ -426,6 +426,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
   <button class="btn" id="newgame">새 세계 시작</button>
   <div id="confirmnew">현재 세계가 영구히 삭제됩니다. 정말 새 세계를 시작할까요?
     <div><button class="btn" id="newyes">삭제하고 시작</button><button class="btn" id="newno">취소</button></div></div>
+  <div id="verinfo"></div>
 </div></div>
 
 <div id="journal" class="modal"><div class="inner box">
@@ -568,6 +569,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/invui.js"></script>
 <script src="js/tutor.js"></script>
 <script src="js/main.js"></script>
+<script src="js/admin.js"></script>
 <script>
 // PWA: 오프라인 실행 · 설치 (http/https 에서만)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

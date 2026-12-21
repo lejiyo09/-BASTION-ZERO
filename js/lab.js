@@ -52,7 +52,7 @@ Object.assign(RESEARCH, {
   w_aim:     { field: 'weapon', name: '정밀 조준 보정',  tier: 2, cost: { alloy: 4, crystal: 3 }, rp: 100, need: ['w_gun1'], desc: '지휘관의 모든 무기·능력 피해 +20%' },
   w_heat:    { field: 'weapon', name: '과열 탄두',       tier: 2, cost: { alloy: 3, bio: 3 }, rp: 90, need: ['w_gun1'], desc: '화염 피해 +25%, 화상 지속 +1초' },
   w_chain:   { field: 'weapon', name: '연쇄 반응 회로',  tier: 2, cost: { crystal: 5 }, rp: 90, need: ['w_arc1'], desc: '번개 연쇄로 처치한 적이 작은 번개를 한 번 더 방출' },
-  w_ammo:    { field: 'weapon', name: '특수 탄약 화학',  tier: 2, cost: { alloy: 4, bio: 2 }, rp: 90, need: ['w_gun1'], desc: '탄약 공장 중탄·특수탄 생산량 +50%, 모든 총기 재장전 -20%' },
+  w_ammo:    { field: 'weapon', name: '특수 탄약 화학',  tier: 2, cost: { alloy: 4, bio: 2 }, rp: 90, need: ['w_gun1'], desc: '탄약 공장 대구경 보통탄 · 특수 화기탄 · 특수 탄종(철갑 · 확장 · 아음속 · 슬러그) 생산량 +50%, 모든 총기 재장전 -20%' },
   w_modlib2: { field: 'weapon', name: '고급 모듈 설계',  tier: 2, cost: { crystal: 4, bio: 3 }, rp: 110, need: ['w_modlib'], bp: ['mod:m_amp', 'mod:m_leech', 'mod:m_ward'], desc: '장비 모듈 설계 등록: 공명 증폭기 · 흡혈 회로 · 수호 회로' },
   w_gunforge:{ field: 'weapon', name: '총기 설계 해석',  tier: 2, cost: { alloy: 6, crystal: 2 }, rp: 120, need: ['w_gun1'], bp: ['wpn:burst', 'wpn:battle', 'wpn:launcher'], desc: '무기 설계 등록: 스톰 버스트 라이플 · 밴가드 전투 소총 · 모르타르 유탄발사기' },
   w_gun3:    { field: 'weapon', name: '총기 교범 III',   tier: 3, cost: { alloy: 10, crystal: 4 }, rp: 170, need: ['w_gun2'], desc: '모든 총기 숙련 Lv7 (피해 +72%)' },
