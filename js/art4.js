@@ -92,11 +92,12 @@ function drawThrowIcon(g, id) {
 const ICON_CACHE = {};
 function itemIcon(it, size) {
   size = size || 36;
-  const key = it.k + ':' + it.b + ':' + size; if (ICON_CACHE[key]) return ICON_CACHE[key];
+  const key = (isFA(it) ? 'fa:' + faLookKey(it) + ':' + ((it.dur ?? 100) <= 30 ? 1 : 0) : it.k + ':' + it.b) + ':' + size; if (ICON_CACHE[key]) return ICON_CACHE[key];
   const c = mk(size, size, (g) => {
     g.translate(size / 2, size / 2); const s = size / 40; g.scale(s, s);
     switch (it.k) {
-      case 'wpn': if (GUN[it.b]) { g.rotate(-0.25); drawGunSide(g, it.b, 0.95); } else drawAutoEmblem(g, it.b); break;
+      case 'fpart': faDrawPartIcon(g, it.b); break;
+      case 'wpn': if (isFA(it)) { g.rotate(-0.25); faDrawFit(g, it, 38, 30); } else if (GUN[it.b]) { g.rotate(-0.25); drawGunSide(g, it.b, 0.95); } else drawAutoEmblem(g, it.b); break;
       case 'arm': drawArmorIcon(g, it.b); break;
       case 'med': drawMedIcon(g, it.b); break;
       case 'thr': drawThrowIcon(g, it.b); break;
@@ -125,7 +126,7 @@ function drawItemPickup(c, p) {
   if (G.cam.z > 0.55 && d2(p.x, p.y, S.player.x, S.player.y) < 260 * 260) { c.font = 'bold 11px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.85)'; const tx = itemName(it) + (it.n > 1 ? ' ×' + it.n : ''); c.strokeText(tx, p.x, p.y - 20); c.fillStyle = it.k === 'bp' ? '#9fd0ff' : col; c.fillText(tx, p.x, p.y - 20); }
 }
 function drawAmmoPickup(c, p) {
-  const A = AMMO[p.a], bob = Math.sin(p.t * 5 + p.x) * 2;
+  const A = ammoLabel(p.a), bob = Math.sin(p.t * 5 + p.x) * 2;
   c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(p.x - 7, p.y - 3, 16, 10);
   c.fillStyle = '#3a3a2a'; c.fillRect(p.x - 8, p.y - 6 + bob, 16, 11); c.strokeStyle = '#111'; c.lineWidth = 1; c.strokeRect(p.x - 8, p.y - 6 + bob, 16, 11);
   c.fillStyle = A.col; for (let k = 0; k < 3; k++) c.fillRect(p.x - 6 + k * 4.5, p.y - 9 + bob, 3, 5);
@@ -213,7 +214,8 @@ function drawCrosshair(c) {
   c.fillStyle = ok ? '#fff' : '#ff5a5a'; c.beginPath(); c.arc(mw.x, mw.y, 1.8 / G.cam.z, 0, TAU); c.fill();
   // 재장전 · 과열 · 탄창
   const fs = 11 / G.cam.z; c.font = `bold ${fs}px "Noto Sans KR",sans-serif`; c.textAlign = 'left'; c.lineWidth = 3 / G.cam.z; c.strokeStyle = '#000';
-  let tx = P._rl ? '재장전…' : g.mag <= 0 ? (S.inv.ammo[d.ammo] > 0 ? '재장전 필요' : '탄약 없음') : `${g.mag}/${st.mag}`;
+  let tx = P._rl ? '재장전…' : g.mag <= 0 ? ((isFA(g) ? faAmmoHave(g) : S.inv.ammo[d.ammo]) > 0 ? '재장전 필요' : '탄약 없음') : `${g.mag}/${st.mag}`;
+  if (g.fa && g.fa.jam) tx = '걸림 — 재장전 키';
   if (r.oh > 0) tx = '과열'; if (d.mode === 'charge' && r.charge > 0) tx = `충전 ${Math.round(r.charge / (g.sp === 'over' ? 1.6 : d.chargeT) * 100)}%`;
   c.strokeText(tx, mw.x + R + 8 / G.cam.z, mw.y + 4 / G.cam.z); c.fillStyle = g.mag <= 0 || r.oh > 0 ? '#ff8a6a' : '#ffe8b0'; c.fillText(tx, mw.x + R + 8 / G.cam.z, mw.y + 4 / G.cam.z);
   if (P._rl) { const k = 1 - P._rl.t / P._rl.t0; c.strokeStyle = '#ffd36a'; c.lineWidth = 2.5 / G.cam.z; c.beginPath(); c.arc(mw.x, mw.y, R + 10 / G.cam.z, -Math.PI / 2, -Math.PI / 2 + TAU * k); c.stroke(); }

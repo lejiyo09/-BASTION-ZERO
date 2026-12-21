@@ -296,6 +296,28 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 @media (prefers-reduced-motion:reduce){#raidwarn{animation:none}.card{transition:none}}
 /* 장비 · 인벤토리 · 제작 */
 #inv,#craft{background:rgba(5,3,2,.35);align-items:flex-start;padding-top:30px}
+#armory{background:rgba(5,3,2,.45);align-items:flex-start;padding-top:24px}
+#armbox{width:min(1240px,100%);max-height:calc(100vh - 48px);overflow:auto;padding:12px 14px}
+#armbox .ihead{display:flex;gap:10px;align-items:baseline;margin-bottom:8px}#armbox .ihead small{flex:1;color:#a89a80}
+.armgrid{display:grid;grid-template-columns:210px 1fr 300px;gap:10px}
+.armlist{display:flex;flex-direction:column;gap:4px;max-height:70vh;overflow:auto}
+.armg{display:flex;gap:6px;align-items:center;padding:4px;border:1px solid #3a2e22;border-radius:6px;cursor:pointer;background:rgba(0,0,0,.25)}
+.armg.sel{border-color:#ffd36a;background:rgba(255,211,106,.1)}.armg canvas{width:40px;height:40px}.armg small{display:block;color:#a89a80}
+.armprev{position:relative;background:rgba(0,0,0,.35);border:1px solid #3a2e22;border-radius:8px}.armprev canvas{width:100%;display:block}
+.armtitle{padding:4px 10px 8px}.armtitle small{display:block;color:#b8a88a}
+.armslots{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:8px 0}
+.aslot{text-align:left;padding:5px 7px}.aslot small{display:block;color:#a89a80;font-size:11px}.aslot.on{outline:2px solid #ffd36a}
+.apart{display:flex;gap:6px;align-items:center;padding:4px 6px;border:1px solid #3a2e22;border-radius:6px;margin:3px 0}
+.apart canvas{width:40px;height:40px;flex:none}.apart>div{flex:1}.apart small{display:block;color:#b8a88a}.apart.no{opacity:.6}.apart.cur{border-color:#7fb47f}
+.apart em{font-style:normal;color:#8a7a60;font-size:11px}
+#armbox .up{color:#9be15d}#armbox .dn{color:#ff8a6a}#armbox .warn{color:#ffb347}
+#armbox .acts button.on{outline:2px solid #ffd36a}#armbox u{text-decoration:none;color:#ffd36a}
+.armside .row,.armmain .row{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:1px 0}.armside .row span{color:#a89a80}
+#armbox button{background:#2a2118;color:#f0e0c0;border:1px solid #5a4a36;border-radius:5px;cursor:pointer}#armbox button:disabled{opacity:.55;cursor:default}
+#armbox .acts{display:flex;flex-direction:row;flex-wrap:wrap;gap:4px;margin:4px 0}#armbox .acts button{width:auto;flex:0 0 auto;padding:4px 9px;font-size:12.5px;min-height:0;display:inline-block}#armbox .acts button i{font-style:normal;color:#ffd36a;margin-left:4px}#armbox .acts button em{display:block;font-size:10.5px;font-style:normal;color:#a89a80}
+.aslot b{color:#f0e0c0;font-size:12.5px}.apart button{padding:4px 10px}
+#armcmp{height:108px;overflow:auto;margin:6px 0;padding:0 6px;border-left:3px solid #ffd36a}
+@media (max-width:980px){.armgrid{grid-template-columns:1fr}.armslots{grid-template-columns:repeat(2,1fr)}}
 #invbox,#craftbox{width:min(1180px,100%);max-height:calc(100vh - 60px);overflow:auto;padding:14px 16px}
 .ihead{display:flex;align-items:center;gap:12px;margin-bottom:8px}.ihead h2{margin:0;font-family:"Black Han Sans",sans-serif;font-weight:400;color:var(--gold)}
 .isub{flex:1;font-size:12.5px;color:#d9ccb8}.ok{color:var(--good)}.warn{color:#ffb347}
@@ -506,8 +528,10 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/craft.js"></script>
 <script src="js/lab.js"></script>
 <script src="js/research2.js"></script>
+<script src="js/firearms.js"></script>
 <script src="js/turrets2.js"></script>
 <script src="js/art4.js"></script>
+<script src="js/armory.js"></script>
 <script src="js/command.js"></script>
 <script src="js/merchant.js"></script>
 <script src="js/dungeon.js"></script>

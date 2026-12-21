@@ -574,6 +574,7 @@ function ibLoot(o) {
     // 건물 수색이 총·도면의 주 공급원: 무기 보관 가구 · 보안 구역은 확률이 높다
     const gunSpot = o.kind === 'rack' || o.kind === 'locker' || o.kind === 'safe' || o.kind === 'car' || o.kind === 'crate';
     if (Math.random() < (gunSpot ? 0.3 : 0.1)) out.push(rollLoot(fam, { kind: 'wpn', luck, minR: R.sec ? 1 : 0 }));
+    if (Math.random() < (gunSpot ? 0.28 : o.kind === 'toolbox' || o.kind === 'bench' ? 0.22 : 0.05)) out.push(rollLoot(fam, { kind: 'fpart' })); // 총기 부품
     if (Math.random() < (R.sec ? 0.7 : o.kind === 'safe' || o.kind === 'servers' || o.kind === 'desk' ? 0.25 : 0.08)) out.push(rollLoot(fam, { kind: 'bp' }));
     if (Math.random() < 0.35) dropAmmo(o.x, o.y + 20, fam);
     if (Math.random() < (R.sec ? 0.3 : o.kind === 'safe' ? 0.1 : 0)) giveEss(1, o.x, o.y); // 보안 구역 · 금고: 마력 정수

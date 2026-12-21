@@ -794,6 +794,8 @@ function pickTarget(e) {
   if (!e.air && !e.under && !isBossE(e)) {
     for (const s of G.sGrid.query(e.x, e.y, 340, G.tmp3)) if (s.type === 'decoy' && !s.wreck && d2(s.x, s.y, e.x, e.y) < STRUCTS.decoy.range ** 2) return s;
   }
+  // 총성(B): 소음 반경 안에서 총소리를 들은 적은 잠시 지휘관에게 향한다 (습격 중인 적은 가까울 때만)
+  if ((e.heardT || 0) > G.t && pAlive && !e.air && distP < (e.goal ? 700 * 700 : 1700 * 1700)) return P;
   if (e.goal && !(e.goal.state === 'ruined')) {
     if ((d.target === 'player') && distP < 260 * 260) return P;
     if (d.target === 'struct' || d.target === 'power' || d.target === 'rear') { const t = roleTarget(e, d.target, 700); if (t) return t; }
@@ -1112,7 +1114,7 @@ function updatePickups(dt) {
       p.x += Math.cos(a) * sp * dt; p.y += Math.sin(a) * sp * dt;
     }
     if (dd < 22 * 22) {
-      if (p.k === 'ammo') { S.inv.ammo[p.a] += p.v; addText(P.x, P.y - 28, `+${p.v} ${AMMO[p.a].name}`, AMMO[p.a].col, 0.8); refreshAmmoHud(); }
+      if (p.k === 'ammo') { ammoGain(p.a, p.v); const A = ammoLabel(p.a); addText(P.x, P.y - 28, `+${p.v} ${A.name}`, A.col, 0.8); refreshAmmoHud(); }
       else { const v = p.v * G.ps.scrapMul; S.scrap += v; addText(P.x, P.y - 28, '+' + Math.round(v) + ' 고철', '#ffd36a', 0.8); }
       SFX.play('pick');
       G.pickups.splice(i, 1);

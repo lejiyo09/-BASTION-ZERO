@@ -8,7 +8,7 @@ function openInv() { if (!S || G.title) return; G.invOpen = true; G.invSel = G.i
 function closeInv() { G.invOpen = false; $('inv').classList.remove('show'); }
 function toggleInv() { G.invOpen ? closeInv() : openInv(); }
 
-function rarityTag(it) { return `<span class="rtag" style="--c:${it.k === 'bp' ? '#6ab0ff' : itemCol(it)}">${it.k === 'bp' ? '설계도' : (it.k === 'med' || it.k === 'thr' || it.k === 'mod' || it.k === 'tmod') ? KIND_NAME[it.k] : RARITY[it.r].name}</span>`; }
+function rarityTag(it) { if (isFA(it)) return `<span class="rtag" style="--c:#c8b48a">${FA_CAT_NAME[FA_MODEL[it.b].cat]}</span>`; if (it.k === 'fpart') return `<span class="rtag" style="--c:#c8b48a">${FA_SLOT_NAME[FA_PART[it.b].slot]}</span>`; return `<span class="rtag" style="--c:${it.k === 'bp' ? '#6ab0ff' : itemCol(it)}">${it.k === 'bp' ? '설계도' : (it.k === 'med' || it.k === 'thr' || it.k === 'mod' || it.k === 'tmod') ? KIND_NAME[it.k] : RARITY[it.r].name}</span>`; }
 function cellHtml(it, loc) {
   if (!it) return `<div class="icell empty" data-loc="${loc}"></div>`;
   const durLow = it.dur !== undefined && it.dur <= 30;
@@ -36,7 +36,7 @@ function renderInv() {
     <div class="qrow"><span>[${keyLabel(KEYMAP.med)}] 회복</span><b>${MEDS[I.q.med].name} ×${countItem('med', I.q.med)}</b></div>
     <div class="qrow"><span>[${keyLabel(KEYMAP.thr)}] 투척</span><b>${THROWS[I.q.thr].name} ×${countItem('thr', I.q.thr)}</b></div>
     <h4>탄약</h4>
-    <div class="ammos">${AMMO_ORDER.map(a => `<span style="--c:${AMMO[a].col}" title="${AMMO[a].desc}">${AMMO[a].name} <b>${I.ammo[a]}</b></span>`).join('')}</div>
+    <div class="ammos">${AMMO_ORDER.map(a => `<span style="--c:${AMMO[a].col}" title="${AMMO[a].desc}">${AMMO[a].name} <b>${I.ammo[a]}</b></span>`).join('')}${Object.keys(I.ammoX || {}).filter(k => I.ammoX[k] > 0).map(k => { const A = ammoLabel('x:' + k); return `<span style="--c:${A.col}" title="특수탄 — 무기고에서 탄종을 고른다">${A.name} <b>${I.ammoX[k]}</b></span>`; }).join('')}</div>
     <h4>재료</h4>
     <div class="ammos">${Object.keys(MAT_NAME).map(k => `<span style="--c:${MAT_COL[k]}">${MAT_NAME[k]} <b>${Math.floor(matHave(k))}</b></span>`).join('')}</div>
   </div>
@@ -61,6 +61,8 @@ function renderInv() {
 }
 function statLines(it) {
   const L = [];
+  if (isFA(it)) return faStatLines(it);
+  if (it.k === 'fpart') return faPartLines(it);
   if (it.k === 'wpn' && GUN[it.b]) {
     const d = GUN[it.b], st = gunStats(it), w = wStats(it);
     L.push(['분류', `총기 · 좌클릭 ${({ semi: '단발', auto: '연사', burst: '점사', charge: '충전 사격' })[d.mode]}`]);
@@ -116,11 +118,12 @@ function detailHtml() {
   else h += `<p class="dsc">${b.desc || ''}</p>`;
   h += statLines(it);
   if (it.aff && it.aff.length) h += `<div class="affs">${it.aff.map(a => `<span>◆ ${AFFIX[a.id].name(a.v)}</span>`).join('')}</div>`;
-  if (it.k === 'wpn') h += `<div class="row"><span>모듈</span><b>${(it.mods || []).map(m => MODULES[m].name).join(', ') || '없음'} (${(it.mods || []).length}/${modSlots(it)}칸)</b></div>`;
+  if (it.k === 'wpn' && !isFA(it)) h += `<div class="row"><span>모듈</span><b>${(it.mods || []).map(m => MODULES[m].name).join(', ') || '없음'} (${(it.mods || []).length}/${modSlots(it)}칸)</b></div>`;
   h += `<div class="row"><span>출처</span><b>${esc(it.src || '?')} · ${fmtTime(it.t)}</b></div>`;
   if (it.raw) h += `<p class="dsc warn">미반출 — 안전 지대(요새·가동 거점 근처)로 가져가면 확정된다.</p>`;
   h += '<div class="acts">';
   const inEq = f.loc[0] === 'w' || f.loc === 'armor' || f.loc === 'pack';
+  if (isFA(it) || it.k === 'fpart') h += `<button data-ia="armory">무기고 [${keyLabel(KEYMAP.armory)}]</button>`;
   if (it.k === 'wpn' && !inEq) h += `<button data-ia="eq" data-v="0">무기 1에 장착</button><button data-ia="eq" data-v="1">무기 2에 장착</button>`;
   if (it.k === 'wpn' && (f.loc === 'w0' || f.loc === 'w1')) h += `<button data-ia="hand">손에 들기</button><button data-ia="uneq">가방으로 내리기</button>`;
   if ((it.k === 'arm' || it.k === 'pack') && !inEq) h += `<button data-ia="eq">장착</button>`;
@@ -154,6 +157,7 @@ function invAct(a, v) {
     case 'hand': { const s = +f.loc[1]; if (I.hand !== s) { I.hand = s; P._swap = equipSwapCost(); P._rl = null; refreshWeaponHud(); } break; }
     case 'use': I.q.med = it.b; useMed(); break;
     case 'reg': registerBp(it.uid); return;
+    case 'armory': openArmory(isFA(it) ? it.uid : null); return;
     case 'safe': if (I.safe) return; removeFound(f); I.safe = it; notify(`보호 슬롯: ${itemName(it)} — 쓰러져도 잃지 않는다.`, 'good'); break;
     case 'unsafe': if (!bagAdd(it)) return notify('가방이 가득 찼다.', 'warn'); I.safe = null; break;
     case 'tostash': if (!inSafeZone()) return; removeFound(f); it.raw = false; if (!bagAdd(it, true)) { I.bag.push(it); notify('보관함이 가득 찼다.', 'warn'); } break;
@@ -186,9 +190,10 @@ function renderCraft() {
     for (const id of ids) { const tg = G.craftTab + ':' + id, c = matScale(recipeCost(tg), s.mod === 'thrift' ? 0.75 : 1), mg = G.craftTab === 'wpn' && AUTO[id]; h += bpRow(tg, c, 'q', mg ? (forgeReady() ? `✦ 공명 단조 ${craftTime(tg)}초` : '✦ 「공명 단조술」 연구 필요') : `제작 ${craftTime(tg)}초`, !pw || (mg && !forgeReady())); }
     h += '</div>';
   } else if (s.type === 'modbench') {
-    const I = S.inv, list = [...I.eq.w, ...I.bag, ...(inSafeZone() ? I.stash : [])].filter(it => it && it.k === 'wpn');
+    const I = S.inv, list = [...I.eq.w, ...I.bag, ...(inSafeZone() ? I.stash : [])].filter(it => it && it.k === 'wpn' && !isFA(it));
     const mods = [...I.bag, ...(inSafeZone() ? I.stash : [])].filter(it => it.k === 'mod');
-    h += `<p class="dsc">무기마다 개조(전문화)를 하나 고른다 — 행동이 바뀐다. 다시 바꾸려면 비용을 또 낸다. 희귀도에 따라 모듈 슬롯(개량 1 · 희귀 1 · 영웅 2 · 프로토타입 2).</p><div class="clist">`;
+    h += `<p class="dsc">실총(Glock 17 · M4A1 등)은 개조 대신 <b>무기고</b>에서 부품을 바꿔 단다 — 인벤토리의 총 상세에서 [무기고] 또는 [${keyLabel(KEYMAP.armory)}].</p>`;
+    h += `<p class="dsc">특수 장비·마법 장비마다 개조(전문화)를 하나 고른다 — 행동이 바뀐다. 다시 바꾸려면 비용을 또 낸다. 희귀도에 따라 모듈 슬롯(개량 1 · 희귀 1 · 영웅 2 · 프로토타입 2).</p><div class="clist">`;
     for (const it of list) {
       const D = GUN[it.b] || AUTO[it.b], c = specCost(it);
       h += `<div class="crow tall"><canvas data-ic="${it.uid}"></canvas><div><b style="color:${itemCol(it)}">${esc(itemName(it))}</b><div class="specs">${D.mods.map(m => `<button data-ca="spec" data-v="${it.uid}:${m.id}" class="${it.sp === m.id ? 'on' : ''}" ${it.sp === m.id || !pw || !matOk(c) ? 'disabled' : ''}><b>${m.name}</b><small>${m.desc}</small></button>`).join('')}</div>
@@ -233,6 +238,8 @@ function refreshAmmoHud() {
   const g = handGun(), P = S.player;
   if (!g) { el.innerHTML = `<span class="am-auto">자동 장비만 장착 — 좌클릭 사격 없음</span>`; return; }
   const d = GUN[g.b], st = gunStats(g), r = G.wrt[g.uid] || {};
+  if (isFA(g)) { const A = ammoLabel(g.fa.load === 'std' ? FA_CAL[FA_MODEL[g.b].cal].pool : 'x:' + FA_MODEL[g.b].cal + ':' + g.fa.load);
+    el.innerHTML = `<b>${esc(itemName(g))}</b> <span class="mg ${g.mag <= Math.ceil(st.mag * 0.25) ? 'low' : ''}">${g.mag}<small>/${st.mag}</small></span> <span class="rs" style="color:${A.col}">${esc(faAmmoName(g))} ${faAmmoHave(g)}</span> <span class="rs">${FA_MODE_NAME[st.fm]}</span>${g.fa.jam ? ' <span class="rl">걸림</span>' : ''}${P._rl ? ' <span class="rl">재장전…</span>' : ''}${r.oh > 0 ? ' <span class="rl">과열</span>' : ''} <small class="kh">[${keyLabel(KEYMAP.reload)}] 재장전 · [${keyLabel(KEYMAP.fmode)}] 발사 모드 · 휠 전환</small>`; return; }
   el.innerHTML = `<b style="color:${itemCol(g)}">${esc(itemName(g))}</b> <span class="mg ${g.mag <= Math.ceil(st.mag * 0.25) ? 'low' : ''}">${g.mag}<small>/${st.mag}</small></span> <span class="rs" style="color:${AMMO[d.ammo].col}">${AMMO[d.ammo].name} ${S.inv.ammo[d.ammo]}</span>${P._rl ? ' <span class="rl">재장전…</span>' : ''}${r.oh > 0 ? ' <span class="rl">과열</span>' : ''} <small class="kh">[${keyLabel(KEYMAP.reload)}] 재장전 · 휠 전환</small>`;
 }
 function refreshQuickHud() {
@@ -253,7 +260,7 @@ function renderKeySettings() {
   $('k_reset').onclick = () => { KEYMAP = Object.assign({}, KEY_DEFAULT); saveKeys(); G.keyWait = null; renderKeySettings(); refreshQuickHud(); };
 }
 // 예약된 키는 다시 지정할 수 없다
-const KEY_RESERVED = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Escape', 'KeyQ', 'KeyR', 'KeyE', 'KeyF', 'KeyB', 'KeyM', 'KeyJ', 'KeyC', 'KeyT', 'KeyP', 'KeyH', 'KeyZ', 'KeyG', 'KeyX', 'KeyV', 'KeyO'];
+const KEY_RESERVED = ['KeyK', 'KeyL', 'KeyN', 'KeyU', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Escape', 'KeyQ', 'KeyR', 'KeyE', 'KeyF', 'KeyB', 'KeyM', 'KeyJ', 'KeyC', 'KeyT', 'KeyP', 'KeyH', 'KeyZ', 'KeyG', 'KeyX', 'KeyV', 'KeyO'];
 function keyCapture(code) {
   const a = G.keyWait; G.keyWait = null;
   if (code === 'Escape') return renderKeySettings();

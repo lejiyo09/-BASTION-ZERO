@@ -15,9 +15,17 @@ m1은 비교용으로 main 브랜치도 함께 띄워야 한다. main 작업 트
 python3 -m http.server 8770
 ```
 
+p11은 총기 개편 전 코드(커밋 266d8d6)로 v5 세이브를 만들기 때문에, 그 커밋의 작업 트리도 띄워야 한다 (`BZ_OLD` 로 주소 변경 가능).
+```bash
+git worktree add ../bz-b5 266d8d6
+```
+```bash
+cd ../bz-b5 && python3 -m http.server 8772
+```
+
 ## 실행
 ```bash
-cd tests/world-rebuild && mkdir -p shots && for t in m1 s6d d1 d23 p1 p5 p6 p8 p9 p10; do echo "== $t"; node $t.js 2>&1 | tail -3; done
+cd tests/world-rebuild && mkdir -p shots && for t in m1 s6d d1 d23 p1 p5 p6 p8 p9 p10 p11; do echo "== $t"; node $t.js 2>&1 | tail -3; done
 ```
 - 다른 주소를 쓰려면 `BZ_URL=http://localhost:9000`처럼 지정한다.
 - 스크린샷 폴더는 `BZ_SHOTS=./shots/`로 바꿀 수 있다.
@@ -35,3 +43,4 @@ cd tests/world-rebuild && mkdir -p shots && for t in m1 s6d d1 d23 p1 p5 p6 p8 p
 | p8 | 광산 지하 통로를 실제 키 입력으로 A→B 보행, 벽 관통 0, 출구 |
 | p9 | 지하철 통로 전원·배수·잔해·비밀 벽·기록·상자, 지하에서 저장 후 복원, 사망 처리 |
 | p10 | 기지 피해 지도 경보와 클릭 카드, 미션 클릭 안내·해제·경로 없음·도착·저장 복원, 원격 CCTV |
+| p11 | 총기 개편: v5 구 총 변환(등급 폐지·모듈/탄 반환·보상 부품·멱등), 24종·파츠, 호환 판정과 사유, 계산기=실제 발사, 소음→적 반응, 걸림·해소, 분해 시 부품 보존, 무기고 실제 클릭·비교·프리셋, 저장/불러오기 외형 동일, 전리품·상단 |

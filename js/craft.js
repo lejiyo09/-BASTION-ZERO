@@ -146,8 +146,8 @@ function removeModule(itemUid, mid) {
   it.mods.splice(i, 1); craftOut(newItem('mod', mid, 2, { raw: false })); refreshStats(); renderCraft(); saveGame(true);
 }
 function repairCostItem(it) {
-  if (it.dur === undefined || it.dur >= 100) return null;
-  const lost = 100 - it.dur, half = nearStation('modbench') || nearStation('workshop') ? 0.5 : 1;
+  if (it.dur === undefined || it.dur >= faDurCap(it)) return null;
+  const lost = faDurCap(it) - it.dur, half = nearStation('modbench') || nearStation('workshop') ? 0.5 : 1;
   const c = { scrap: Math.ceil(lost * 0.6 * (1 + it.r * 0.3) * half) }; if (lost > 20) c.alloy = Math.max(1, Math.round(lost / 30 * half));
   return c;
 }
@@ -155,10 +155,12 @@ function repairItem(uid) {
   const f = findItem(uid); if (!f) return; const it = f.it, c = repairCostItem(it); if (!c) return;
   if (!inSafeZone() && !nearStation('modbench') && !nearStation('workshop')) return notify('수리는 요새·거점 근처나 작업 시설 옆에서 할 수 있다.', 'warn');
   if (!matOk(c)) return notify('재료가 부족하다.', 'warn');
-  matPay(c); it.dur = 100; refreshStats(); SFX.play('build'); notify(`수리 완료: ${itemName(it)}`, 'good'); renderInv(); renderCraft(); saveGame(true);
+  matPay(c); if (isFA(it)) { const lost = faDurCap(it) - it.dur; it.fa.wear = Math.min(40, (it.fa.wear || 0) + lost * 0.05); } it.dur = faDurCap(it); refreshStats(); SFX.play('build'); notify(`수리 완료: ${itemName(it)}`, 'good'); renderInv(); renderCraft(); saveGame(true);
 }
 function dismantleValue(it) {
   const r = it.r || 0;
+  if (isFA(it)) return { scrap: 18 + Math.round(FA_MODEL[it.b].g.wt * 4), alloy: 1 + (FA_MODEL[it.b].g.wt > 4 ? 1 : 0) };
+  if (it.k === 'fpart') return { scrap: 8, alloy: FA_PART[it.b].slot === 'optic' || FA_PART[it.b].slot === 'muzzle' ? 1 : 0 };
   if (it.k === 'wpn') return GUN[it.b] ? { scrap: 20 + 15 * r, alloy: 1 + r } : { scrap: 15 + 10 * r, crystal: 1 + r, bio: r ? 1 : 0 };
   if (it.k === 'arm') return { scrap: 20 + 15 * r, alloy: 1 + r };
   if (it.k === 'pack') return { scrap: 15, bio: 1 + r };
@@ -173,7 +175,9 @@ function dismantle(uid) {
   if (!inSafeZone() && !nearStation('workshop') && !nearStation('modbench')) return notify('분해는 요새·거점 근처나 작업 시설 옆에서 할 수 있다.', 'warn');
   const it = f.it, v = dismantleValue(it); for (const k in v) if (!v[k]) delete v[k];
   for (const m of it.mods || []) craftOut(newItem('mod', m, 2, { raw: false }));
-  removeFound(f); matGive(v); SFX.play('break');
+  removeFound(f);
+  if (isFA(it)) { faReturnRounds(it, it.mag || 0); it.mag = 0; const ps = Object.values(it.fa.p); it.fa.p = {}; faGiveBack(ps); if (ps.length) notify(`부품 ${ps.length}개를 먼저 분리해 돌려받았다.`, 'info'); }
+  matGive(v); SFX.play('break');
   notify(`분해: ${itemName(it)} → ${Object.keys(v).map(k => MAT_NAME[k] + ' ' + v[k]).join(', ')}`, 'good');
   renderInv(); renderCraft(); saveGame(true);
 }

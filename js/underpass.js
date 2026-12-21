@@ -641,7 +641,7 @@ function drawUpOverlay(c, v) {
   g.globalCompositeOperation = 'destination-out';
   const hole = (x, y, r, a) => { const X = sx(x), Y = sy(y), R = r * z / 2; g.fillStyle = rg(g, X, Y, 0, R, [[0, `rgba(0,0,0,${a})`], [1, 'rgba(0,0,0,0)']]); g.beginPath(); g.arc(X, Y, R, 0, TAU); g.fill(); };
   hole(P.x, P.y, 170, 1);
-  const px = sx(P.x), py = sy(P.y), a = P._aim ?? 0, Lr = 540 * z / 2;
+  const px = sx(P.x), py = sy(P.y), a = P._aim ?? 0, Lr = 540 * z / 2 * faLightMul(); // 전술 조명 부품: 손전등 범위 확대
   g.fillStyle = rg(g, px, py, 0, Lr, [[0, 'rgba(0,0,0,0.95)'], [0.7, 'rgba(0,0,0,0.6)'], [1, 'rgba(0,0,0,0)']]); g.beginPath(); g.moveTo(px, py); g.arc(px, py, Lr, a - 0.42, a + 0.42); g.closePath(); g.fill();
   for (const k in U.cell) { const o = U.cell[k]; if (o.x < v.x0 - 300 || o.x > v.x1 + 300 || o.y < v.y0 - 300 || o.y > v.y1 + 300) continue; if (o.k === 'l' && st.pw) hole(o.x, o.y, 280, 0.85); else if (o.k === 'G' || o.k === 'K') hole(o.x, o.y, 90, 0.5); else if (o.k === 'o' && !st.o[k]) hole(o.x, o.y, 50, 0.35); }
   for (const L in U.exits) { const e = U.exits[L]; hole(U.ox + (e.cx + 0.5) * UP_CELL, U.oy + (e.cy + 0.5) * UP_CELL, 150, 0.7); }

@@ -85,7 +85,7 @@ Object.assign(STRUCT_FN, {
       const a = Math.atan2(s.y - p.y, s.x - p.x), sp = 260 + (p.t || 0) * 40;
       p.x += Math.cos(a) * sp * dt; p.y += Math.sin(a) * sp * dt;
       if (dd < 26 * 26) {
-        if (p.k === 'ammo') { if (S.inv) { S.inv.ammo[p.a] += p.v; refreshAmmoHud(); } }
+        if (p.k === 'ammo') { if (S.inv) { ammoGain(p.a, p.v); refreshAmmoHud(); } }
         else { const v = p.v * G.ps.scrapMul * (s.mod === 'refine' ? 1.2 : 1); S.scrap += v; s._got = (s._got || 0) + v; }
         G.pickups.splice(i, 1);
       }

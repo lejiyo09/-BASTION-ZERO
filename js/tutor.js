@@ -56,7 +56,7 @@ function updateTutor(dt) {
   if (I) {
     const n = I.bag.length; if (G._bagN !== undefined && n > G._bagN && I.bag.some(it => it.k === 'wpn' || it.k === 'arm')) tipShow('item'); G._bagN = n;
     if (I.bag.some(it => it.k === 'bp')) tipShow('bp');
-    const hg = handGun(); if (hg && (hg.mag || 0) === 0 && (I.ammo[GUN[hg.b].ammo] || 0) < 6) tipShow('ammo');
+    const hg = handGun(); if (hg && (hg.mag || 0) === 0 && (isFA(hg) ? faAmmoHave(hg) : I.ammo[GUN[hg.b].ammo] || 0) < 6) tipShow('ammo');
   }
   if (P.hp < G.ps.maxhp * 0.35 && !P._down) tipShow('hp');
   if (S.story.ch >= 1 && G.bldgs && !G.ib) { for (const b of G.bldgs) if (d2(b.door.x, b.door.y, P.x, P.y) < 260 * 260) { tipShow('bldg'); break; } }

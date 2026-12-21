@@ -27,7 +27,7 @@ const SIL = k => (((k / CORE_N) | 0) + CORE_OFF) * LGN + (k % CORE_N) + CORE_OFF
 const SI = k => LIi(SIL(k));
 const GRID = GW; // 이전 코드 호환
 const SAVE_KEY = 'bastion_zero_save_v1'; // 키는 유지: 기존 저장을 그대로 읽고 새 버전으로 변환
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 6; // 6: 총기 개편 (실총 모델 · 파츠 · 등급 폐지)
 // ---------- 성긴 영토 저장소 ----------
 // 길이 250000 의 성긴 배열. forEach/map/filter/some/find/findIndex/indexOf/reduce/for-of 는 실제로 만들어진 칸만
 // 번호 순서대로 돈다(이전 코드가 그대로 동작하면서 25만 칸을 매번 훑지 않는다). 새 칸은 put(i, v) 로 넣는다.

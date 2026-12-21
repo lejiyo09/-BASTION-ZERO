@@ -8,10 +8,13 @@ function lootFamily(x, y) { return BIOME_LOOT[SECTORS[sectorAt(x, y)].biome] || 
 function rollLoot(fam, o) {
   o = o || {};
   const T = LOOT[fam] || LOOT.mil, luck = (o.luck || 0) + (G.ps && G.ps.lootLuck || 0);
-  const kind = o.kind || wpick(o.w || { wpn: 3, arm: 2, thr: 3, med: 3, bp: 1.2, mod: 0.8, tmod: 0.6, pack: 0.3 });
+  const kind = o.kind || wpick(o.w || { wpn: 3, arm: 2, thr: 3, med: 3, bp: 1.2, mod: 0.6, fpart: 1.2, tmod: 0.6, pack: 0.3 });
   const rar = Math.min(4, Math.max(o.minR || 0, rollRarity(luck)));
   switch (kind) {
-    case 'wpn': { const g = T.wpn.filter(w => GUN[w]); return newItem('wpn', pick(g.length ? g : ['revolver']), rar); } // 마법 장비는 떨어지지 않는다 (단조 전용)
+    case 'wpn': { // 마법 장비는 떨어지지 않는다 (단조 전용). 실총은 등급 대신 장소에 맞는 부착물 구성으로 차이가 난다
+      const g = T.wpn.filter(w => GUN[w]), id = Math.random() < 0.55 && FA_LOOT[fam] ? pick(FA_LOOT[fam]) : pick(g.length ? g : ['usp45']);
+      return FA_MODEL[id] ? faRandomFit(newItem('wpn', id, 0), fam, rar * 0.1) : newItem('wpn', id, rar); }
+    case 'fpart': return faRollPart(fam);
     case 'arm': { let b = pick(T.arm); if (ARMORS[b].proto && rar < 3) b = 'plate'; return newItem('arm', b, ARMORS[b].proto ? Math.max(rar, 4) : rar); }
     case 'thr': return newItem('thr', pick(T.thr), 0, { n: randi(1, 3) });
     case 'med': return newItem('med', pick(T.med), 0, { n: randi(1, 2) });
@@ -29,6 +32,7 @@ function dropAmmo(x, y, fam) {
   // 장착한 총기의 탄약을 우선 (없으면 지역 계열)
   const want = S.inv.eq.w.filter(isGun).map(w => GUN[w.b].ammo);
   const type = want.length && Math.random() < 0.75 ? pick(want) : pick(LOOT[fam].ammo);
+  if (Math.random() < (fam === 'mil' || fam === 'lab' ? 0.16 : 0.08)) { const x2 = faRollSpecialAmmo(); if (x2) { G.pickups.push({ k: 'ammo', a: x2.a, v: x2.v, x, y, t: 0, vx: rand(-60, 60), vy: rand(-60, 60) }); return; } } // 특수탄 (장착한 총 구경)
   G.pickups.push({ k: 'ammo', a: type, v: Math.max(1, Math.round(AMMO[type].pack * rand(0.6, 1.1) * resAmmoPackMul(type))), x, y, t: 0, vx: rand(-60, 60), vy: rand(-60, 60) });
 }
 // killEnemy 에서 호출
@@ -67,7 +71,7 @@ const BOSS_LOOT = {
   iron: { items: [['wpn', 'sniper', 3], ['arm', 'reso', 3]], bp: ['struct:rocket', 'struct:command', 'wpn:sniper'] },
 };
 // 마법 장비 자리에는 그 장비의 설계도가 대신 나온다
-function lootItem(k, b, r) { return k === 'wpn' && AUTO[b] ? newItem('bp', 'wpn:' + b) : newItem(k, b, r); }
+function lootItem(k, b, r) { if (k === 'wpn' && AUTO[b]) return newItem('bp', 'wpn:' + b); const it = newItem(k, b, r); return isFA(it) ? faRandomFit(it, 'mil', 0.45) : it; }
 function bossLoot(e) {
   const L = BOSS_LOOT.boss, first = !S.lootFlags || !S.lootFlags.boss;
   S.lootFlags = S.lootFlags || {}; S.lootFlags.boss = true;

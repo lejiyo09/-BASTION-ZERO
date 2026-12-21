@@ -15,8 +15,8 @@ const isGun = it => !!(it && it.k === 'wpn' && GUN[it.b]);
 const isAuto = it => !!(it && it.k === 'wpn' && AUTO[it.b]);
 
 // ---------- 키 설정 (localStorage 에 저장, 일시정지 메뉴에서 변경) ----------
-const KEY_DEFAULT = { reload: 'ShiftLeft', med: 'Backquote', thr: 'KeyY', inv: 'Tab' };
-const KEY_NAME = { reload: '재장전', med: '회복품 사용', thr: '투척', inv: '인벤토리' };
+const KEY_DEFAULT = { reload: 'ShiftLeft', med: 'Backquote', thr: 'KeyY', inv: 'Tab', fmode: 'KeyI', armory: 'Comma' };
+const KEY_NAME = { reload: '재장전', med: '회복품 사용', thr: '투척', inv: '인벤토리', fmode: '발사 모드 전환', armory: '무기고' };
 let KEYMAP = Object.assign({}, KEY_DEFAULT);
 try { Object.assign(KEYMAP, JSON.parse(localStorage.getItem('bz_keys') || '{}')); } catch (e) { }
 function keyMatch(act, code) { const k = KEYMAP[act]; if (k === code) return true; if (k === 'ShiftLeft' && code === 'ShiftRight') return true; return false; }
@@ -32,7 +32,7 @@ function invNormalize() {
       ammo: { light: 120, shell: 36, heavy: 40, special: 8 } };
     const ws = (P.weapons || []).slice();
     ws.forEach((w, i) => { const it = newItem('wpn', w.id, w.evo ? 2 : 0, { src: '초기 장비', raw: false, noAff: true }); if (i < 2) S.inv.eq.w[i] = it; else S.inv.stash.push(it); });
-    if (!S.inv.eq.w[1] && !(S.time < 1 && S.inv.eq.w[0] && S.inv.eq.w[0].b === 'scatter' && ws.length === 1)) S.inv.eq.w[1] = newItem('wpn', S.inv.eq.w[0] && S.inv.eq.w[0].b === 'revolver' ? 'scatter' : 'revolver', 0, { src: '초기 장비', raw: false, noAff: true }); // 새 게임은 산탄총 1정만
+    if (!S.inv.eq.w[1] && !(S.time < 1 && S.inv.eq.w[0] && ws[0] && ws[0].id === 'scatter' && ws.length === 1)) S.inv.eq.w[1] = newItem('wpn', ws[0] && ws[0].id === 'revolver' ? 'scatter' : 'revolver', 0, { src: '초기 장비', raw: false, noAff: true }); // 새 게임은 산탄총 1정만
     for (const w of S.inv.eq.w) if (w && isGun(w)) w.mag = gunStats(w).mag;
     S.inv.eq.armor = newItem('arm', 'jacket', 0, { src: '초기 장비', raw: false, noAff: true });
     bagAdd(newItem('med', 'medkit', 0, { n: 3, raw: false })); bagAdd(newItem('med', 'bandage', 0, { n: 4, raw: false }));
@@ -45,6 +45,7 @@ function invNormalize() {
   S.bpReg = S.bpReg || {}; for (const k of BP_START) S.bpReg[k] = true;
   S.lootBags = S.lootBags || [];
   for (const w of P.weapons) { w.lv = w.lv || 1; }
+  faNormalizeInv(); // 총기 개편(B): 구 계열 총 → 실총 모델 · 등급 폐지 · 파츠 구조 (반복 호출해도 같은 결과)
   fitBag();
 }
 function newUid() { return S.inv ? S.inv.uid++ : 0; }
@@ -58,6 +59,9 @@ function newItem(kind, b, r, o) {
   const it = { uid: newUid(), k: kind, b, r: r || 0, t: S ? Math.floor(S.time) : 0, src: o.src || (S && S.player ? SECTORS[sectorAt(S.player.x, S.player.y)].name : ''), raw: o.raw !== false };
   if (kind === 'med' || kind === 'thr') { it.n = o.n || 1; it.r = 0; return it; }
   if (kind === 'bp' || kind === 'mod' || kind === 'tmod') { it.r = kind === 'bp' ? (o.r ?? 2) : it.r; return it; }
+  if (kind === 'fpart') { it.r = 0; return it; }
+  if (kind === 'wpn' && FA_LEGACY[b]) it.b = b = FA_LEGACY[b]; // 구 계열 ID 로 만들어도 실총으로
+  if (kind === 'wpn' && FA_MODEL[b]) { it.dur = 100; it.aff = []; it.mods = []; it.mag = 0; faInit(it, o); return it; }
   it.dur = 100; it.aff = []; it.mods = [];
   if (kind === 'wpn' || kind === 'arm') {
     if (!o.noAff) rollAffixes(it);
@@ -87,13 +91,13 @@ const hasMod = (it, id) => !!(it && it.mods && it.mods.includes(id));
 function itemBase(it) {
   switch (it.k) {
     case 'wpn': return GUN[it.b] || AUTO[it.b]; case 'arm': return ARMORS[it.b]; case 'med': return MEDS[it.b]; case 'thr': return THROWS[it.b];
-    case 'pack': return PACKS[it.b]; case 'mod': return MODULES[it.b]; case 'tmod': return TMODS[it.b]; case 'bp': return { name: '설계도: ' + bpName(it.b) };
+    case 'pack': return PACKS[it.b]; case 'mod': return MODULES[it.b]; case 'tmod': return TMODS[it.b]; case 'fpart': return FA_PART[it.b]; case 'bp': return { name: '설계도: ' + bpName(it.b) };
   }
   return { name: '?' };
 }
 function itemName(it) { const b = itemBase(it); return (it.k === 'wpn' || it.k === 'arm' || it.k === 'pack') && it.r > 0 ? `${RARITY[it.r].name} ${b.name}` : b.name; }
 const itemCol = it => RARITY[it.r || 0].col;
-const KIND_NAME = { wpn: '무기', arm: '방어구', med: '회복품', thr: '투척물', pack: '배낭', bp: '설계도', mod: '장비 모듈', tmod: '포탑 모듈' };
+const KIND_NAME = { wpn: '무기', arm: '방어구', med: '회복품', thr: '투척물', pack: '배낭', bp: '설계도', mod: '장비 모듈', tmod: '포탑 모듈', fpart: '총기 부품' };
 
 // ---------- 가방 ----------
 function bagCap() {
@@ -176,14 +180,14 @@ function afterEquip() {
   refreshStats(); fitBag(); refreshWeaponHud(); renderInv();
 }
 // 계열 숙련도: 연구(무기 공학)로 결정. 이전 저장의 레벨업 숙련도는 하한으로만 보존 (P.weapons, 더 이상 오르지 않음)
-function mastery(id) { const old = (S.player.weapons || []).find(w => w.id === id), lv = Math.max(weaponResLv(id), old ? old.lv || 1 : 1); return { id, lv, evo: weaponEvo(id) }; }
+function mastery(id) { const a = faArk(id), old = (S.player.weapons || []).find(w => w.id === a), lv = Math.max(weaponResLv(id), old ? old.lv || 1 : 1); return { id, lv, evo: weaponEvo(a) }; } // 실총은 기존 계열(faArk)의 숙련·진화를 잇는다
 function equippedIds() { return S.inv.eq.w.filter(Boolean).map(w => w.b); }
 // 손에 든 총 (좌클릭 대상): 손 슬롯이 총이면 그것, 아니면 다른 슬롯의 총
 function handGun() { const I = S.inv, a = I.eq.w[I.hand], b = I.eq.w[1 - I.hand]; return isGun(a) ? a : isGun(b) ? b : null; }
 function cycleHand(dir) {
   const I = S.inv, a = I.eq.w[0], b = I.eq.w[1];
   if (!(isGun(a) && isGun(b))) { if (a && b) { I.hand = 1 - I.hand; } return; }
-  I.hand = 1 - I.hand; S.player._swap = 0.35; S.player._rl = null; SFX.play('pick');
+  I.hand = 1 - I.hand; S.player._swap = isFA(I.eq.w[I.hand]) ? faStats(I.eq.w[I.hand]).ready : 0.35; S.player._rl = null; SFX.play('pick'); refreshStats();
   addText(S.player.x, S.player.y - 40, itemName(I.eq.w[I.hand]), itemCol(I.eq.w[I.hand]), 0.8);
   refreshWeaponHud();
 }
@@ -213,6 +217,7 @@ function wStats(it) {
     durM: 1 + affV(it, 'dur') / 100, slowA: affV(it, 'slowa'), leech: (affV(it, 'leech') + (hasMod(it, 'm_leech') ? 4 : 0)) / 100, echo: affV(it, 'echo') / 100 };
 }
 function gunStats(it) {
+  if (isFA(it)) return faStats(it); // 실총: 단일 계산기 (모델 + 파츠 + 탄약 + 상태)
   const d = GUN[it.b], sp = it.sp;
   let mag = d.mag, cd = d.cd, rl = d.rl, spread = d.spread || 0, recoil = d.recoil || 0;
   if (sp === 'hyper') { mag += 12; cd /= 1.35; }
@@ -245,6 +250,7 @@ function applyEquipStats(ps) {
     if (A.fx === 'medic') ps.medMul = 1.5;
   }
   for (const w of I.eq.w) if (w && hasMod(w, 'm_ward')) ps.dr += 0.05;
+  { const hg = handGun(); if (hg && isFA(hg)) ps.speed *= faStats(hg).moveM; } // 손에 든 총의 무게
   if (I.eq.pack && PACKS[I.eq.pack.b].spd) ps.speed *= PACKS[I.eq.pack.b].spd;
   ps.dr = Math.min(0.6, ps.dr);
 }
@@ -268,11 +274,11 @@ G.wrt = {};
 function wrt(it) { let r = G.wrt[it.uid]; if (!r) r = G.wrt[it.uid] = { uid: it.uid }; return r; }
 function gunBlocked() {
   const P = S.player;
-  return !!(G.build || G.channel || anyModal() || G.invOpen || G.craftOpen || P._down || (P._swap || 0) > 0 || (P._useT || 0) > 0);
+  return !!(G.build || G.channel || anyModal() || G.invOpen || G.craftOpen || G.armOpen || P._down || (P._swap || 0) > 0 || (P._useT || 0) > 0);
 }
 function updateEquipment(dt, P) {
   const I = S.inv;
-  P._swap = Math.max(0, (P._swap || 0) - dt); P._recoil = Math.max(0, (P._recoil || 0) - dt * 3 * (RS('w_recoil') && (P._recoil || 0) > 0 && PRECISE_GUNS[(handGun() || {}).b] ? 1.5 : 1));
+  P._swap = Math.max(0, (P._swap || 0) - dt); P._recoil = Math.max(0, (P._recoil || 0) - dt * 3 * (RS('w_recoil') && (P._recoil || 0) > 0 && PRECISE_GUNS[faArk((handGun() || {}).b)] ? 1.5 : 1) * (P._recov || 1));
   P._dashBuffT = Math.max(0, (P._dashBuffT || 0) - dt); P._stimT = Math.max(0, (P._stimT || 0) - dt);
   P._noHitT = (P._noHitT || 0) + dt; P._gunSlowT = Math.max(0, (P._gunSlowT || 0) - dt);
   // 방어구 효과
@@ -306,12 +312,14 @@ function updateEquipment(dt, P) {
 // ---------- 총기 ----------
 function startReload(it) {
   const P = S.player, st = gunStats(it), d = GUN[it.b];
+  if (isFA(it)) return faStartReload(it, st);
   if (P._rl || it.mag >= st.mag) return;
   if ((S.inv.ammo[d.ammo] || 0) <= 0) { notifyOnce('noammo' + d.ammo, `${AMMO[d.ammo].name}이 없다 — 탄약 공장·요새 보급·전리품으로 확보하라.`, 'warn'); return; }
   P._rl = { uid: it.uid, t: st.rl, t0: st.rl }; SFX.play('build');
 }
 function finishReload() {
   const P = S.player, f = findItem(P._rl.uid); P._rl = null; if (!f) return;
+  if (isFA(f.it)) { const it = f.it, st = gunStats(it); it.mag += faAmmoTake(it, st.mag - it.mag); refreshWeaponHud(); return; }
   const it = f.it, d = GUN[it.b], st = gunStats(it), need = st.mag - it.mag, have = S.inv.ammo[d.ammo] || 0, n = Math.min(need, have);
   it.mag += n; S.inv.ammo[d.ammo] = have - n; refreshWeaponHud();
 }
@@ -322,14 +330,17 @@ function gunUpdate(it, dt, P, inHand) {
   if (!inHand) { r.charge = 0; r.spin = 0; return; }
   const st = gunStats(it), blocked = gunBlocked();
   if (it.mag > st.mag) it.mag = st.mag;
+  if (isFA(it)) P._recov = st.recov;
+  if (it.fa && it.fa.jam) { if (G.firePress && !blocked) { notifyOnce('jam', `${itemName(it)} 걸림 — [${keyLabel(KEYMAP.reload)}] 재장전 키로 해소`, 'warn'); SFX.play('pick'); } r.charge = 0; return; }
   // 점사 진행 중
   if (r.bq > 0) { r.bt -= dt; if (r.bt <= 0 && it.mag > 0 && !blocked) { r.bq--; r.bt = d.gap * (it.sp === 'five' ? 1 : it.sp === 'fast' ? 0.6 : 1); fireGun(it, st, 1); } if (it.mag <= 0) r.bq = 0; return; }
   if (P._rl) return;
   const want = G.firing || G.firePress;
   if (it.mag <= 0) { if (want && !blocked) startReload(it); r.charge = 0; return; }
   if (blocked) { r.charge = 0; r.spin = Math.max(0, (r.spin || 0) - dt * 2); return; }
-  if (d.mode === 'semi') { if (G.firePress && r.cd <= 0) { r.cd = st.cd * wStats(it).cdm; fireGun(it, st, 1); } }
-  else if (d.mode === 'auto') {
+  const mode = gunMode(it);
+  if (mode === 'semi') { if (G.firePress && r.cd <= 0) { r.cd = st.cd * wStats(it).cdm; fireGun(it, st, 1); } }
+  else if (mode === 'auto') {
     if (G.firing) {
       r.spin = Math.min(1, (r.spin || 0) + dt / 0.5);
       if (r.oh > 0) { notifyOnce('oh', '과열! 냉각 중…', 'warn'); return; }
@@ -352,6 +363,7 @@ function fireGun(it, st, k) {
   const P = S.player, d = GUN[it.b], ws = wStats(it), I = S.inv;
   const mw = screenToWorld(INPUT.mx, INPUT.my), aim = Math.atan2(mw.y - P.y, mw.x - P.x);
   P._aim = aim;
+  if (isFA(it)) { faFire(it, st, ws, P, aim, P.x + Math.cos(aim) * 22, P.y + Math.sin(aim) * 22); refreshAmmoHud(); return; }
   if (!(Math.random() < affV(it, 'eff') / 100)) it.mag--;
   wearItem(it, clamp(d.cd * 0.35, 0.03, 0.5));
   const spreadK = 1 + P._recoil * 1.5;

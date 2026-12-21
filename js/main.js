@@ -31,6 +31,7 @@ window.addEventListener('keydown', e => {
   if (G.wheel) { if (e.code === 'Escape') return closeWheel(false); const n = +e.key; if (n >= 1 && n <= WHEEL.length) return closeWheel(true, n - 1); return; }
   if (e.code === 'Escape') {
     if (G.cctvOpen) return closeCctv();
+    if (G.armOpen) return closeArmory();
     if ($('help').classList.contains('show')) return toggleHelp(false);
     if (G.craftOpen) return closeCraft();
     if (G.invOpen) return closeInv();
@@ -46,7 +47,8 @@ window.addEventListener('keydown', e => {
     return G.pauseOpen ? closePause() : openPause();
   }
   if (G.pauseOpen) return;
-  if (keyMatch('inv', e.code)) { e.preventDefault(); if (!e.repeat) { if (G.craftOpen) closeCraft(); toggleInv(); } return; }
+  if (keyMatch('inv', e.code)) { e.preventDefault(); if (!e.repeat) { if (G.craftOpen) closeCraft(); if (G.armOpen) closeArmory(); toggleInv(); } return; }
+  if (keyMatch('armory', e.code)) { if (!e.repeat) { G.armOpen ? closeArmory() : openArmory(); } return; }
   if (e.code === 'KeyM' || (e.code === 'Tab' && KEYMAP.inv !== 'Tab')) { if (G.journalOpen) closeJournal(); if (G.colonyOpen) closeColony(); G.mapOpen ? closeMap() : openMap(); return; }
   if (e.code === 'KeyJ') { if (G.mapOpen) closeMap(); if (G.colonyOpen) closeColony(); G.journalOpen ? closeJournal() : openJournal(); return; }
   if (e.code === 'KeyC') { if (G.mapOpen) closeMap(); if (G.journalOpen) closeJournal(); G.colonyOpen ? closeColony() : openColony(); return; }
@@ -58,6 +60,7 @@ window.addEventListener('keydown', e => {
   if (keyMatch('reload', e.code) && !G.build && !e.repeat) { reloadHand(); return; }
   if (keyMatch('med', e.code) && !e.repeat) { useMed(); return; }
   if (keyMatch('thr', e.code) && !e.repeat) { throwItem(); return; }
+  if (keyMatch('fmode', e.code) && !e.repeat) { faCycleMode(); return; }
   if (e.code === 'Space') { e.preventDefault(); doDash(); }
   if (e.code === 'KeyQ') doNova();
   if (e.code === 'KeyR') doUltimate();

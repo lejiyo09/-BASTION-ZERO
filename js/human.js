@@ -155,7 +155,7 @@ function drawCommander(g, p, t, aim) {
   // 망토는 몸 뒤로, 이동 반대쪽으로 살짝 휘날림
   const capeA = moving ? aim + clamp(angDiff(aim, md + Math.PI), -0.5, 0.5) * 0.25 : aim;
   drawSpr(g, HUMAN.cape[fr], p.x, p.y, capeA, SC);
-  const hw = S.inv && (handGun() || S.inv.eq.w[S.inv.hand] || S.inv.eq.w[0]), wid = p._wid || (hw ? hw.b : S.player.weapons[0] && S.player.weapons[0].id);
+  const hw = S.inv && (handGun() || S.inv.eq.w[S.inv.hand] || S.inv.eq.w[0]), wid = p._wid || (hw ? (isFA(hw) ? faHeldKey(hw) : hw.b) : S.player.weapons[0] && S.player.weapons[0].id);
   if (HUMAN.wep[wid]) drawSpr(g, HUMAN.wep[wid], p.x, p.y, aim, SC);
   const bob = moving ? Math.sin(p._ph * 2) * 0.6 : Math.sin(t * 2) * 0.25;
   const body = S.inv && typeof commanderBody === 'function' ? commanderBody(S.inv.eq.armor && S.inv.eq.armor.b, S.inv.eq.pack && S.inv.eq.pack.b) : HUMAN.body;

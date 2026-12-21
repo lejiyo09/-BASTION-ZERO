@@ -523,6 +523,10 @@ function loadGame() {
       try { if (!localStorage.getItem(SAVE_KEY + '_v4_backup')) localStorage.setItem(SAVE_KEY + '_v4_backup', raw); } catch (e) { }
       d = migrateV4(d);
     }
+    if (d.v === 5) { // 총기 개편: 백업 후 버전만 올리고, 총 변환은 invNormalize → faNormalizeInv 가 한다 (같은 저장에 다시 해도 결과 동일)
+      try { if (!localStorage.getItem(SAVE_KEY + '_v5_backup')) localStorage.setItem(SAVE_KEY + '_v5_backup', raw); } catch (e) { }
+      d.v = 6; d.faMigrated = true;
+    }
     if (d.v !== SAVE_VERSION) return false;
     d.sectors = secStoreFrom(d.sectors);
     d.sectors.forEach((s, i) => ensureMeta(i)); // 저장된 새 세계 영토의 메타

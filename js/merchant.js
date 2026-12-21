@@ -19,8 +19,11 @@ function genStock(visit) {
   const bps = ['tesla', 'mortar', 'frost', 'wallR', 'wallE', 'rocket', 'prism', 'harpoon', 'sonic', 'mender', 'minelayer', 'wallF', 'wallC', 'wallB', 'medbay', 'depot', 'hangar', 'pwrcore'].filter(k => STRUCTS[k] && !S.unlocks[k]);
   for (let i = 0; i < 2 && bps.length; i++) { const k = bps.splice(Math.floor(rng() * bps.length), 1)[0]; st.items.push({ id: 'bp:' + k, kind: 'bp', k, name: `설계도: ${STRUCTS[k].name}`, desc: STRUCTS[k].role + ' — 본진에서 등록하면 영구 해금', cost: { scrap: STRUCTS[k].adv ? 300 : 220, crystal: 2 }, n: 1 }); }
   // 장비 1점 (개량~희귀)
-  const gid = pickR(Object.keys(GUN).filter(x => x !== 'scatter')); // 마법 장비는 팔지 않는다 (공명 단조 전용)
-  st.items.push({ id: 'gear', kind: 'gear', k: gid, r: rng() < 0.3 ? 2 : 1, name: `무기: ${WEAPONS[gid].name}`, desc: (GUN[gid] || AUTO[gid]).desc, cost: { scrap: 240, alloy: 3 }, n: 1 });
+  const gid = pickR(FA_ORDER.filter(x => x !== 'rem870')); // 실총 (등급 없음). 마법 장비는 팔지 않는다 (공명 단조 전용)
+  st.items.push({ id: 'gear', kind: 'gear', k: gid, r: 0, name: `무기: ${FA_MODEL[gid].name}`, desc: GUN[gid].desc, cost: { scrap: 240, alloy: 3 }, n: 1 });
+  // 총기 부품 2점
+  const pp = Object.keys(FA_PART).filter(k => !/_std$|_145$/.test(k));
+  for (let i = 0; i < 2; i++) { const k = pickR(pp); if (st.items.some(x => x.k === k)) continue; st.items.push({ id: 'fpart:' + k, kind: 'fpart', k, name: `부품: ${FA_PART[k].name}`, desc: `${FA_SLOT_NAME[FA_PART[k].slot]} — ${faFxText(FA_PART[k])}`, cost: { scrap: 110 + (FA_PART[k].slot === 'optic' || FA_PART[k].slot === 'muzzle' ? 50 : 0) }, n: 1 }); }
   st.items.push({ id: 'ammo', kind: 'ammo', name: '탄약 상자', desc: '경탄 60 · 산탄 20 · 중탄 30 · 특수탄 6', cost: { scrap: 90 }, n: 2 });
   const rel = Object.keys(RELICS).filter(r => !S.relics.includes(r));
   if (rel.length) { const r = pickR(rel); st.items.push({ id: 'relic:' + r, kind: 'relic', k: r, name: `유물: ${RELICS[r].name}`, desc: RELICS[r].desc, cost: { scrap: 420, crystal: 6 }, n: 1 }); }
@@ -79,7 +82,8 @@ function shopBuyItem(id) {
   if (!payOK(it.cost)) return notify('대가가 부족하다.', 'warn');
   const P = S.player;
   if (it.kind === 'bp') { if (S.unlocks[it.k]) return notify('이미 가진 설계도다.', 'info'); if (!bagAdd(newItem('bp', 'struct:' + it.k, 2, { raw: false, src: '떠돌이 상단' }))) return notify('가방이 가득 찼다.', 'warn'); notify('설계도 구매 — 본진(요새 근처)에서 [Tab] 인벤토리로 등록하라.', 'info'); }
-  if (it.kind === 'gear') { const g = newItem('wpn', it.k, it.r, { raw: false, src: '떠돌이 상단' }); if (!bagAdd(g)) return notify('가방이 가득 찼다.', 'warn'); }
+  if (it.kind === 'gear') { const g = newItem('wpn', it.k, it.r, { raw: false, src: '떠돌이 상단' }); if (isFA(g)) g.mag = 0; if (!bagAdd(g)) return notify('가방이 가득 찼다.', 'warn'); }
+  if (it.kind === 'fpart') { if (!bagAdd(faPartItem(it.k, { raw: false, src: '떠돌이 상단' }))) return notify('가방이 가득 찼다.', 'warn'); }
   if (it.kind === 'ammo') { const A = S.inv.ammo; A.light += 60; A.shell += 20; A.heavy += 30; A.special += 6; refreshAmmoHud(); }
   if (it.kind === 'relic') { if (S.relics.includes(it.k)) return; S.relics.push(it.k); refreshStats(); }
   if (it.kind === 'part') S.parts = (S.parts || 0) + 1;
