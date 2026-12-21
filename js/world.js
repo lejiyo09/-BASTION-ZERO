@@ -19,7 +19,7 @@ const sectorOrigin = i => ({ x: (i % GW) * SECT, y: ((i / GW) | 0) * SECT });
 const neighbors = i => { const gx = i % GW, gy = (i / GW) | 0, r = []; if (gx > 0) r.push(i - 1); if (gx < GW - 1) r.push(i + 1); if (gy > 0) r.push(i - GW); if (gy < GH - 1) r.push(i + GW); for (const j of r) if (SECTORS[j] === undefined || (S && S.sectors && S.sectors[j] === undefined)) ensureSector(j); return r; };
 const minutes = () => S.time / 60;
 // 플레이어의 '세계 위치' — 건물 안에 있으면 들어간 입구
-const pWorld = () => (G.ib ? G.ib.back : S.player);
+const pWorld = () => (G.ib ? G.ib.back : G.up ? G.up.back : S.player);
 const CORE_C = sectorCenter(CORE_SECTOR);
 const CHASM_R = 820;
 const CHASM_GAPS = { city: 0, forest: Math.PI, snow: -Math.PI / 2 }; // 중계 장치 방향으로 열린다
@@ -136,6 +136,7 @@ function genPOI() {
   });
   genDungeonPOI(poi);
   genLinkPOI(poi);
+  genUnderpassPOI(poi);
   genTerrPOI(poi);
   forSectors((m, i) => { if (m.outer) secPOI(m, i, mulberry32((S.seed ^ Math.imul(SKEY(i) + 1, 0x9e3779b1)) >>> 0)); });
   G.poi = poi;
@@ -389,7 +390,7 @@ function guideUpdate(tr, rdt) {
 }
 // 화면 밖 목표: 가장자리 화살표 + 거리
 function drawGuideArrow(c) {
-  const tr = S.track || mainGoal(); if (!tr || tr.x === undefined || !G.trRoute || G.dg || G.ib || S.player._down > 0) return;
+  const tr = S.track || mainGoal(); if (!tr || tr.x === undefined || !G.trRoute || G.dg || G.ib || G.up || S.player._down > 0) return;
   const v = viewRect(); if (tr.x > v.x0 && tr.x < v.x1 && tr.y > v.y0 && tr.y < v.y1) return;
   // 화면 밖으로 나가는 첫 경로 지점 방향
   let tx = tr.x, ty = tr.y; for (const p of G.trRoute) { if (p.x < v.x0 || p.x > v.x1 || p.y < v.y0 || p.y > v.y1) { tx = p.x; ty = p.y; break; } }
@@ -466,7 +467,7 @@ function scanRadius() { return (900 + 250 * ((S.story && S.story.scan) || 0)) * 
 function updateFog(dt) {
   G.fogT = (G.fogT || 0) - dt; if (G.fogT > 0) return; G.fogT = 0.3;
   const P = S.player;
-  if (!G.ib) revealCircle(P.x, P.y, 650);
+  if (!G.ib && !G.up) revealCircle(P.x, P.y, 650);
   if (S.story && S.story.flags.scanner) revealCircle(S.fortress.x, S.fortress.y, scanRadius());
   for (const s of S.sectors) if (s.outpost && s.outpost.state === 'active') revealCircle(s.outpost.x, s.outpost.y, 600);
   // 랜드마크·터널 발견
@@ -491,8 +492,9 @@ function saveGame(silent) {
   syncForSave();
   // 던전 안에서 저장하면 위치는 던전 입구로 기록된다 (던전 진행 상황은 저장되지 않음)
   // 건물 안에서 저장하면 위치는 들어간 입구로 기록된다 (건물 탐색 상태는 따로 영구 저장)
-  const P = S.player, keep = G.dg || G.ib ? [P.x, P.y, S.track] : null;
+  const P = S.player, keep = G.dg || G.ib || G.up ? [P.x, P.y, S.track] : null;
   if (keep && G.dg) { const en = dungeonPoi(G.dg.id); P.x = en.x; P.y = en.y + 90; S.track = G.dgStash ? G.dgStash.track : null; }
+  else if (keep && G.up) { upSyncSave(); P.x = G.up.back.x; P.y = G.up.back.y; } // 지하: 지상 위치는 걸은 만큼 움직인 지점, 지하 좌표는 S.up.cur
   else if (keep) { P.x = G.ib.back.x; P.y = G.ib.back.y; }
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(S, function (k, v) { if (k[0] === '_') return undefined; if (k === 'sectors' && this === S) return owSectorsForSave(); return v; }));
@@ -964,6 +966,7 @@ function travelTo(n) {
   if (G.ride || G.carrierRide) return notify('탑승 중에는 빠른 이동을 할 수 없다.', 'warn');
   if (G.dive) return notify('잠수 중에는 빠른 이동을 할 수 없다.', 'warn');
   if (G.ib) leaveBuilding(true);
+  if (G.up) upLeave(G.up.from, 'force');
   const P = S.player;
   P.x = n.x; P.y = n.y; P._iframe = 1.5; G.cam.x = P.x; G.cam.y = P.y; G.flash = 0.6;
   addFx('ring', P.x, P.y, 80, '#7fe0ff'); SFX.play('build');
@@ -983,7 +986,8 @@ function playerDowned() {
     addFx('nova', p.x, p.y, 220, '#ffb347'); notify('불사의 맹세 발동!', 'good'); return;
   }
   if ((p._reviveT || 0) > 0) { p._reviveT = 0; p.hp = G.ps.maxhp * 0.5; p._iframe = 2; addFx('nova', p.x, p.y, 160, '#ff5a7a'); notify('긴급 소생 주사 발동 — 그 자리에서 일어났다!', 'good'); return; }
-  if (G.ib) { G.ibExitReq = 'down'; p.x = G.ib.back.x; p.y = G.ib.back.y; } // 건물 안: 입구 기준으로 처리하고 프레임 끝에 밖으로
+  if (G.ib) { G.ibExitReq = 'down'; p.x = G.ib.back.x; p.y = G.ib.back.y; }
+  if (G.up) { const en = G.up.ends[G.up.from] || G.up.ends.A; G.upExitReq = 'down'; p.x = en.x; p.y = en.y + 80; } // 지하: 들어온 출입구 기준으로 처리하고 프레임 끝에 지상으로 // 건물 안: 입구 기준으로 처리하고 프레임 끝에 밖으로
   si = sectorAt(p.x, p.y); sec = S.sectors[si];
   const dropN = S.inv ? onDownedLoot(p.x, p.y) : 0;
   if (G.dg) { const en = dungeonPoi(G.dg.id); G.dgExitReq = 'down'; p.x = en.x; p.y = en.y + 90; } // 던전: 입구 기준으로 처리하고 프레임 끝에 귀환

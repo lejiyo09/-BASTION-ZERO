@@ -73,7 +73,7 @@ function diveDeposit(cargo, mul) {
 // ---------- 시작 · 종료 ----------
 function diveStart(mode, from, at) {
   const P = S.player, D = S.deep;
-  if (G.dive || G.ride || G.carrierRide || G.drive || G.dg || G.ib) return;
+  if (G.dive || G.ride || G.carrierRide || G.drive || G.dg || G.ib || G.up) return;
   const gk = mode === 'sub' ? diveSubGear() : diveSwimGear(); if (!gk) return notify('잠수 장비가 없다. 항구 부두에서 구입할 수 있다.', 'warn');
   const g = DIVE_GEAR[gk];
   if (g.sub && D.hull !== null && D.hull <= 0) return notify('잠수정 선체가 파손되어 있다. 부두에서 수리해야 한다.', 'warn');

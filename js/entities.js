@@ -149,6 +149,7 @@ function shardBurst(x, y, dmg) {
 }
 function killEnemy(e, elem, src, o) {
   e.dead = true;
+  if (e.up) upOnKill(e);
   const d = ENEMIES[e.type];
   S.stats.kills++;
   S.codex[e.type] = S.codex[e.type] || { seen: 0, kills: 0 }; S.codex[e.type].kills++;
@@ -377,13 +378,13 @@ function updatePlayer(dt) {
   P._moving = l > 0.1;
   const hz = G.drive || G.dive ? null : hazAt(P.x, P.y); // 정찰 차량: 험지 둔화 · 피해 없음
   const bogFree = ps.fx && ps.fx.bio;
-  let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P) * (G.dg ? dgSlowMul(P) : 1) * ((P._chillT || 0) > 0 ? 0.7 : 1);
+  let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P) * (G.dg ? dgSlowMul(P) : 1) * (G.up ? upSlowMul(P) : 1) * ((P._chillT || 0) > 0 ? 0.7 : 1);
   if (P._chillT > 0) P._chillT -= dt;
   sp *= vehSpeedMul() * diveSpeedMul() * ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
   P._hasteT = Math.max(0, (P._hasteT || 0) - dt);
   if (P._dash > 0) { P._dash -= dt; sp = 820; mx = P._dx; my = P._dy; if (Math.random() < 0.8) addFx('smoke', P.x, P.y, 10, 'rgba(200,190,170,0.5)'); }
   if (G.ride || G.carrierRide) { const rp = G.ride ? civRidePos() : { x: S.fortress.x, y: S.fortress.y + FORT_HH * 0.3 }; if (rp) { P.x = rp.x; P.y = rp.y; } P._moving = false; P._dash = 0; } // 탑승 중: 열차 · 배와 함께 이동
-  else { P.x = clamp(P.x + mx * sp * dt, 20, (G.ib ? PHYS : WORLD) - 20); P.y = clamp(P.y + my * sp * dt, 20, WORLD - 20); }
+  else { P.x = clamp(P.x + mx * sp * dt, 20, (G.ib || G.up ? PHYS : WORLD) - 20); P.y = clamp(P.y + my * sp * dt, 20, WORLD - 20); }
   if (P._moving) P._lastDir = Math.atan2(my, mx);
   // 조준
   const mw = screenToWorld(INPUT.mx, INPUT.my);
@@ -1098,7 +1099,7 @@ function updatePickups(dt) {
     const p = G.pickups[i]; p.t += dt;
     p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy *= 0.9;
     // 거점 코어·요새·시설·바위 위에 떨어진 전리품은 밖으로 밀어낸다 (닿을 수 없어 줍지 못하던 문제)
-    if (p.k === 'item' && !p.solidOk && p.t > 0.4 && !G.ib) { p.solidOk = true; collide(p, 12, 'player'); } // 한 번만 (장비 아이템)
+    if (p.k === 'item' && !p.solidOk && p.t > 0.4 && !G.ib && !G.up) { p.solidOk = true; collide(p, 12, 'player'); } // 한 번만 (장비 아이템)
     if (P._down) continue;
     const dd = d2(p.x, p.y, P.x, P.y);
     if (p.k === 'item') { // 장비는 끌려오지 않는다 — 직접 걸어가 줍는다 (가방이 차 있으면 3초 뒤 재시도)

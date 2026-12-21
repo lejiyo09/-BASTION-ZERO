@@ -80,7 +80,7 @@ function navSetWindow(ox, oy) {
   return true;
 }
 function navCheckWindow() {
-  if (G.dg || G.ib || !S) return;
+  if (G.dg || G.ib || G.up || !S) return;
   const P = S.player, m = 14000;
   const inLeg = P.x >= LOX - 4000 && P.x < LOX + LEGW + 4000 && P.y >= LOY - 4000 && P.y < LOY + LEGW + 4000;
   const legWin = NWX === LOX - 2000 && NWY === LOY - 2000;

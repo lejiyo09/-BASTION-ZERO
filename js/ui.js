@@ -135,6 +135,7 @@ function updateHud(dt) {
     $('secown').textContent = '던전'; $('secown').className = 'own enemy';
     $('thfill').style.width = G.dg.tier + '%'; $('thtxt').textContent = `위협 ${Math.round(G.dg.tier)} · 방 ${G.dg.room}/3`;
   } else if (G.ib) interiorHud();
+  else if (G.up) upHud();
   else {
   const si = sectorAt(P.x, P.y), sec = S.sectors[si];
   $('secname').textContent = SECTORS[si].name;
@@ -152,7 +153,7 @@ function updateHud(dt) {
   setCd('ab_b', S.recallT / 90);
   $('ab_e').classList.toggle('on', !!G.beacon);
   // 보스/수호자 바
-  const boss = G.dgBoss && !G.dgBoss.dead ? G.dgBoss : G.ibBoss && !G.ibBoss.dead && !G.ibBoss.dorm ? G.ibBoss : G.boss && !G.boss.dead ? G.boss : G.queen && !G.queen.dead && !G.dg && !G.ib ? G.queen : G.guardian && !G.guardian.dead ? G.guardian : G.core && !G.core.dead ? G.core : null;
+  const boss = G.dgBoss && !G.dgBoss.dead ? G.dgBoss : G.ibBoss && !G.ibBoss.dead && !G.ibBoss.dorm ? G.ibBoss : G.boss && !G.boss.dead ? G.boss : G.queen && !G.queen.dead && !G.dg && !G.ib && !G.up ? G.queen : G.guardian && !G.guardian.dead ? G.guardian : G.core && !G.core.dead ? G.core : null;
   const bb = $('bossbar');
   if (boss) {
     bb.style.display = 'block';
@@ -321,7 +322,7 @@ function drawWorldMapTo(g, W, opt) {
   // 추적 경로
   const P = pWorld(), tr = S.track || mainGoal();
   if (tr && tr.x !== undefined) {
-    const route = G.trRoute && !G.dg && !G.ib ? G.trRoute : null;
+    const route = G.trRoute && !G.dg && !G.ib && !G.up ? G.trRoute : null;
     g.strokeStyle = '#9fe6ff'; g.lineWidth = big ? 2.5 : 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(P.x * sc, P.y * sc);
     for (const p of route || [tr]) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]);
     g.strokeStyle = '#9fe6ff'; g.beginPath(); g.arc(tr.x * sc, tr.y * sc, 6 * R, 0, TAU); g.stroke(); g.lineWidth = 1;
@@ -329,6 +330,7 @@ function drawWorldMapTo(g, W, opt) {
   g.fillStyle = '#fff'; g.beginPath(); g.arc(P.x * sc, P.y * sc, (tier < 2 ? 4 : 3) * R, 0, TAU); g.fill(); g.strokeStyle = '#000'; g.stroke();
   if (!big) { const v = viewRect(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.strokeRect(v.x0 * sc, v.y0 * sc, (v.x1 - v.x0) * sc, (v.y1 - v.y0) * sc); }
   resMapOverlay(g, sc, R, big);
+  upMapOverlay(g, sc, R, big);
   if (opt && opt.sel !== undefined) { const o = sectorOrigin(opt.sel); g.strokeStyle = '#ffd36a'; g.lineWidth = 3; g.strokeRect(o.x * sc + 1.5, o.y * sc + 1.5, Math.max(4, SECT * sc - 3), Math.max(4, SECT * sc - 3)); g.lineWidth = 1; }
   g.restore();
   if (big) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(8, W - 26, 210, 20); g.fillStyle = '#ffd36a'; g.font = '12px "Noto Sans KR",sans-serif'; g.textAlign = 'left'; g.fillText(`${['세계', '대륙', '지역', '현장'][tier]} 지도 · 폭 ${Math.round(win.s / 1000)}k`, 14, W - 11); }
@@ -368,7 +370,7 @@ function mapWin() {
 const MINI_WIN = 7000;
 function drawMinimap(dt) {
   mmT -= dt; if (mmT > 0) return; mmT = 0.25;
-  const c = $('minimap'); if (G.dg) return drawDungeonMap(c.getContext('2d'), c.width); if (G.ib) return drawInteriorMap(c.getContext('2d'), c.width);
+  const c = $('minimap'); if (G.dg) return drawDungeonMap(c.getContext('2d'), c.width); if (G.ib) return drawInteriorMap(c.getContext('2d'), c.width); if (G.up) return drawUpMap(c.getContext('2d'), c.width);
   const P = S.player, s = MINI_WIN;
   drawWorldMapTo(c.getContext('2d'), c.width, { win: { x0: clamp(P.x - s / 2, 0, WORLD - s), y0: clamp(P.y - s / 2, 0, WORLD - s), s } });
 }
@@ -695,6 +697,7 @@ function findInteract() {
   const P = S.player; if (P._down) return null;
   if (G.dg) return dungeonInteract();
   if (G.ib) return interiorInteract();
+  if (G.up) return upInteract();
   let best = null, bd = 1e12;
   const cand = (x, y, r, label, act, hold) => { const dd = d2(x, y, P.x, P.y); if (dd < r * r && dd < bd) { bd = dd; best = { x, y, label, act, hold }; } };
   if (G.ride) { civRideInteract(cand); return best; }

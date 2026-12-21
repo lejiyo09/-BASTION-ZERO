@@ -177,7 +177,7 @@ function civShips() {
 function civPierCity(x, y) { for (const c of ATLAS.CITIES) { if (!c.port || Math.abs(c.x - x) > 15000 || Math.abs(c.y - y) > 15000) continue; const L = civLayout(c); if (L.pierEnd && d2(x, y, L.pierEnd.x, L.pierEnd.y) < 500 * 500) return c; } return null; }
 function civNearCity(x, y, pad) { for (const c of ATLAS.CITIES) if (d2(x, y, c.x, c.y) < (c.r + (pad || 0)) ** 2) return c; return null; }
 function civLocal(dt) {
-  if (G.dg || G.ib) return;
+  if (G.dg || G.ib || G.up) return;
   const P = pWorld(), c = civNearCity(P.x, P.y, 2500);
   if (!c) { if (G.civN) G.civN = null; return; }
   const q = civCity(c.id);
@@ -376,7 +376,7 @@ function civVoyageEvent(t) {
 }
 // ---------- 그리기 ----------
 function civDrawGround(c, v) { // 도로 · 광장 · 부두 · 철로 (지면)
-  if (G.dg || G.ib) return;
+  if (G.dg || G.ib || G.up) return;
   for (const C of ATLAS.CITIES) {
     if (C.x + C.r + 3000 < v.x0 || C.x - C.r - 3000 > v.x1 || C.y + C.r + 3000 < v.y0 || C.y - C.r - 3000 > v.y1) continue;
     const L = civLayout(C);
@@ -399,7 +399,7 @@ function civDrawGround(c, v) { // 도로 · 광장 · 부두 · 철로 (지면)
   }
 }
 function civDraw(c, v) { // 건물 · 방벽 · 시설 표지 · 주민 · 열차 · 배
-  if (G.dg || G.ib) return;
+  if (G.dg || G.ib || G.up) return;
   const obs = OBST.grid.query((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, Math.max(v.x1 - v.x0, v.y1 - v.y0) / 2 + 400, G.tmpCv || (G.tmpCv = []));
   for (const o of obs) {
     if (o.kind === 'cwall') { const w = o.cw; c.save(); c.translate(w.x, w.y); c.rotate(w.a); c.fillStyle = '#3e3a36'; c.fillRect(-w.w / 2, -w.h / 2, w.w, w.h); c.fillStyle = '#5a5650'; c.fillRect(-w.w / 2, -w.h / 2, w.w, 12); c.restore(); continue; }

@@ -31,7 +31,7 @@ function secHasBase(i) { return allBases().some(b => b.sec === i); }
 // ---------- 설치 검사 ----------
 function baseCheck(x, y) {
   const P = S.player;
-  if (G.dg || G.ib) return { ok: false, why: '실내에서는 지을 수 없다' };
+  if (G.dg || G.ib || G.up) return { ok: false, why: '실내에서는 지을 수 없다' };
   if (S.story.ch === 0) return { ok: false, why: '프롤로그를 마친 뒤 건설할 수 있다' };
   if (x < 200 || y < 200 || x > WORLD - 200 || y > WORLD - 200) return { ok: false, why: '범위 밖' };
   if (d2(x, y, P.x, P.y) > 500 * 500) return { ok: false, why: '플레이어와 너무 멀다' };
@@ -48,7 +48,7 @@ function baseCheck(x, y) {
   return { ok: true };
 }
 function startBasePlace() {
-  if (G.dg || G.ib) { notify('실내에서는 거점을 지을 수 없다.', 'warn'); return; }
+  if (G.dg || G.ib || G.up) { notify('실내에서는 거점을 지을 수 없다.', 'warn'); return; }
   G.build = null; G.basePlace = !G.basePlace;
   if (G.basePlace) notify(`거점 건설 — 좌클릭: 설치 (고철 ${BASE_COST}) · 우클릭/Esc: 취소`, 'info');
 }

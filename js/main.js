@@ -92,7 +92,7 @@ cv.addEventListener('mousedown', e => {
   if (G.wheel) { e.preventDefault(); closeWheel(e.button !== 2); return; }
   if (e.button === 1) { e.preventDefault(); openWheel(); return; }
   const w = screenToWorld(INPUT.mx, INPUT.my);
-  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else if (G.beaconPlace) G.beaconPlace = null; else if (!G.dg && !G.ib && (beaconRight(w) || tcmdRight(w))) { } else placeBeacon(w.x, w.y); return; }
+  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else if (G.beaconPlace) G.beaconPlace = null; else if (!G.dg && !G.ib && !G.up && (beaconRight(w) || tcmdRight(w))) { } else placeBeacon(w.x, w.y); return; }
   if (e.button !== 0) return;
   if (G.basePlace) { placeBase(w.x, w.y); return; }
   if (G.beaconPlace) { placeBaseBeacon(w.x, w.y); return; }
@@ -104,7 +104,7 @@ cv.addEventListener('mousedown', e => {
   const P = S.player;
   G.mouseAim = true;
   // 입력 우선순위: 포탑 · 시설 선택이 사격보다 먼저
-  if (!G.dg && !G.ib && !P._down) { const bcx = beaconAt(w.x, w.y); if (bcx) { openPanel('beacon', bcx.beaconId); return; } if (tcmdClick(w)) return; }
+  if (!G.dg && !G.ib && !G.up && !P._down) { const bcx = beaconAt(w.x, w.y); if (bcx) { openPanel('beacon', bcx.beaconId); return; } if (tcmdClick(w)) return; }
   // 손에 든 총이 있고 교전 중이면 클릭은 사격 우선 (시설 관리는 [F])
   const gun = S.inv ? !!handGun() : P.weapons.some(x => WEAPONS[x.id].aim === 'manual');
   if (gun && !P._down && nearestEnemy(P.x, P.y, 560)) { if (G.panel) closePanel(); G.firing = true; G.firePress = true; return; }
@@ -135,7 +135,7 @@ function startGame(fromSave, weapon) {
   G.enemies = []; G.projs = []; G.pickups = []; G.fx = []; G.bolts = []; G.texts = []; G.patches = []; G.clouds = []; G.tele = []; G.mines = []; G.events = []; G.radio = []; G.radioCur = null;
   G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
   if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0 }); S.ground = []; }
-  G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null;
+  G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null; G.up = null; G.upExitReq = null;
   G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.basePlace = false; G.beaconPlace = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.timeScale = 1;
   timers.length = 0;
   refreshStats();
@@ -148,6 +148,7 @@ function startGame(fromSave, weapon) {
   computePower();
   buildFortressSprite(S.fortress.up);
   spawnAllNests();
+  if (fromSave) upResume(); else if (S.up) S.up.cur = null; // 지하에서 저장했다면 같은 터널 · 같은 지점으로
   G.barKnown = null; buildHud();
   if (!fromSave) { radio('lumen', '…'); G.pendingRadio = [['cmd', '(요새가 조용하다. 동력이 끊겨 있다. 왼쪽 해치에 동력실이 있다.)']]; }
   if (S._migrated) { delete S._migrated; }
@@ -180,7 +181,7 @@ function newGameStart() {
 function update(dt, rdt) {
   G.t += dt; S.time += dt;
   const P = S.player;
-  if (!G.dg && !G.ib && !G.ride && !G.carrierRide && !(G.dive && G.dive.mode === 'sub')) { navCheckWindow(); owTick(dt); }
+  if (!G.dg && !G.ib && !G.up && !G.ride && !G.carrierRide && !(G.dive && G.dive.mode === 'sub')) { navCheckWindow(); owTick(dt); }
   if (G.navDirty) rebuildNav();
   G.eGrid.clear(); for (const e of G.enemies) if (!e.dead) G.eGrid.add(e);
   G.sGrid.clear(); if (!G.dg) for (const s of S.structs) G.sGrid.add(s);
@@ -199,6 +200,7 @@ function update(dt, rdt) {
   updateFx(dt);
   updateChannel(dt);
   if (G.ib) updateInterior(dt);
+  if (G.up) updateUnderpass(dt);
   S.recallT = Math.max(0, S.recallT - dt);
   if (G.beacon) { G.beacon.t += dt; if (G.beacon.jamT > 0) G.beacon.jamT -= dt; if (hasTrait('beaconpulse')) { G.beacon.pulse -= dt; if (G.beacon.pulse <= 0) { G.beacon.pulse = 2; const el = mainElem(), r = G.ps.beaconR * 0.7; addFx('ring', G.beacon.x, G.beacon.y, r, ELEM[el].color); queryEnemies(G.beacon.x, G.beacon.y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, G.beacon.x, G.beacon.y) < r * r) hurtEnemy(e, 25 + P.lv * 2, el, 'p', { sx: G.beacon.x, sy: G.beacon.y }); }); } } }
   if (!dg) {
@@ -210,6 +212,7 @@ function update(dt, rdt) {
   } else { updateRadio(dt); if (G.dg) updateDungeon(dt); }
   if (G.dgExitReq) exitDungeon(G.dgExitReq);
   if (G.ibExitReq) { G.ibExitReq = null; leaveBuilding(true); }
+  if (G.upExitReq && G.up) { const w = G.upExitReq; G.upExitReq = null; upLeave(G.up.from, w); }
   G.interact = findInteract();
 }
 
@@ -367,6 +370,7 @@ function render(rdt) {
   let obs = G.tmp3 || (G.tmp3 = []); obs.length = 0;
   if (G.dg) { drawDungeonFloor(c, v); drawResidents(c, v); }
   else if (G.ib) { drawInteriorFloor(c, v); drawResidents(c, v); }
+  else if (G.up) { drawUpFloor(c, v); drawResidents(c, v); }
   else {
   // 생물군계 지형 타일
   const lo = z * DPR <= 1.3;
@@ -482,7 +486,7 @@ function render(rdt) {
   }
   // 입체 장애물(바위·나무·첨탑·결정·산맥·랜드마크): 유닛 위에 그려 깊이감
   if (G.dg) drawDungeonWalls(c, v);
-  if (!G.dg && !G.ib) drawBuildings(c, v);
+  if (!G.dg && !G.ib && !G.up) drawBuildings(c, v);
   drawWorldEvents(c, v); drawPrologue(c, v); drawTerrPOI(c, v);
   for (const o of obs) {
     if (!o.c || o.kind === 'chasm') continue;
@@ -507,6 +511,7 @@ function render(rdt) {
   // 효과
   drawFx(c, v);
   if (G.ib) drawInteriorOverlay(c, v);
+  if (G.up) drawUpOverlay(c, v);
   // 보스 예고
   for (const t of G.tele) {
     const k = 1 - t.t / t.t0;
@@ -523,10 +528,10 @@ function render(rdt) {
   drawCommandWorld(c);
   drawCrosshair(c);
   // 탐사 안개 (40×40 저해상도 → 확대하면 부드러운 경계)
-  if (!G.dg && !G.ib) { c.imageSmoothingEnabled = true; c.drawImage(fogCanvas(), NWX, NWY, NAVWIN, NAVWIN); }
+  if (!G.dg && !G.ib && !G.up) { c.imageSmoothingEnabled = true; c.drawImage(fogCanvas(), NWX, NWY, NAVWIN, NAVWIN); }
   // 추적 경로 표시
   const tr = S.track || mainGoal();
-  if (tr && tr.x !== undefined && !(P._down > 0) && !G.dg && !G.ib) {
+  if (tr && tr.x !== undefined && !(P._down > 0) && !G.dg && !G.ib && !G.up) {
     guideUpdate(tr, rdt);
     // 바닥 경로: 흐르는 점선 + 얇은 중심선 (지형을 돌아가는 실제 길)
     c.lineCap = 'round'; c.lineJoin = 'round';

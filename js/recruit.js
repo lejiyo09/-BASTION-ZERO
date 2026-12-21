@@ -71,7 +71,7 @@ function recruitHome(w) {
   return w.sec !== undefined && S.sectors[w.sec].outpost && S.sectors[w.sec].outpost.state === 'active' ? w.sec : 'f';
 }
 function updateRecruits(dt) {
-  const R = S.recruit; if (!R || !R.walkers.length || G.dg || G.ib) return;
+  const R = S.recruit; if (!R || !R.walkers.length || G.dg || G.ib || G.up) return;
   for (let k = R.walkers.length - 1; k >= 0; k--) {
     const w = R.walkers[k];
     if (w.delay > 0) { w.delay -= dt; continue; }
@@ -97,7 +97,7 @@ function updateRecruits(dt) {
   }
 }
 function drawRecruits(c, v) {
-  const R = S.recruit; if (!R || !R.walkers.length || G.dg || G.ib) return;
+  const R = S.recruit; if (!R || !R.walkers.length || G.dg || G.ib || G.up) return;
   for (const w of R.walkers) {
     if (w.delay > 0 || w.x < v.x0 - 40 || w.x > v.x1 + 40 || w.y < v.y0 - 40 || w.y > v.y1 + 40) continue;
     const fake = { id: +(w.cid.split('_')[1] || 0) + 3, job: w.job };

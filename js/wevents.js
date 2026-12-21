@@ -274,7 +274,7 @@ function wevRescue(ev) {
 
 // ---------- 그리기 ----------
 function drawWorldEvents(c, v) {
-  if (!S.wev || G.ib || G.dg) return;
+  if (!S.wev || G.ib || G.dg || G.up) return;
   for (const ev of S.wev.list) {
     if (ev.dead || ev.x < v.x0 - 300 || ev.x > v.x1 + 300 || ev.y < v.y0 - 300 || ev.y > v.y1 + 300) continue;
     const x = ev.x, y = ev.y;

@@ -208,7 +208,7 @@ function updateEscort(r, dt) {
   escortFight(r, dt);
   // 출발한 기지에서 충분히 멀어져야 다른 기지 배치 대상이 된다
   if (!E.left && E.from != null) { const hp = homePos(E.from); if (d2(r._x, r._y, hp.x, hp.y) > 800 * 800) E.left = true; }
-  E.chk = (E.chk || 0) - dt; if (E.chk > 0 || G.ib || G.dg) return; E.chk = 0.5;
+  E.chk = (E.chk || 0) - dt; if (E.chk > 0 || G.ib || G.dg || G.up) return; E.chk = 0.5;
   for (const h of residentHomes()) {
     if (!E.left && String(h) === String(E.from)) continue;
     const hp = homePos(h);

@@ -37,7 +37,7 @@ function queenSpot() {
   return (G.qSpot = c);
 }
 function updateQueenSpawn() {
-  if (G.dg || G.ib) return;
+  if (G.dg || G.ib || G.up) return;
   queenNormalize();
   if (S.queen.dead) return;
   const P = S.player, c = queenSpot();

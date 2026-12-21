@@ -312,7 +312,7 @@ function genTerrPOI(poi) {
   });
 }
 function tpoiInteracts(cand) {
-  if (G.dg || G.ib) return;
+  if (G.dg || G.ib || G.up) return;
   S.tpoi = S.tpoi || {};
   const P = S.player;
   for (const p of G.poi) {
@@ -354,7 +354,7 @@ function tpoiSprite(kind) {
   });
 }
 function drawTerrPOI(c, v) {
-  if (G.dg || G.ib || !G.poi) return;
+  if (G.dg || G.ib || G.up || !G.poi) return;
   S.tpoi = S.tpoi || {};
   for (const p of G.poi) {
     if (p.k !== 'tpoi' || S.tpoi[p.id] || p.x < v.x0 - 80 || p.x > v.x1 + 80 || p.y < v.y0 - 80 || p.y > v.y1 + 80) continue;

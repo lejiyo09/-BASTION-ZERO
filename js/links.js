@@ -104,7 +104,7 @@ function railNormalize() { S.rails = S.rails || {}; }
 function railStations(line) { return G.poi.filter(p => p.k === 'rail' && p.line === line).sort((a, b) => a.idx - b.idx); }
 function updateLinks(dt) {
   if (!S.rails) railNormalize();
-  const P = S.player; if (G.ib || G.dg) return;
+  const P = S.player; if (G.ib || G.dg || G.up) return;
   G.linkT = (G.linkT || 0) - dt; if (G.linkT > 0) return; G.linkT = 0.5;
   for (const p of G.poi) if (p.k === 'rail' && !S.rails[p.id] && d2(p.x, p.y, P.x, P.y) < 420 * 420) {
     S.rails[p.id] = true;
@@ -147,7 +147,7 @@ function strokePoly(c, pts, v, pad) {
   c.stroke();
 }
 function drawLinks(c, v) {
-  if (!G.roads || G.dg || G.ib) return;
+  if (!G.roads || G.dg || G.ib || G.up) return;
   c.lineCap = 'round'; c.lineJoin = 'round';
   // 도로: 갓길 → 포장 → 차선
   c.strokeStyle = 'rgba(60,52,44,0.55)'; c.lineWidth = ROAD_W + 26; for (const p of G.roads) strokePoly(c, p, v, 200);
@@ -173,7 +173,7 @@ function drawLinks(c, v) {
 }
 // 다리는 협곡(장애물) 위에 그려야 하므로 장애물 다음에 호출
 function drawBridges(c, v) {
-  if (!G.bridges || G.dg || G.ib) return;
+  if (!G.bridges || G.dg || G.ib || G.up) return;
   for (const b of G.bridges) {
     if (b.x < v.x0 - 400 || b.x > v.x1 + 400 || b.y < v.y0 - 400 || b.y > v.y1 + 400) continue;
     c.save(); c.translate(b.x, b.y); c.rotate(b.a);

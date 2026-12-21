@@ -66,7 +66,7 @@ function tcmdRight(w) {
 
 // ---------- 그리기 ----------
 function drawTurretCmd(c) {
-  if (G.dg || G.ib) return;
+  if (G.dg || G.ib || G.up) return;
   const w = screenToWorld(INPUT.mx, INPUT.my);
   const hov = !G.build && !G.basePlace && !anyModal() ? structAt(w.x, w.y, 4) : null;
   G.hoverS = hov;

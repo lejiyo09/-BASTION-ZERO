@@ -86,7 +86,7 @@ function updateBaseBeacons(dt) {
 
 // ---------- 그리기 ----------
 function drawBaseBeacons(c, v) {
-  if (G.dg || G.ib) return;
+  if (G.dg || G.ib || G.up) return;
   const sel = G.panel && G.panel.kind === 'beacon' ? beaconById(G.panel.data) : null;
   const ss = typeof selTurret === 'function' ? selTurret() : null, sLink = ss ? linkedBeacon(ss) : null;
   for (const bc of allBaseBeacons()) {

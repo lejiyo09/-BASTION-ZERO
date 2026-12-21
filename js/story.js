@@ -249,8 +249,10 @@ function storyInteracts(cand) {
     const id = ls.id + ':' + j; if (st.got[id]) continue;
     const p = poiOf('record', id); cand(p.x, p.y, 80, `[F] 기록 장치 해독 (유지)`, () => startChannel(1.2, '기록 장치 해독 중…', () => takeRecord(ls, j)), true);
   }
+  for (const p of G.poi) if (p.k === 'upexit' && S.tunnels[p.id] && S.up && S.up.t[p.id] && S.up.t[p.id].ex[p.letter]) cand(p.x, p.y, 80, `[F] 지하 통로 보조 출구로 내려가기: ${UP_DEF[UP_TPL[p.id]].short} (유지)`, () => startChannel(1, '지하로 내려가는 중…', () => upEnter(p.id, p.letter)), true);
   for (const p of G.poi) if (p.k === 'tunnel' && S.tunnels[p.id]) {
     const other = G.poi.find(q => q.k === 'tunnel' && q.id === p.id && q !== p);
+    if (upIs(p.id)) { const L = Object.entries(upEnds(p.id)).find(([, q]) => q === p)[0]; cand(p.x, p.y, 90, `[F] 지하 통로 진입: ${UP_DEF[UP_TPL[p.id]].short} — 걸어서 ${SECTORS[other.sec].name} 방면 (유지)`, () => startChannel(1, '지하로 내려가는 중…', () => upEnter(p.id, L)), true); continue; } // A5: 순간이동 대신 실제 지하 통로
     cand(p.x, p.y, 90, `[F] ${TUNNEL_NAME[p.id]} — ${SECTORS[other.sec].name}(으)로 (유지)`, () => startChannel(1.5, '지하 통로로 이동 중…', () => { const P = S.player; P.x = other.x; P.y = other.y + 80; G.cam.x = P.x; G.cam.y = P.y; G.flash = 0.8; SFX.play('dash'); }), true);
   }
 }

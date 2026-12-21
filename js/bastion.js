@@ -173,7 +173,7 @@ function vehSpeedMul() { return G.drive ? VEH_SPD * (vehTaeo() ? 1.2 : 1) : 1; }
 function vehTick(dt) {
   const V = S.veh; if (!V || !G.drive) return;
   const P = S.player; V.x = P.x; V.y = P.y;
-  if (G.dg || G.ib) { G.drive = false; return; }
+  if (G.dg || G.ib || G.up) { G.drive = false; return; }
   // 자원 줍기: 운전 중 폐허 탐색으로 얻은 자원 일부는 화물칸에 (소량 화물)
   G.vehScanT = (G.vehScanT || 0) - dt;
   const mv = P._moving; if (mv) G.vehOdo = (G.vehOdo || 0) + dt * 60;
