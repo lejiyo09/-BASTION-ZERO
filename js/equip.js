@@ -204,6 +204,9 @@ function wStats(it) {
   if (!['spear', 'censer', 'scatter'].includes(it.b)) mul *= 1 + 0.12 * (m.lv - 1);
   if ((P._dashBuffT || 0) > 0) mul *= 1 + affV(it, 'dash') / 100;
   if (RS('weaponlab')) mul *= 1.15;
+  // 곱연산 상한(A2): 등급·내구·옵션·단조·숙련·연구가 겹친 배율이 4.5배를 넘으면 넘는 부분은 절반만 반영
+  if (mul > WMUL_SOFTCAP) mul = WMUL_SOFTCAP + (mul - WMUL_SOFTCAP) * 0.5;
+  if (AUTO[it.b]) mul *= autoBalMul(it.b); // A2 마법 장비 피해 하향 (balance.js)
   const rate = (1 + affV(it, 'rate') / 100 + (hasMod(it, 'm_rate') ? 0.15 : 0)) * ((P._stimT || 0) > 0 ? 1.2 : 1);
   return { mul, cdm: 1 / rate, crit: (affV(it, 'crit') + (hasMod(it, 'm_lens') ? 12 : 0)) / 100, lv: m.lv, evo: m.evo,
     rangeM: 1 + affV(it, 'range') / 100 + (hasMod(it, 'm_amp') ? 0.2 : 0), chainX: affV(it, 'chain') + (hasMod(it, 'm_amp') ? 1 : 0),
@@ -367,9 +370,9 @@ function fireGun(it, st, k) {
     switch (it.b) {
       case 'scatter': {
         const lv = ws.lv;
-        if (it.sp === 'slug') { shot(aim, { kind: 'slug', dmg: (8 + 3 * lv) * 5 * ws.mul, pierce: 3, kb: 120, sp: 1300, vx: Math.cos(aim) * 1300, vy: Math.sin(aim) * 1300, life: 0.5, r: 6 }); break; }
+        if (it.sp === 'slug') { shot(aim, { kind: 'slug', dmg: (8 + 3 * lv) * 5 * ws.mul * (d.balM || 1), pierce: 3, kb: 120, sp: 1300, vx: Math.cos(aim) * 1300, vy: Math.sin(aim) * 1300, life: 0.5, r: 6 }); break; }
         const n = 5 + lv + (it.sp === 'wide' ? 4 : 0), spr = (st.spread || 0.55) * (it.sp === 'wide' ? 1.4 : 1);
-        for (let i = 0; i < n; i++) { const aa = aim + jit + (i / (n - 1) - 0.5) * spr + rand(-0.04, 0.04), sp = rand(640, 760); shot(aa, { kind: 'pellet', vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, r: 5, dmg: (8 + 3 * lv) * ws.mul, kb: it.sp === 'wide' ? 140 : 70, pierce: ws.evo ? 3 : affV(it, 'pierce'), shatter: ws.evo }); }
+        for (let i = 0; i < n; i++) { const aa = aim + jit + (i / (n - 1) - 0.5) * spr + rand(-0.04, 0.04), sp = rand(640, 760); shot(aa, { kind: 'pellet', vx: Math.cos(aa) * sp, vy: Math.sin(aa) * sp, r: 5, dmg: (8 + 3 * lv) * ws.mul * (d.balM || 1), kb: it.sp === 'wide' ? 140 : 70, pierce: ws.evo ? 3 : affV(it, 'pierce'), shatter: ws.evo }); }
         G.shake = Math.max(G.shake, 2.5); SFX.play('scatter'); break;
       }
       case 'launcher': {
@@ -401,7 +404,7 @@ function fireGun(it, st, k) {
         if (it.b === 'revolver') o = { dmg: d.dmg * ws.mul * (it.sp === 'magnum' ? 1.6 : 1), weak: d.weak, wz: d.wz, pierce: (it.sp === 'pierce' ? 2 : 0) + affV(it, 'pierce'), r: 5 };
         if (it.b === 'battle') { o = { weak: it.sp === 'scope' ? 2.0 : d.weak, wz: d.wz, life: d.life * (it.sp === 'scope' ? 1.4 : 1) }; if (it.sp === 'elem') { const el = ['fire', 'ice', 'bolt'][(wrt(it).ec = ((wrt(it).ec || 0) + 1) % 3)]; o.elem = el; if (el === 'fire') o.burnD = d.dmg * 0.3; if (el === 'bolt') o.onHit = (b, e) => chainLightning(e.x, e.y, 1, b.dmg * 0.5, 'p', null); } }
         if (it.b === 'mg' && it.sp === 'ap') o = { pierce: 1 + affV(it, 'pierce'), dmg: d.dmg * ws.mul * 1.2 };
-        if (it.b === 'sniper') o = { kind: 'snipe', weak: it.sp === 'weak' ? 3 : d.weak, wz: d.wz * (it.sp === 'weak' ? 1.5 : 1), ap: it.sp === 'ap', heavyM: it.sp === 'ap' ? 1.5 : 1, r: 5 };
+        if (it.b === 'sniper') o = { kind: 'snipe', weak: it.sp === 'weak' ? 3 : d.weak, wz: d.wz * (it.sp === 'weak' ? 1.5 : 1), ap: it.sp === 'ap', heavyM: (it.sp === 'ap' ? 1.5 : 1) * (d.heavyM || 1), r: 5 };
         shot(a, o);
         SFX.play(it.b === 'sniper' ? 'scatter' : 'shot');
       }
@@ -449,7 +452,7 @@ const AUTO_FN = {
         for (const t of tg) {
           const a = Math.atan2(t.y - P.y, t.x - P.x);
           proj({ kind: 'spear', x: P.x, y: P.y, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, r: 8, dmg, elem: 'bolt', src: 'p', life: 0.7, homing: t, leech: st.leech, chillA: st.slowA,
-            onHit: (b, e) => { chainLightning(e.x, e.y, chains, dmg * 0.7 * (it.sp === 'over' ? 1.6 : 1), 'p', null);
+            onHit: (b, e) => { chainLightning(e.x, e.y, chains, dmg * 0.6 * (it.sp === 'over' ? 1.6 : 1), 'p', null);
               if (it.sp === 'split' && !b.child) for (const o of enemiesIn(e.x, e.y, 260, x => x !== e).slice(0, 2)) { const a2 = Math.atan2(o.y - e.y, o.x - e.x); proj({ kind: 'spear', child: true, x: e.x, y: e.y, vx: Math.cos(a2) * 900, vy: Math.sin(a2) * 900, r: 6, dmg: dmg * 0.5, elem: 'bolt', src: 'p', life: 0.5, homing: o, onHit: (b2, e2) => chainLightning(e2.x, e2.y, 1, dmg * 0.35, 'p', null) }); } } });
         }
         SFX.play('zap'); autoWear(it);
@@ -480,7 +483,7 @@ const AUTO_FN = {
         if (e.dead || e.under || d2(ox, oy, e.x, e.y) > (orbR + e.r) ** 2) continue;
         if ((e._hc || 0) > G.t) continue;
         e._hc = G.t + 0.35;
-        hurtEnemy(e, dmg * (Math.random() < st.crit ? 2 : 1), 'fire', 'p', { kb: 25, sx: P.x, sy: P.y, burnD: dmg * 0.45 * st.durM });
+        hurtEnemy(e, dmg * (Math.random() < st.crit ? 2 : 1), 'fire', 'p', { kb: 25, sx: P.x, sy: P.y, burnD: dmg * 0.38 * st.durM });
         if (Math.random() < 0.05) autoWear(it);
       }
     }
@@ -531,7 +534,7 @@ const AUTO_FN = {
     w._t = 0.9 * G.ps.cdr * st.cdm;
     const a = Math.atan2(best.y - P.y, best.x - P.x), dmg = wdmg(st, 16 + 6 * w.lv);
     proj({ kind: 'ghost', x: P.x, y: P.y - 12, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 8, dmg, elem: 'abyss', src: 'p', life: 1.2, homing: best,
-      onHit: (b, e) => { if (it.sp === 'reaper' && !e.dead && !e.elite && !ENEMIES[e.type].still && !isBossE(e) && e.hp < e.maxhp * 0.15) { e.hp = 0; killEnemy(e, 'abyss', 'p'); addText(e.x, e.y - 20, '수확', '#c27aff', 1); }
+      onHit: (b, e) => { if (it.sp === 'reaper' && !e.dead && !e.elite && !ENEMIES[e.type].still && !isBossE(e) && e.hp < e.maxhp * 0.12) { e.hp = 0; killEnemy(e, 'abyss', 'p'); addText(e.x, e.y - 20, '수확', '#c27aff', 1); }
         if (e.dead) { w.souls = Math.min(10, w.souls + 1); if (w.souls >= 10) { w.souls = 0; explode(P.x, P.y, 220, (60 + 20 * w.lv) * st.mul, 'abyss', 'p'); addFx('nova', P.x, P.y, 220, '#c27aff'); SFX.play('nova'); } } } });
     autoWear(it);
   },
@@ -590,7 +593,7 @@ const AUTO_FN = {
 function voidBurst(e, w, st, it) {
   const x = e.x, y = e.y; e.voidN = 0;
   addFx('nova', x, y, 95, '#c27aff'); SFX.play('boom');
-  for (const o of enemiesIn(x, y, 95)) { hurtEnemy(o, (40 + 14 * w.lv) * st.mul, 'abyss', 'p'); if (it.sp === 'collapse' && o !== e && !o.dead) { o.voidN = (o.voidN || 0) + 2; o.voidT = 6; } }
+  for (const o of enemiesIn(x, y, 95)) { hurtEnemy(o, (40 + 14 * w.lv) * st.mul * 0.9, 'abyss', 'p'); if (it.sp === 'collapse' && o !== e && !o.dead) { o.voidN = (o.voidN || 0) + 2; o.voidT = 6; } }
   if (it.sp === 'siphon') S.player.hp = Math.min(G.ps.maxhp, S.player.hp + 4);
 }
 // 적 상태 이상
@@ -668,7 +671,7 @@ function updateZones(dt) {
     else if (z.k === 'time') {
       for (const e of enemiesIn(z.x, z.y, z.r)) { e.slowT = Math.max(e.slowT || 0, 0.2); e.slowF = Math.min(e.slowF || 1, 0.55); if (!e._tz) { e._tz = z; e._thp = e.hp; } }
       if (z.haste && enemiesIn(z.x, z.y, z.r).length) P._hasteT = 0.3;
-      if (z.t <= 0) { let acc = 0; for (const e of G.enemies) if (e._tz === z) { acc += Math.max(0, (e._thp || e.hp) - e.hp); e._tz = null; } explode(z.x, z.y, z.r, z.dmg + acc * 0.3, 'abyss', 'p'); addFx('nova', z.x, z.y, z.r, '#ffd36a'); }
+      if (z.t <= 0) { let acc = 0; for (const e of G.enemies) if (e._tz === z) { acc += Math.max(0, (e._thp || e.hp) - e.hp); e._tz = null; } explode(z.x, z.y, z.r, z.dmg + acc * 0.22, 'abyss', 'p'); addFx('nova', z.x, z.y, z.r, '#ffd36a'); }
     }
     if (z.t <= 0) G.zones.splice(i, 1);
   }

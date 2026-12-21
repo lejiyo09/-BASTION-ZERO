@@ -55,7 +55,7 @@ const AUTO = {
   thorns:    { name: '가시의 왕관',  elem: 'poison', target: '가장 큰 적 무리', desc: '적 무리 아래에 가시 지대를 솟게 해 묶어 둔다.',
     mods: [{ id: 'hedge', name: '가시 울타리', desc: '플레이어와 적 사이에 가시 울타리 5칸' }, { id: 'venom', name: '독가시', desc: '가시 피해 +50%, 중독' }] },
   lantern:   { name: '영혼 등불',    elem: 'abyss',  target: '처치 가능한 약한 적', desc: '약한 적부터 유령 불꽃으로 처치하고 영혼을 모은다. 10개면 영혼 폭발.',
-    mods: [{ id: 'legion', name: '영혼 군단', desc: '모은 영혼이 주위를 돌며 적을 친다' }, { id: 'reaper', name: '수확자', desc: '체력 15% 이하의 일반 적을 즉시 처치' }] },
+    mods: [{ id: 'legion', name: '영혼 군단', desc: '모은 영혼이 주위를 돌며 적을 친다' }, { id: 'reaper', name: '수확자', desc: '체력 12% 이하의 일반 적을 즉시 처치' }] },
   chakram:   { name: '월광 차크람',  elem: 'phys',   target: '가장 먼 적', desc: '차크람이 날아갔다 돌아오며 길 위의 모든 적을 벤다.',
     mods: [{ id: 'twin', name: '쌍월', desc: '차크람 2개를 양쪽으로 던진다' }, { id: 'crescent', name: '초승 궤도', desc: '플레이어 주위를 크게 한 바퀴 돈 뒤 돌아온다' }] },
   bell:      { name: '천둥의 종',    elem: 'bolt',   target: '주변 전체(충격파)', desc: '주기적으로 울려 주변에 번개 충격파와 넉백.',

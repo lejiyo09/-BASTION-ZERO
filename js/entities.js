@@ -133,8 +133,10 @@ function hasShardFrost(e) {
 }
 function addChill(e, amt) {
   if (isBossE(e) || e.still) { e.chill = Math.min(60, e.chill + amt * 0.3); return; }
+  // 정예: 빙결이 풀린 뒤 2.5초 동안은 다시 얼지 않는다 (서리 인장 등으로 사실상 영구 빙결되는 조합 방지)
+  if (e.elite && (e._frzCd || 0) > G.t) { e.chill = Math.min(90, e.chill + amt); return; }
   e.chill += amt;
-  if (e.chill >= 100) { e.chill = 0; e.frozen = e.elite ? 0.8 : 1.5; }
+  if (e.chill >= 100) { e.chill = 0; e.frozen = e.elite ? 0.8 : 1.5; if (e.elite) e._frzCd = G.t + 0.8 + 2.5; }
 }
 function shardBurst(x, y, dmg) {
   addFx('ring', x, y, 70, '#bdf0ff');
