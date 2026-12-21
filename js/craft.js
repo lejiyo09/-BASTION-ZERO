@@ -119,7 +119,7 @@ function craftConsumableNow(s, tg) {
 }
 
 // ---------- 장비 개조 · 모듈 · 수리 · 분해 ----------
-function nearStation(type, r) { const P = S.player; return S.structs.find(s => s.type === type && !s.wreck && d2(s.x, s.y, P.x, P.y) < (r || 300) ** 2); }
+function nearStation(type, r) { const P = S.player; if ((type === 'workshop' || type === 'modbench') && typeof cabBench === 'function' && cabBench()) return cabBench(); return S.structs.find(s => s.type === type && !s.wreck && d2(s.x, s.y, P.x, P.y) < (r || 300) ** 2); }
 function specCost(it) { const base = GUN[it.b] ? { alloy: 4, crystal: 2 } : { crystal: 4, bio: 2 }; const mb = nearStation('modbench'); return matScale(base, mb && mb.mod === 'precise' ? 0.7 : 1); }
 function setSpec(uid, sp) {
   const f = findItem(uid); if (!f || f.it.k !== 'wpn') return; const it = f.it;

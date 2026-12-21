@@ -334,6 +334,7 @@ function factionChoice() {
 function startFinal() {
   const st = S.story;
   st.coreOpen = true; st.ch = 2; st.offensive = true;
+  if (typeof vehCh1Reward === 'function') vehCh1Reward(); // 1장 완료: 이동수단 설계도 1개
   openChasm();
   radio('orpheus', '세 개의 중계 장치 복구 확인. 공명핵 재가동 조건 충족. 인간 변수의 역할은 종료되었다.');
   radio('lumen', '지휘관… 그 명령을 보낸 건 ORPHEUS 였습니다. 우리는 그의 손으로 망을 다시 연결한 겁니다. 저는… 몰랐습니다.');

@@ -375,8 +375,9 @@ function updatePlayer(dt) {
   let mx = 0, my = 0; const K = INPUT.keys;
   if (K.KeyW || K.ArrowUp) my -= 1; if (K.KeyS || K.ArrowDown) my += 1; if (K.KeyA || K.ArrowLeft) mx -= 1; if (K.KeyD || K.ArrowRight) mx += 1;
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
-  P._moving = l > 0.1;
-  const hz = G.drive || G.dive ? null : hazAt(P.x, P.y); // 정찰 차량: 험지 둔화 · 피해 없음
+  if (G.cab) { cabMove(mx, my, dt); mx = 0; my = 0; P._dash = 0; } // 탈것 내부: 이동 입력은 객실 안에서 쓴다
+  P._moving = Math.hypot(mx, my) > 0.1;
+  const hz = (G.drive && vehK().terr) || G.dive ? null : hazAt(P.x, P.y); // 정찰 차량: 험지 둔화 · 피해 없음
   const bogFree = ps.fx && ps.fx.bio;
   let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P) * (G.dg ? dgSlowMul(P) : 1) * (G.up ? upSlowMul(P) : 1) * ((P._chillT || 0) > 0 ? 0.7 : 1);
   if (P._chillT > 0) P._chillT -= dt;
@@ -392,7 +393,7 @@ function updatePlayer(dt) {
   // 충돌: 시설, 요새, 거점
   if (!G.ride && !G.carrierRide) collide(P, 14, 'player');
   // 환경 피해: 용암 · 독성 늪 · 빙판
-  if (hz && !(P._dash > 0) && !G.ride && !G.carrierRide && !G.drive) {
+  if (hz && !(P._dash > 0) && !G.ride && !G.carrierRide && !(G.drive && vehK().terr)) {
     P._lavaT = (P._lavaT || 0) - dt;
     if (P._lavaT <= 0) {
       if (hz.k === 'lava') { P._lavaT = 0.4; hurtPlayer(7, 'hazard'); notifyOnce('lava', '용암 위에 서 있다! 화상 피해', 'warn'); }
@@ -1105,6 +1106,7 @@ function updatePickups(dt) {
     if (P._down) continue;
     const dd = d2(p.x, p.y, P.x, P.y);
     if (p.k === 'item') { // 장비는 끌려오지 않는다 — 직접 걸어가 줍는다 (가방이 차 있으면 3초 뒤 재시도)
+      if (p.own) { if (dd > 110 * 110) p.own = 0; else continue; } // 방금 버린 물건: 한 번 멀어져야 다시 줍는다
       if (dd < 30 * 30 && !(p.full && G.t - p.full < 3) && pickupItem(p)) G.pickups.splice(i, 1);
       continue;
     }

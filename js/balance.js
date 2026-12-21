@@ -47,4 +47,8 @@ const AUTO_BAL = {
 };
 // 장비 1개의 피해 배율(wStats.mul) 부드러운 상한. 적용 순서는 COMBAT_BALANCE_REPORT.md 참고
 const WMUL_SOFTCAP = 4.5;
-const autoBalMul = b => (AUTO_BAL[b] ? AUTO_BAL[b].dmg : 1);
+// 2차 하향(A2b, 2026-12): 마법 장비가 여전히 실총보다 편하고 강하다는 피드백 — 피해 ×0.78 · 발동 간격 ×1.15 (초당 피해 약 -32%).
+// 무리 상대로 특히 강했던 공허 마도서 · 가시 · 차크람은 피해 ×0.9 를 더 곱한다 (실질 약 -39%). 효과(둔화 · 빙결 · 넉백 등)는 그대로.
+const AUTO_BAL2 = { dmg: 0.78, cd: 1.15, crowd: { voidtome: 0.9, thorns: 0.9, chakram: 0.9 } };
+const autoBalMul = b => (AUTO_BAL[b] ? AUTO_BAL[b].dmg * AUTO_BAL2.dmg * (AUTO_BAL2.crowd[b] || 1) : 1);
+const autoBalCd = b => (AUTO_BAL[b] ? AUTO_BAL2.cd : 1);

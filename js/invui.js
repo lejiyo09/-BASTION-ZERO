@@ -100,7 +100,7 @@ function invMultiAct(a) {
   if (a === 'm_clear') { M.clear(); return renderInv(); }
   if (a === 'm_stash') { if (!inSafeZone()) return; for (const f of take('bag')) { const g = findItem(f.it.uid); if (I.stash.length >= STASH_CAP && !(g.it.k === 'med' || g.it.k === 'thr')) { fail++; continue; } removeFound(g); g.it.raw = false; if (!bagAdd(g.it, true)) { I.bag.push(g.it); fail++; } else { n++; M.delete(g.it.uid); } } notify(`보관함으로 ${n}개 옮겼다${fail ? ` — ${fail}개는 보관함이 가득 차 남았다` : ''}.`, fail ? 'warn' : 'good'); }
   else if (a === 'm_bag') { if (!inSafeZone()) return; for (const f of take('stash')) { const g = findItem(f.it.uid); if (I.bag.length >= bagCap() && !(g.it.k === 'med' || g.it.k === 'thr')) { fail++; continue; } removeFound(g); if (!bagAdd(g.it)) { I.stash.push(g.it); fail++; } else { n++; M.delete(g.it.uid); } } notify(`가방으로 ${n}개 옮겼다${fail ? ` — ${fail}개는 가방이 가득 차 남았다` : ''}.`, fail ? 'warn' : 'good'); }
-  else if (a === 'm_drop') { for (const f of take()) { const g = findItem(f.it.uid); removeFound(g); dropItemAt(g.it, P.x + rand(-30, 30), P.y + 30 + rand(0, 20)); n++; } M.clear(); G.invSel = null; notify(`${n}개를 내려놓았다.`, 'info'); }
+  else if (a === 'm_drop') { for (const f of take()) { const g = findItem(f.it.uid); removeFound(g); dropOwnAt(g.it, n); n++; } M.clear(); G.invSel = null; notify(`${n}개를 내려놓았다.`, 'info'); }
   else if (a === 'm_dis') {
     if (G._mdisArm !== M.size) { G._mdisArm = M.size; notify(`한 번 더 누르면 ${M.size}개를 분해한다.`, 'warn'); return renderInv(); }
     G._mdisArm = null;
@@ -163,7 +163,7 @@ function invAct(a, v) {
     case 'tostash': if (!inSafeZone()) return; removeFound(f); it.raw = false; if (!bagAdd(it, true)) { I.bag.push(it); notify('보관함이 가득 찼다.', 'warn'); } break;
     case 'tobag': if (!inSafeZone()) return; if (I.bag.length >= bagCap() && !((it.k === 'med' || it.k === 'thr'))) return notify('가방이 가득 찼다.', 'warn'); removeFound(f); if (!bagAdd(it)) { I.stash.push(it); notify('가방이 가득 찼다.', 'warn'); } break;
     case 'repair': repairItem(it.uid); break;
-    case 'drop': removeFound(f); dropItemAt(it, P.x + rand(-24, 24), P.y + 30); G.invSel = null; notify(`${itemName(it)}을(를) 내려놓았다.`, 'info'); break;
+    case 'drop': removeFound(f); dropOwnAt(it, 0); G.invSel = null; notify(`${itemName(it)}을(를) 내려놓았다.`, 'info'); break;
     case 'dis': if (G._disArm !== it.uid) { G._disArm = it.uid; notify('한 번 더 누르면 분해한다.', 'warn'); return; } G._disArm = null; dismantle(it.uid); G.invSel = null; break;
   }
   refreshQuickHud(); refreshAmmoHud(); renderInv(); saveGame(true);

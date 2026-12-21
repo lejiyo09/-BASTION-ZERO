@@ -2,12 +2,12 @@ const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1366, height: 768 } });
   const errs = []; p.on('pageerror', e => errs.push(e.message + ' ' + (e.stack || '').split('\n')[1])); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().split('\n').slice(0, 2).join(' ')); });
-  await p.goto((process.env.BZ_URL || 'http://localhost:8765') + '/index.html'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(800);
+  await p.goto('http://localhost:8765/index.html'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(800);
   await p.click('#newbtn'); await p.click('#wcards .card >> nth=0', { timeout: 800 }).catch(() => {}); await p.waitForTimeout(1200); await p.click('#helpclose').catch(() => {});
   const E = (s, a) => p.evaluate(s, a);
   await E(() => { S.story.ch = 1; S.player.hp = 1e6; G.ps.maxhp = 1e6; S.scrap = 9000; S.res.alloy = 80; S.res.crystal = 40; S.fortress.hp = 1e6; const t = document.querySelector('#tutor'); if (t) t.style.display = 'none'; });
   // ---- vehicle ----
-  await E(() => { vehAct('vehOut'); S.player.x = S.veh.x; S.player.y = S.veh.y; }); await p.keyboard.press('k'); await p.waitForTimeout(200);
+  await E(() => { S.veh.owned.scout = 1; vehAct('vehPick:scout'); vehAct('vehOut'); S.player.x = S.veh.x; S.player.y = S.veh.y; }); await p.keyboard.press('k'); await p.waitForTimeout(200);
   await E(() => { for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; spawnEnemy('swarm', S.player.x + 300 + Math.cos(a) * 200, S.player.y + Math.sin(a) * 200, 20, false); } spawnEnemy('flyer', S.player.x - 250, S.player.y, 20, false); S.veh.cargo = { alloy: 2, bio: 1, crystal: 1 }; });
   const k0 = await E(() => S.codex.swarm ? S.codex.swarm.kills || 0 : 0);
   await p.keyboard.down('d'); await p.waitForTimeout(1600); await p.keyboard.up('d');

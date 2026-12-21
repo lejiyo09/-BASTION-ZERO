@@ -212,7 +212,7 @@ function wStats(it) {
   if (mul > WMUL_SOFTCAP) mul = WMUL_SOFTCAP + (mul - WMUL_SOFTCAP) * 0.5;
   if (AUTO[it.b]) mul *= autoBalMul(it.b); // A2 마법 장비 피해 하향 (balance.js)
   const rate = (1 + affV(it, 'rate') / 100 + (hasMod(it, 'm_rate') ? 0.15 : 0)) * ((P._stimT || 0) > 0 ? 1.2 : 1);
-  return { mul, cdm: 1 / rate, crit: (affV(it, 'crit') + (hasMod(it, 'm_lens') ? 12 : 0)) / 100, lv: m.lv, evo: m.evo,
+  return { mul, cdm: autoBalCd(it.b) / rate, crit: (affV(it, 'crit') + (hasMod(it, 'm_lens') ? 12 : 0)) / 100, lv: m.lv, evo: m.evo,
     rangeM: 1 + affV(it, 'range') / 100 + (hasMod(it, 'm_amp') ? 0.2 : 0), chainX: affV(it, 'chain') + (hasMod(it, 'm_amp') ? 1 : 0),
     durM: 1 + affV(it, 'dur') / 100, slowA: affV(it, 'slowa'), leech: (affV(it, 'leech') + (hasMod(it, 'm_leech') ? 4 : 0)) / 100, echo: affV(it, 'echo') / 100 };
 }
@@ -274,7 +274,7 @@ G.wrt = {};
 function wrt(it) { let r = G.wrt[it.uid]; if (!r) r = G.wrt[it.uid] = { uid: it.uid }; return r; }
 function gunBlocked() {
   const P = S.player;
-  return !!(G.build || G.channel || anyModal() || G.invOpen || G.craftOpen || G.armOpen || P._down || (P._swap || 0) > 0 || (P._useT || 0) > 0);
+  return !!(G.build || G.channel || anyModal() || G.invOpen || G.craftOpen || G.armOpen || G.cab || P._down || (P._swap || 0) > 0 || (P._useT || 0) > 0);
 }
 function updateEquipment(dt, P) {
   const I = S.inv;
@@ -724,7 +724,9 @@ function recoverBag(b) {
 }
 
 // ---------- 바닥 아이템 ----------
-function dropItemAt(it, x, y) { G.pickups.push({ k: 'item', item: it, x, y, v: 0, t: 0, vx: rand(-40, 40), vy: rand(-40, 40) }); }
+function dropItemAt(it, x, y, own) { G.pickups.push({ k: 'item', item: it, x, y, v: 0, t: 0, vx: rand(-40, 40), vy: rand(-40, 40), own: own ? 1 : 0 }); }
+// 직접 버린 물건: 바라보는 방향 앞쪽에 내려놓고, 지휘관이 한 번 멀어지기 전까지는 다시 줍지 않는다
+function dropOwnAt(it, k) { const P = S.player, a = P._aim ?? P._lastDir ?? Math.PI / 2, r = 80 + (k || 0) % 4 * 18, s = ((k || 0) % 5 - 2) * 0.35; dropItemAt(it, P.x + Math.cos(a + s) * r, P.y + Math.sin(a + s) * r, true); }
 function pickupItem(p) {
   const it = p.item;
   if (!bagAdd(it)) { notifyOnce('bagfull', '가방이 가득 찼다 — [Tab] 에서 버리거나 거점으로 반출하라.', 'warn'); p.full = G.t; return false; }

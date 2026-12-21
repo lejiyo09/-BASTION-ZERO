@@ -137,53 +137,99 @@ function deepJelly(c, cx, cy, h, t, z) {
 
 // ---------- 잠수정 ----------
 function diveDrawSub(c) {
-  const V = G.dive, P = S.player, ab = V.gear === 'abyss', t = G.t, a = P._lastDir ?? 0, pw = V.pw > 0, hf = V.hull / (V.hullm || 1);
-  c.save(); c.translate(P.x, P.y); c.rotate(a);
-  // 그림자 (해저에 비친)
-  c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(10, 18, 64, 24, 0, 0, TAU); c.fill();
-  // 수평타 · 방향타
-  c.fillStyle = ab ? '#5a4a20' : '#7a6a30'; c.beginPath(); c.moveTo(-40, -24); c.lineTo(-62, -40); c.lineTo(-66, -40); c.lineTo(-54, -20); c.closePath(); c.fill(); c.beginPath(); c.moveTo(-40, 24); c.lineTo(-62, 40); c.lineTo(-66, 40); c.lineTo(-54, 20); c.closePath(); c.fill();
-  c.beginPath(); c.moveTo(22, -24); c.lineTo(10, -36); c.lineTo(4, -36); c.lineTo(8, -22); c.closePath(); c.fill(); c.beginPath(); c.moveTo(22, 24); c.lineTo(10, 36); c.lineTo(4, 36); c.lineTo(8, 22); c.closePath(); c.fill();
-  // 선체
-  const g = c.createLinearGradient(0, -28, 0, 28); g.addColorStop(0, ab ? '#e0b850' : '#f0d878'); g.addColorStop(0.5, ab ? '#b08a30' : '#d0b050'); g.addColorStop(1, ab ? '#6a5018' : '#8a7028');
-  c.fillStyle = g; c.strokeStyle = '#111'; c.lineWidth = 3; c.beginPath(); c.ellipse(0, 0, 60, 26, 0, 0, TAU); c.fill(); c.stroke();
-  // 선체 이음매 · 리벳
-  c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 1.5; for (const sx of [-34, -12, 12]) { c.beginPath(); c.moveTo(sx, -Math.sqrt(Math.max(0, 1 - (sx / 60) ** 2)) * 26); c.lineTo(sx, Math.sqrt(Math.max(0, 1 - (sx / 60) ** 2)) * 26); c.stroke(); }
-  c.fillStyle = 'rgba(0,0,0,0.35)'; for (let k = -40; k <= 30; k += 10) { c.beginPath(); c.arc(k, -15, 1.3, 0, TAU); c.arc(k, 15, 1.3, 0, TAU); c.fill(); }
-  if (ab) { c.fillStyle = '#111'; for (let k = 0; k < 5; k++) c.fillRect(-30 + k * 10, -26, 5, 4); if (S.deep.gear.shield) { c.strokeStyle = 'rgba(194,122,255,0.7)'; c.lineWidth = 2; c.beginPath(); c.ellipse(0, 0, 66, 31, 0, 0, TAU); c.stroke(); } }
-  // 지휘탑
-  c.fillStyle = ab ? '#8a6a28' : '#b09040'; c.beginPath(); c.ellipse(-6, 0, 18, 11, 0, 0, TAU); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 2; c.stroke();
-  c.strokeStyle = '#444'; c.lineWidth = 2; c.beginPath(); c.moveTo(-10, 0); c.lineTo(-24, 0); c.stroke();
-  // 관측창
-  c.fillStyle = pw ? '#7fd8ff' : '#2a4a5a'; c.beginPath(); c.arc(38, 0, 12, 0, TAU); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 3; c.stroke();
-  c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.arc(35, -4, 4, 0, TAU); c.fill();
-  // 집게팔 (화물 수집)
-  c.strokeStyle = '#555'; c.lineWidth = 3; c.beginPath(); c.moveTo(48, 14); c.lineTo(62, 20 + Math.sin(t * 2) * 2); c.lineTo(68, 16); c.stroke();
-  // 탐조등
-  c.fillStyle = pw ? '#fff6c8' : '#444'; c.fillRect(54, -18, 6, 8); c.fillRect(54, 10, 6, 8);
-  // 프로펠러
-  c.fillStyle = '#333'; c.fillRect(-70, -6, 12, 12);
-  const sp = P._moving && pw ? t * 30 : t * 3; c.fillStyle = '#9a9a9a';
-  for (let k = 0; k < 3; k++) { const ang = sp + k * TAU / 3; c.beginPath(); c.ellipse(-74, Math.sin(ang) * 9, 3, Math.abs(Math.cos(ang)) * 9 + 2, 0, 0, TAU); c.fill(); }
-  // 선체 손상
-  if (hf < 0.5) { c.strokeStyle = 'rgba(20,10,5,0.85)'; c.lineWidth = 2; c.beginPath(); c.moveTo(-20, -18); c.lineTo(-10, -6); c.lineTo(-16, 4); c.stroke(); if (hf < 0.25) { c.beginPath(); c.moveTo(14, 8); c.lineTo(24, 18); c.stroke(); } }
+  // 심해 잠수정 (2026-12 재작업): 길이 약 1.8배 · 압력 선체 판재 · 아크릴 관측 돔(조종사 실루엣) · 함교탑(잠망경 · 항해등)
+  //  · 수평타/수직타 · 측면 추진기(벡터) · 덕트 프로펠러 · 집게팔 2개 · 밸러스트 탱크 · 선체 번호 · 손상 · 거품 항적
+  const V = G.dive, P = S.player, ab = V.gear === 'abyss', t = G.t, a = P._lastDir ?? 0, pw = V.pw > 0, hf = V.hull / (V.hullm || 1), mv = P._moving && pw;
+  const K = 1.75; // 그림 배율
+  c.save(); c.translate(P.x, P.y); c.rotate(a); c.scale(K, K);
+  const hullA = ab ? '#d8a840' : '#e8c860', hullB = ab ? '#9a7424' : '#b8963a', hullC = ab ? '#4a3410' : '#6a5420';
+  // 해저에 비친 그림자
+  c.fillStyle = 'rgba(0,0,0,0.28)'; c.beginPath(); c.ellipse(8, 16, 66, 24, 0, 0, TAU); c.fill();
+  // 밸러스트 탱크 (선체 양옆 원통)
+  for (const sy of [-21, 21]) { const g = c.createLinearGradient(0, sy - 7, 0, sy + 7); g.addColorStop(0, '#5a6066'); g.addColorStop(0.5, '#9aa2a8'); g.addColorStop(1, '#3a4046'); c.fillStyle = g; c.beginPath(); c.roundRect ? c.roundRect(-40, sy - 6, 66, 12, 6) : c.rect(-40, sy - 6, 66, 12); c.fill(); c.strokeStyle = '#1a1a1a'; c.lineWidth = 1.2; c.stroke(); c.strokeStyle = 'rgba(0,0,0,0.3)'; for (let x = -30; x < 24; x += 12) { c.beginPath(); c.moveTo(x, sy - 6); c.lineTo(x, sy + 6); c.stroke(); } }
+  // 수평타 (선미) · 수직타
+  c.fillStyle = hullC; c.strokeStyle = '#111'; c.lineWidth = 1.5;
+  for (const sg of [-1, 1]) { c.beginPath(); c.moveTo(-44, 14 * sg); c.lineTo(-62, 34 * sg); c.lineTo(-70, 34 * sg); c.lineTo(-62, 12 * sg); c.closePath(); c.fill(); c.stroke(); }
+  c.fillStyle = hullB; c.beginPath(); c.moveTo(-50, -3); c.lineTo(-72, -2); c.lineTo(-72, 2); c.lineTo(-50, 3); c.closePath(); c.fill(); c.stroke();
+  // 선수 수평타
+  for (const sg of [-1, 1]) { c.fillStyle = hullC; c.beginPath(); c.moveTo(26, 18 * sg); c.lineTo(16, 32 * sg); c.lineTo(10, 32 * sg); c.lineTo(14, 18 * sg); c.closePath(); c.fill(); c.stroke(); }
+  // 압력 선체
+  const g = c.createLinearGradient(0, -24, 0, 24); g.addColorStop(0, hullA); g.addColorStop(0.35, hullB); g.addColorStop(1, hullC);
+  c.fillStyle = g; c.beginPath(); c.moveTo(-56, 0); c.bezierCurveTo(-56, -22, -20, -24, 20, -22); c.bezierCurveTo(46, -20, 58, -12, 60, 0); c.bezierCurveTo(58, 12, 46, 20, 20, 22); c.bezierCurveTo(-20, 24, -56, 22, -56, 0); c.closePath(); c.fill();
+  c.strokeStyle = '#0e0e0e'; c.lineWidth = 2.2; c.stroke();
+  // 판재 이음매 · 리벳
+  c.save(); c.clip(); c.strokeStyle = 'rgba(0,0,0,0.28)'; c.lineWidth = 1;
+  for (const x of [-38, -20, -2, 16, 34]) { c.beginPath(); c.moveTo(x, -26); c.lineTo(x, 26); c.stroke(); }
+  c.beginPath(); c.moveTo(-60, -9); c.lineTo(62, -9); c.moveTo(-60, 9); c.lineTo(62, 9); c.stroke();
+  c.fillStyle = 'rgba(0,0,0,0.35)'; for (let x = -46; x < 50; x += 6) { c.fillRect(x, -9.6, 1.3, 1.3); c.fillRect(x, 8.4, 1.3, 1.3); }
+  c.fillStyle = 'rgba(255,255,255,0.22)'; c.beginPath(); c.ellipse(4, -14, 40, 4, 0, 0, TAU); c.fill(); // 윗면 반사광
+  // 경고 줄무늬 (선미)
+  c.fillStyle = 'rgba(20,20,20,0.6)'; for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(-54 + k * 6, -20); c.lineTo(-50 + k * 6, -20); c.lineTo(-58 + k * 6, 20); c.lineTo(-62 + k * 6, 20); c.closePath(); c.fill(); }
   c.restore();
-  if (hf < 0.35 && Math.random() < 0.3) addFx('spark', P.x + rand(-30, 30), P.y + rand(-12, 12), 4, '#9fe6ff');
-  // 전방 탐조등 빛줄기
-  if (pw) { c.save(); c.globalCompositeOperation = 'lighter'; c.translate(P.x, P.y); c.rotate(a); const lg = c.createLinearGradient(60, 0, 520, 0); lg.addColorStop(0, 'rgba(255,250,210,0.28)'); lg.addColorStop(1, 'rgba(255,250,210,0)'); c.fillStyle = lg; c.beginPath(); c.moveTo(58, -14); c.lineTo(520, -150); c.lineTo(520, 150); c.lineTo(58, 14); c.closePath(); c.fill(); c.restore(); }
+  if (ab) { c.fillStyle = '#111'; for (let k = 0; k < 6; k++) c.fillRect(-30 + k * 9, -23, 5, 3); if (S.deep.gear.shield) { c.strokeStyle = `rgba(194,122,255,${0.5 + Math.sin(t * 4) * 0.2})`; c.lineWidth = 1.5; c.beginPath(); c.ellipse(0, 0, 70, 32, 0, 0, TAU); c.stroke(); } }
+  // 선체 번호
+  c.fillStyle = 'rgba(20,20,20,0.75)'; c.font = 'bold 6px monospace'; c.textAlign = 'center'; c.fillText(ab ? 'BZ-DSV 2' : 'BZ-DSV 1', -24, 18);
+  // 함교탑 (위에서 본 유선형 탑) · 잠망경 · 안테나 · 항해등
+  const sg2 = c.createLinearGradient(0, -9, 0, 9); sg2.addColorStop(0, hullA); sg2.addColorStop(1, hullC);
+  c.fillStyle = sg2; c.beginPath(); c.moveTo(-22, 0); c.bezierCurveTo(-22, -9, 0, -10, 8, -6); c.lineTo(12, 0); c.lineTo(8, 6); c.bezierCurveTo(0, 10, -22, 9, -22, 0); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = '#2a2a2a'; c.beginPath(); c.arc(-2, 0, 2.6, 0, TAU); c.fill(); c.strokeStyle = '#444'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-12, 0); c.lineTo(-30, 0); c.stroke();
+  const blink = (t * 1.5 % 1) < 0.15; c.fillStyle = blink ? '#ff4a3a' : '#5a1a14'; c.beginPath(); c.arc(-18, -6, 1.8, 0, TAU); c.fill(); c.fillStyle = blink ? '#4aff8a' : '#144a24'; c.beginPath(); c.arc(-18, 6, 1.8, 0, TAU); c.fill();
+  // 아크릴 관측 돔 (안에 조종석 불빛 · 조종사)
+  const dg = c.createRadialGradient(46, -3, 1, 44, 0, 15); dg.addColorStop(0, pw ? 'rgba(220,245,255,0.95)' : 'rgba(60,90,110,0.9)'); dg.addColorStop(0.6, pw ? 'rgba(110,200,240,0.75)' : 'rgba(30,60,80,0.85)'); dg.addColorStop(1, 'rgba(20,50,70,0.9)');
+  c.fillStyle = dg; c.beginPath(); c.ellipse(44, 0, 15, 14, 0, -Math.PI / 2, Math.PI / 2); c.lineTo(36, 14); c.lineTo(36, -14); c.closePath(); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 2; c.stroke();
+  c.fillStyle = 'rgba(30,24,20,0.8)'; c.beginPath(); c.arc(42, 0, 4.5, 0, TAU); c.fill(); c.fillStyle = 'rgba(255,211,106,0.8)'; c.fillRect(38, -2, 2, 4); // 조종사 · 계기
+  c.fillStyle = 'rgba(255,255,255,0.6)'; c.beginPath(); c.ellipse(48, -6, 4, 2, -0.5, 0, TAU); c.fill();
+  // 집게팔 2개 (화물 수집 · 관절 움직임)
+  for (const sg of [-1, 1]) {
+    const w = Math.sin(t * 1.6 + sg) * 0.25 + (V.cargo.length ? 0.1 : 0);
+    c.save(); c.translate(52, 11 * sg); c.rotate(0.35 * sg + w * sg); c.strokeStyle = '#4a4a4a'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, 0); c.lineTo(10, 0); c.stroke();
+    c.translate(10, 0); c.rotate(-0.6 * sg); c.lineWidth = 2.4; c.beginPath(); c.moveTo(0, 0); c.lineTo(9, 0); c.stroke();
+    c.strokeStyle = '#ffb347'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(9, 0); c.lineTo(13, -2 - Math.abs(w) * 4); c.moveTo(9, 0); c.lineTo(13, 2 + Math.abs(w) * 4); c.stroke();
+    c.fillStyle = '#2a2a2a'; c.beginPath(); c.arc(0, 0, 2, 0, TAU); c.fill(); c.restore();
+  }
+  // 탐조등 (선수 양쪽)
+  c.fillStyle = pw ? '#fff6c8' : '#444'; c.beginPath(); c.arc(54, -15, 3, 0, TAU); c.arc(54, 15, 3, 0, TAU); c.fill();
+  // 측면 추진기 (진행 방향에 따라 기울어짐)
+  for (const sg of [-1, 1]) { c.save(); c.translate(-14, 27 * sg); c.rotate(mv ? Math.sin(t * 2) * 0.15 : 0); c.fillStyle = '#3a3e42'; c.fillRect(-7, -4, 14, 8); c.strokeStyle = '#111'; c.lineWidth = 1; c.strokeRect(-7, -4, 14, 8); c.fillStyle = mv ? '#9fe6ff' : '#2a4a5a'; c.fillRect(-9, -2, 2, 4); c.restore(); }
+  // 덕트 프로펠러 (덮개 + 회전 날개)
+  c.fillStyle = '#2e3236'; c.beginPath(); c.ellipse(-62, 0, 6, 13, 0, 0, TAU); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 1.5; c.stroke();
+  const sp = mv ? t * 34 : t * 3; c.fillStyle = '#b0b0b0';
+  for (let k = 0; k < 4; k++) { const ang = sp + k * TAU / 4; c.beginPath(); c.ellipse(-64, Math.sin(ang) * 9, 2, Math.abs(Math.cos(ang)) * 8 + 1.5, 0, 0, TAU); c.fill(); }
+  c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(-64, 0, 2, 0, TAU); c.fill();
+  // 선체 손상
+  if (hf < 0.5) { c.strokeStyle = 'rgba(20,10,5,0.85)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-20, -16); c.lineTo(-10, -6); c.lineTo(-16, 4); c.stroke(); c.fillStyle = 'rgba(40,20,10,0.5)'; c.beginPath(); c.ellipse(-14, -6, 8, 5, 0.4, 0, TAU); c.fill(); if (hf < 0.25) { c.beginPath(); c.moveTo(14, 8); c.lineTo(24, 18); c.lineTo(20, 4); c.stroke(); } }
+  c.restore();
+  // 거품 항적 · 손상 스파크 · 누수 거품
+  if (mv && Math.random() < 0.7) { const bx = P.x - Math.cos(a) * 66 * K + rand(-6, 6), by = P.y - Math.sin(a) * 66 * K + rand(-6, 6); addFx('smoke', bx, by, 6 + Math.random() * 5, 'rgba(210,240,255,0.5)'); }
+  if (Math.random() < 0.08) addFx('smoke', P.x + rand(-40, 40), P.y - 20, 4, 'rgba(210,240,255,0.4)');
+  if (hf < 0.35 && Math.random() < 0.3) addFx('spark', P.x + rand(-50, 50), P.y + rand(-20, 20), 4, '#9fe6ff');
+  if (hf < 0.5 && Math.random() < 0.25) addFx('smoke', P.x + rand(-30, 30), P.y + rand(-20, 20), 5, 'rgba(200,230,255,0.55)');
+  // 전방 탐조등 빛줄기 (두 줄기)
+  if (pw) { c.save(); c.globalCompositeOperation = 'lighter'; c.translate(P.x, P.y); c.rotate(a);
+    for (const sg of [-1, 1]) { const lg = c.createLinearGradient(95, 0, 620, 0); lg.addColorStop(0, 'rgba(255,250,210,0.24)'); lg.addColorStop(1, 'rgba(255,250,210,0)'); c.fillStyle = lg; c.beginPath(); c.moveTo(95, 26 * sg - 6); c.lineTo(620, 26 * sg + 150 * sg - 110); c.lineTo(620, 26 * sg + 150 * sg + 40 * sg); c.lineTo(95, 26 * sg + 6); c.closePath(); c.fill(); }
+    c.restore(); }
 }
-// 잠수부(잠수 장비 · 잠수복): 플레이어 위에 산소통 · 마스크 · 헤드램프
+// 잠수부(잠수 장비 · 잠수복): 플레이어 위에 산소통 · 부력 조끼 · 헬멧/마스크 · 오리발 · 헤드램프 · 호흡 거품
 function diveDrawDiver(c) {
   const V = G.dive; if (!V || V.mode === 'sub') return;
-  const P = S.player, a = P._lastDir ?? 0, suit = V.gear === 'suit';
-  c.save(); c.translate(P.x, P.y); c.rotate(a);
-  c.fillStyle = suit ? '#c8a040' : '#7a8a9a'; c.fillRect(-16, -7, 9, 14); c.strokeStyle = '#111'; c.lineWidth = 1.5; c.strokeRect(-16, -7, 9, 14);
-  c.fillStyle = suit ? '#d8c060' : '#3a4a5a'; c.beginPath(); c.arc(4, 0, suit ? 9 : 7, 0, TAU); c.fill(); c.stroke();
-  c.fillStyle = '#7fd8ff'; c.beginPath(); c.arc(7, 0, suit ? 5 : 4, 0, TAU); c.fill();
-  // 오리발
-  c.fillStyle = '#1a2a3a'; const k = Math.sin(G.t * (P._moving ? 10 : 2)) * 3; c.beginPath(); c.moveTo(-14, -4); c.lineTo(-28, -8 + k); c.lineTo(-26, -1); c.closePath(); c.fill(); c.beginPath(); c.moveTo(-14, 4); c.lineTo(-28, 8 - k); c.lineTo(-26, 1); c.closePath(); c.fill();
+  const P = S.player, a = P._lastDir ?? 0, suit = V.gear === 'suit', t = G.t, kick = Math.sin(t * (P._moving ? 10 : 2.5));
+  c.save(); c.translate(P.x, P.y); c.rotate(a); c.scale(1.3, 1.3);
+  // 오리발 (발차기)
+  c.fillStyle = suit ? '#2a2a2a' : '#1a3a5a';
+  for (const sg of [-1, 1]) { const k = kick * 3 * sg; c.beginPath(); c.moveTo(-14, 4 * sg); c.lineTo(-31, 9 * sg + k); c.lineTo(-30, 2 * sg + k * 0.5); c.closePath(); c.fill(); c.strokeStyle = '#ffd36a'; c.lineWidth = 0.8; c.stroke(); }
+  // 산소통 (쌍통 · 밸브)
+  for (const sy of suit ? [-4, 4] : [0]) { const g = c.createLinearGradient(0, sy - 3.5, 0, sy + 3.5); g.addColorStop(0, suit ? '#e8c860' : '#c8d4e0'); g.addColorStop(1, suit ? '#8a6a20' : '#6a7a8a'); c.fillStyle = g; c.beginPath(); c.roundRect ? c.roundRect(-19, sy - 3.5, 15, 7, 3.5) : c.rect(-19, sy - 3.5, 15, 7); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 1; c.stroke(); }
+  c.fillStyle = '#3a3a3a'; c.fillRect(-21, -1.5, 3, 3);
+  // 부력 조끼
+  c.fillStyle = suit ? '#3a3a40' : '#2a4a6a'; c.beginPath(); c.ellipse(-3, 0, 8, 10, 0, 0, TAU); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 1; c.stroke();
+  c.fillStyle = '#ffb347'; c.fillRect(-6, -9, 2, 4); c.fillRect(-6, 5, 2, 4);
+  // 헬멧 (잠수복: 놋쇠 헬멧 · 둥근 창 3개 / 기본: 마스크)
+  if (suit) { c.fillStyle = '#c8963a'; c.beginPath(); c.arc(7, 0, 9, 0, TAU); c.fill(); c.strokeStyle = '#5a3a10'; c.lineWidth = 1.5; c.stroke(); c.fillStyle = '#7fd8ff'; c.beginPath(); c.arc(12, 0, 3.6, 0, TAU); c.arc(7, -6, 2, 0, TAU); c.arc(7, 6, 2, 0, TAU); c.fill(); c.strokeStyle = '#8a6a20'; c.lineWidth = 1; c.stroke(); c.fillStyle = '#fff6c8'; c.fillRect(14, -1, 3, 2); }
+  else { c.fillStyle = '#3a4a5a'; c.beginPath(); c.arc(6, 0, 6.5, 0, TAU); c.fill(); c.strokeStyle = '#111'; c.lineWidth = 1; c.stroke(); c.fillStyle = '#7fd8ff'; c.beginPath(); c.ellipse(9.5, 0, 2.5, 4.5, 0, 0, TAU); c.fill(); c.strokeStyle = '#1a1a1a'; c.beginPath(); c.moveTo(4, 5); c.quadraticCurveTo(-4, 9, -10, 3); c.stroke(); }
   c.restore();
-  if (suit) { c.save(); c.globalCompositeOperation = 'lighter'; c.translate(P.x, P.y); c.rotate(a); const lg = c.createLinearGradient(10, 0, 300, 0); lg.addColorStop(0, 'rgba(255,250,210,0.22)'); lg.addColorStop(1, 'rgba(255,250,210,0)'); c.fillStyle = lg; c.beginPath(); c.moveTo(10, -6); c.lineTo(300, -80); c.lineTo(300, 80); c.lineTo(10, 6); c.closePath(); c.fill(); c.restore(); }
+  // 호흡 거품 (일정 간격으로 떠오른다)
+  if ((t * 1.2 % 1) < 0.05 && Math.random() < 0.8) for (let k = 0; k < 3; k++) addFx('smoke', P.x + Math.cos(a) * 10 + rand(-4, 4), P.y + Math.sin(a) * 10 - k * 6, 3 + k, 'rgba(220,245,255,0.6)');
+  if (suit) { c.save(); c.globalCompositeOperation = 'lighter'; c.translate(P.x, P.y); c.rotate(a); const lg = c.createLinearGradient(20, 0, 320, 0); lg.addColorStop(0, 'rgba(255,250,210,0.24)'); lg.addColorStop(1, 'rgba(255,250,210,0)'); c.fillStyle = lg; c.beginPath(); c.moveTo(20, -6); c.lineTo(320, -85); c.lineTo(320, 85); c.lineTo(20, 6); c.closePath(); c.fill(); c.restore(); }
 }
 
 // ---------- 해저 지점 외형 ----------

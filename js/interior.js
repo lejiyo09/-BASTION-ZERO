@@ -586,6 +586,7 @@ function ibLoot(o) {
   }
   if (o.key && !st.key) { st.key = 1; notify('보안 카드를 찾았다! 이 건물의 잠긴 문을 열 수 있다.', 'good'); addText(o.x, o.y - 46, '보안 카드', '#7fe0ff', 1.6); }
   spill(out.filter(Boolean), o.x, o.y + 24);
+  if (!o.small && typeof vehBpChance === 'function') vehBpChance(ib.b.type);
   SFX.play('pick');
   if (!out.length && !o.key && o.small) addText(o.x, o.y - 20, '탄약', '#ffd36a', 0.8);
   saveGame(true);

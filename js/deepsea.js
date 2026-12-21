@@ -265,6 +265,8 @@ function diveInteracts(cand) {
   }
   // 정박: 항구 부두
   for (const c of ATLAS.CITIES) { if (!c.port || Math.abs(c.x - P.x) > 12000 || Math.abs(c.y - P.y) > 12000) continue; const L = civLayout(c); if (L.pierEnd) cand(L.pierEnd.x, L.pierEnd.y, 320, `[F] ${c.name} 부두에 ${V.mode === 'sub' ? '정박' : '오르기'} (화물 하역)`, () => diveEnd('dock', { x: L.pierEnd.x, y: L.pierEnd.y })); }
+  // 잠수함 선내 (가장 낮은 우선순위: 다른 대상이 가까우면 그쪽이 먼저)
+  if (V.mode === 'sub' && !P._moving) cand(P.x + 60, P.y, 90, '[F] 선내로 들어가기 (기관실 · 선원실 · 조종실)', () => cabEnter('sub'));
   // 잠수복: 해안으로 나가기
   if (V.mode === 'swim') { const l = diveLandDir(P.x, P.y); if (l) cand(l.x, l.y, 200, '[F] 물 밖으로 나가기 (화물 하역)', () => { const p = nearestDry(l.x, l.y) || l; diveEnd('shore', p); }); }
   // 회수 지점

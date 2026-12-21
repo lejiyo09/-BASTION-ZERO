@@ -505,6 +505,7 @@ function renderPanel() {
   else if (p.kind === 'base') { const b = baseById(p.data); if (!b || b.state !== 'active') return closePanel(); body.innerHTML = basePanelHtml(b); }
   else if (p.kind === 'civ') body.innerHTML = civPanelHtml(p.data);
   else if (p.kind === 'deep') body.innerHTML = deepPanelHtml(p.data);
+  else if (p.kind === 'cab') body.innerHTML = cabPanelHtml(p.data);
   else if (p.kind === 'outpost') { if (!S.sectors[p.data].outpost || S.sectors[p.data].outpost.state !== 'active') return closePanel(); body.innerHTML = outpostPanelHtml(p.data); }
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { panelAct(b.dataset.act, b.dataset.v); });
 }
@@ -639,6 +640,7 @@ function outpostPanelHtml(i) {
 }
 function panelAct(act, v) {
   if (act.startsWith('civ:')) return civAct(act.slice(4), v);
+  if (act.startsWith('cab:')) return cabAct(act.slice(4), v);
   if (act.startsWith('deep:')) return deepAct(act.slice(5), v);
   const p = G.panel;
   if (act === 'cctv') return openCctv(v);
@@ -702,6 +704,7 @@ function findInteract() {
   if (G.dg) return dungeonInteract();
   if (G.ib) return interiorInteract();
   if (G.up) return upInteract();
+  if (G.cab) return cabInteract();
   let best = null, bd = 1e12;
   const cand = (x, y, r, label, act, hold) => { const dd = d2(x, y, P.x, P.y); if (dd < r * r && dd < bd) { bd = dd; best = { x, y, label, act, hold }; } };
   if (G.ride) { civRideInteract(cand); return best; }

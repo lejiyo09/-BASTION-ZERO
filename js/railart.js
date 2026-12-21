@@ -1,0 +1,275 @@
+'use strict';
+// ============================================================
+// 철도 그림 · 역 · 탑승 연출 (2026-12)
+//  · 선로: 궤간을 넓히고(열차가 커졌다) 자갈 도상 · 침목 · 2단 레일 · 물 위는 트러스 교량
+//  · 역: 모든 정류장(도시 · 단독 역)에 승강장 · 캐노피 · 역사 · 역명판 · 가로등 · 대합 의자 · 매표 창구([F])
+//  · 열차: 기관차(디젤 장대 후드) + 객차/컨테이너/호퍼/탱크/장갑/정비 차량, 대차 · 연결기 · 전조등 · 배기 연기
+//  · 탑승: 지휘관은 둘째 칸(전망 객차)에 앉는다. 카메라는 열차에 붙고 조금 멀어진다. 화면 위에 노선 진행 표시 · 속도선
+// 그림만 바뀐다: 시간표 · 노선 위치 공식(civ.js lineSched)은 그대로다.
+// ============================================================
+const RAIL_G = 26;                 // 레일 반폭 (궤간 / 2)
+const TRK = 62;                    // 복선: 선로 중심에서 각 선로까지 (열차는 진행 방향 오른쪽 선로로 달린다)
+const CAR_L = 200, CAR_W = 66, CAR_GAP = 214, LOCO_L = 236;
+// ---------- 역 목록 (결정적: 노선 정의로부터) ----------
+let RAIL_ST = null;
+function railStations() {
+  if (RAIL_ST) return RAIL_ST;
+  const m = new Map();
+  for (const L of ATLAS.RAILS) L.stops.forEach((s, k) => {
+    const p1 = ATLAS.pointAt(L, Math.max(0, L.at[k] - 400)), p2 = ATLAS.pointAt(L, Math.min(L.len, L.at[k] + 400)), a = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+    let st = m.get(s.id);
+    if (!st) { const city = ATLAS.CT[s.id] || null; st = { id: s.id, name: city ? city.name + '역' : s.name, city, x: s.x, y: s.y, a, L, at: L.at[k], lines: [] }; m.set(s.id, st); }
+    st.lines.push({ L, k, a, at: L.at[k] });
+  });
+  for (const st of m.values()) {
+    const nx = Math.cos(st.a + Math.PI / 2), ny = Math.sin(st.a + Math.PI / 2), tx = Math.cos(st.a), ty = Math.sin(st.a);
+    const at = (u, v) => ({ x: st.x + tx * u + nx * v, y: st.y + ty * u + ny * v });
+    // 역사 자리: 승강장 옆에서 물 · 다른 선로 · 도시 대로를 피하는 곳 (결정적 탐색)
+    let best = null;
+    for (const side of [1, -1]) for (let u = 0; u <= 700; u += 140) for (const sg of [1, -1]) {
+      const b = at(u * sg, side * 430); if (ATLAS.water(b.x, b.y) || ATLAS.water(at(u * sg, side * 180).x, at(u * sg, side * 180).y)) continue;
+      let sc = -u * 0.2;
+      for (const L of ATLAS.RAILS) if (ATLAS.nearestOn(L, b.x, b.y).d < 300) sc -= 900;
+      if (st.city) { const c = st.city, a0 = civLayout0(c); for (const k of [0, 1]) { const ca = a0 + k * Math.PI / 2, d = Math.abs((b.x - c.x) * -Math.sin(ca) + (b.y - c.y) * Math.cos(ca)); sc += Math.min(d, 420); } }
+      if (!best || sc > best.sc) best = { sc, side, u: u * sg };
+    }
+    best = best || { side: 1, u: 0 };
+    st.side = best.side; st.u = best.u;
+    st.plat = at(best.u * 0.5, best.side * 186);              // 바깥 승강장 중심
+    st.bld = at(best.u, best.side * 430);                     // 역사 중심
+    st.kiosk = at(best.u, best.side * 290);                   // 매표 창구 (상호작용)
+    st.nx = nx * best.side; st.ny = ny * best.side;
+    // 승강장 길이: 다른 노선 선로(분기 · 교차)에 닿기 전까지만 (최대 ±900)
+    const other = ATLAS.TRACKS.filter(T => !T.lines.includes(st.L.id) && Math.abs(T.a[0] - st.x) < 6000 && Math.abs(T.a[1] - st.y) < 6000);
+    const blocked = (u, v) => { const q = at(u, v); if (ATLAS.water(q.x, q.y)) return true; for (const T of other) if (segD2(q.x, q.y, { x: T.a[0], y: T.a[1] }, { x: T.b[0], y: T.b[1] }) < 170 * 170) return true; return false; };
+    st.pl = {};
+    for (const sd of [1, -1]) { const v = sd * (TRK + RAIL_G + 34 + 65); let lo = 0, hi = 0; while (hi < 900 && !blocked(hi + 100, v)) hi += 100; while (lo > -900 && !blocked(lo - 100, v)) lo -= 100; st.pl[sd] = [lo, hi]; }
+  }
+  return (RAIL_ST = [...m.values()]);
+}
+// 도시 대로 각도 (civLayout 과 같은 난수 첫 값 — 배치를 만들지 않고 각도만)
+function civLayout0(c) { return mulberry32(0xc17 + c.k * 7919)() * Math.PI / 2; }
+const railStationAt = id => railStations().find(s => s.id === id) || null;
+function railNearStationBld(x, y, r) { for (const st of railStations()) if (d2(x, y, st.bld.x, st.bld.y) < r * r) return true; return false; }
+// ---------- 선로 ----------
+function railDrawTracks(c, v) {
+  const lo = G.cam.z * DPR < 0.55, vis = [];
+  for (const T of ATLAS.TRACKS) { const a = T.a, b = T.b; if (Math.max(a[0], b[0]) < v.x0 - 160 || Math.min(a[0], b[0]) > v.x1 + 160 || Math.max(a[1], b[1]) < v.y0 - 160 || Math.min(a[1], b[1]) > v.y1 + 160) continue; vis.push(T); }
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const segs = (a, b, o, ox, oy) => { seg(a, b, TRK + o, ox, oy); seg(a, b, -TRK + o, ox, oy); };
+  const seg = (a, b, o, ox, oy) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L; c.moveTo(a[0] + nx * o + (ox || 0), a[1] + ny * o + (oy || 0)); c.lineTo(b[0] + nx * o + (ox || 0), b[1] + ny * o + (oy || 0)); };
+  const wetOf = T => T.wet ?? (T.wet = ATLAS.water((T.a[0] + T.b[0]) / 2, (T.a[1] + T.b[1]) / 2));
+  // 층 1: 도상 · 교량 (선로망의 각 구간을 한 번씩 — 여러 노선이 함께 쓰는 구간도 선로는 하나)
+  c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 264; c.beginPath(); for (const T of vis) seg(T.a, T.b, 0, 16, 22); c.stroke();
+  c.strokeStyle = '#4a4440'; c.lineWidth = 250; c.beginPath(); for (const T of vis) if (wetOf(T)) seg(T.a, T.b, 0); c.stroke();
+  c.strokeStyle = '#5c544a'; c.lineWidth = 236; c.beginPath(); for (const T of vis) if (!wetOf(T)) seg(T.a, T.b, 0); c.stroke();
+  c.strokeStyle = 'rgba(140,128,112,0.35)'; c.lineWidth = 84; c.beginPath(); for (const T of vis) if (!wetOf(T)) segs(T.a, T.b, 0); c.stroke();
+  // 교량 트러스
+  c.strokeStyle = '#6a625a'; c.lineWidth = 8; c.beginPath(); for (const T of vis) if (wetOf(T)) { seg(T.a, T.b, 120); seg(T.a, T.b, -120); } c.stroke();
+  for (const T of vis) if (wetOf(T)) { const a = T.a, b = T.b, dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len; c.lineWidth = 4; c.beginPath(); for (let s = 0, z = 1; s < len; s += 80, z = -z) { const x = a[0] + dx * s / len, y = a[1] + dy * s / len, x2 = a[0] + dx * Math.min(len, s + 80) / len, y2 = a[1] + dy * Math.min(len, s + 80) / len; c.moveTo(x + nx * 120 * z, y + ny * 120 * z); c.lineTo(x2 - nx * 120 * z, y2 - ny * 120 * z); } c.stroke(); }
+  // 층 2: 침목
+  if (!lo) { c.strokeStyle = '#3e3026'; c.lineWidth = 12; c.lineCap = 'butt'; c.beginPath();
+    for (const T of vis) { const a = T.a, b = T.b, dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len; for (let s = 0; s < len; s += 40) { const x = a[0] + dx * s / len, y = a[1] + dy * s / len; if (x < v.x0 - 60 || x > v.x1 + 60 || y < v.y0 - 60 || y > v.y1 + 60) continue; for (const o of [TRK, -TRK]) { c.moveTo(x + nx * (o + 44), y + ny * (o + 44)); c.lineTo(x + nx * (o - 44), y + ny * (o - 44)); } } }
+    c.stroke(); c.lineCap = 'round'; }
+  // 층 3: 레일 (그림자 · 몸통 · 윗면 광택; 운행 상태 색)
+  c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = lo ? 6 : 9; c.beginPath(); for (const T of vis) { segs(T.a, T.b, RAIL_G, 2, 3); segs(T.a, T.b, -RAIL_G, 2, 3); } c.stroke();
+  c.strokeStyle = '#4a4640'; c.lineWidth = lo ? 5 : 7; c.beginPath(); for (const T of vis) { segs(T.a, T.b, RAIL_G); segs(T.a, T.b, -RAIL_G); } c.stroke();
+  if (!lo) for (const col of ['#b4aea2', '#9a7464', '#5a5650']) { c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); for (const T of vis) { const st = T.lines.map(id => S.civ.rail[id].st), cc = st.includes('ok') ? '#b4aea2' : st.includes('damaged') ? '#9a7464' : '#5a5650'; if (cc !== col) continue; segs(T.a, T.b, RAIL_G); segs(T.a, T.b, -RAIL_G); } c.stroke(); }
+  // 파손 구간
+  for (const L of ATLAS.RAILS) {
+    const q = S.civ.rail[L.id];
+    if (q.st === 'damaged') { const p = ATLAS.pointAt(L, q.dmg * L.len); if (p.x > v.x0 - 260 && p.x < v.x1 + 260 && p.y > v.y0 - 260 && p.y < v.y1 + 260) {
+      c.fillStyle = '#2a1a14'; c.beginPath(); c.ellipse(p.x, p.y, 130, 90, p.a, 0, TAU); c.fill();
+      c.save(); c.translate(p.x, p.y); c.rotate(p.a); c.strokeStyle = '#8a6a5a'; c.lineWidth = 7; for (const o of [RAIL_G, -RAIL_G]) { c.beginPath(); c.moveTo(-150, o); c.quadraticCurveTo(-40, o * 2.6, 10, o * 3.2); c.moveTo(150, o); c.quadraticCurveTo(60, o * -1.2, 30, o * -2.4); c.stroke(); }
+      c.restore(); c.strokeStyle = '#ff8a3a'; c.lineWidth = 4; c.setLineDash([12, 8]); c.beginPath(); c.arc(p.x, p.y, 170, 0, TAU); c.stroke(); c.setLineDash([]); } }
+  }
+}
+// ---------- 역 (지면: 승강장) ----------
+function railDrawStationsGround(c, v) {
+  for (const st of railStations()) {
+    if (st.x < v.x0 - 1400 || st.x > v.x1 + 1400 || st.y < v.y0 - 1400 || st.y > v.y1 + 1400) continue;
+    {
+      c.save(); c.translate(st.x, st.y); c.rotate(st.a);
+      for (const side of [1, -1]) { // 양쪽 승강장 (복선: 방향마다 한 선로) — 다른 노선 선로 앞에서 끊는다
+      const [u0, u1] = st.pl[side]; if (u1 - u0 < 400) continue;
+      const y0 = side > 0 ? TRK + RAIL_G + 34 : -(TRK + RAIL_G + 34) - 130, Lp = u1 - u0;
+      c.save(); c.translate((u0 + u1) / 2, 0);
+      c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(-Lp / 2 + 10, y0 + 12, Lp, 130);
+      c.fillStyle = '#7e7a72'; c.fillRect(-Lp / 2, y0, Lp, 130);
+      c.fillStyle = 'rgba(255,255,255,0.05)'; for (let x = -Lp / 2; x < Lp / 2; x += 60) c.fillRect(x, y0, 2, 130); // 판석 줄눈
+      const ey = side > 0 ? y0 : y0 + 130 - 16; // 선로 쪽 가장자리
+      c.fillStyle = '#d8b030'; c.fillRect(-Lp / 2, ey, Lp, 8); c.fillStyle = '#b8a888'; c.fillRect(-Lp / 2, ey + (side > 0 ? 8 : -6), Lp, 6); // 안전선 · 점자 블록
+      c.fillStyle = '#3a3632'; c.fillRect(-Lp / 2 - 30, y0, 30, 130); c.fillRect(Lp / 2, y0, 30, 130); // 경사로 끝
+      // 대합 의자
+      for (let x = -Lp / 2 + 160; x < Lp / 2 - 100; x += 320) { const by = side > 0 ? y0 + 86 : y0 + 26; c.fillStyle = '#5a3e2a'; c.fillRect(x, by, 70, 18); c.fillStyle = '#7a5a3a'; c.fillRect(x, by, 70, 5); }
+      c.restore(); }
+      c.restore();
+    }
+  }
+}
+// ---------- 역 (위층: 캐노피 · 역사 · 역명판 · 가로등) ----------
+function railDrawStations(c, v) {
+  const P = S.player;
+  for (const st of railStations()) {
+    if (st.x < v.x0 - 1400 || st.x > v.x1 + 1400 || st.y < v.y0 - 1400 || st.y > v.y1 + 1400) continue;
+    const near = d2(P.x, P.y, st.plat.x, st.plat.y) < 900 * 900;
+    // 캐노피 (승강장 바깥쪽 절반 — 지휘관이 가까우면 반투명)
+    const pr = st.pl[st.side], cw = Math.max(0, Math.min(1240, pr[1] - pr[0] - 200)), cx0 = (pr[0] + pr[1]) / 2;
+    c.save(); c.translate(st.x, st.y); c.rotate(st.a); c.translate(cx0, 0);
+    const s = st.side, y0 = s > 0 ? TRK + RAIL_G + 34 : -(TRK + RAIL_G + 34) - 130;
+    c.globalAlpha = near ? 0.5 : 0.92;
+    const cy = s > 0 ? y0 + 50 : y0, ch = 80;
+    c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(-cw / 2 + 14, cy + 18, cw, ch);
+    c.fillStyle = '#3e4a56'; c.fillRect(-cw / 2, cy, cw, ch);
+    c.fillStyle = '#56646f'; for (let x = -cw / 2; x < cw / 2 - 30; x += 62) c.fillRect(x, cy, 30, ch);
+    c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(-cw / 2, s > 0 ? cy : cy + ch - 8, cw, 8);
+    c.globalAlpha = 1;
+    for (let x = -cw / 2 + 60; x <= cw / 2 - 60; x += 280) { c.fillStyle = '#22262a'; c.fillRect(x - 7, cy + ch / 2 - 7, 14, 14); } // 기둥
+    // 가로등 + 빛
+    for (let x = -cw / 2; x <= cw / 2; x += 420) { const ly = s > 0 ? y0 + 14 : y0 + 116; c.fillStyle = '#2a2a2a'; c.beginPath(); c.arc(x, ly, 7, 0, TAU); c.fill(); c.globalCompositeOperation = 'lighter'; glow(c, x, ly, 70, 'rgba(255,220,150,0.22)'); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#fff0c0'; c.beginPath(); c.arc(x, ly, 4, 0, TAU); c.fill(); }
+    // 역명판 (승강장 양 끝 · 가운데)
+    for (const x of (cw > 900 ? [-cw / 2 + 120, 0, cw / 2 - 120] : [0])) { const ly = s > 0 ? y0 + 30 : y0 + 84; c.fillStyle = '#0e2a3a'; c.fillRect(x - 90, ly, 180, 18); c.fillStyle = '#e8f4ff'; c.font = 'bold 13px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(st.name, x, ly + 14); }
+    c.restore();
+    // 역사 (건물)
+    const b = st.bld; c.save(); c.translate(b.x, b.y); c.rotate(st.a);
+    const W = 560, H = 230;
+    c.fillStyle = 'rgba(0,0,0,0.42)'; c.fillRect(-W / 2 + 16, -H / 2 + 20, W, H);
+    c.fillStyle = '#6a5a4a'; c.fillRect(-W / 2, -H / 2, W, H);
+    // 박공 지붕 (용마루선 · 기와줄)
+    c.fillStyle = '#7a4a38'; c.fillRect(-W / 2 - 10, -H / 2 - 10, W + 20, H / 2 + 10); c.fillStyle = '#5e382a'; c.fillRect(-W / 2 - 10, 0, W + 20, H / 2 + 10);
+    c.strokeStyle = 'rgba(0,0,0,0.25)'; c.lineWidth = 2; for (let y = -H / 2; y < H / 2 + 10; y += 16) { c.beginPath(); c.moveTo(-W / 2 - 10, y); c.lineTo(W / 2 + 10, y); c.stroke(); }
+    c.fillStyle = '#3a2218'; c.fillRect(-W / 2 - 10, -4, W + 20, 8);
+    // 시계탑
+    c.fillStyle = '#5a4a3e'; c.fillRect(-46, -46, 92, 92); c.fillStyle = '#3a2a20'; c.beginPath(); c.moveTo(-54, -54); c.lineTo(54, -54); c.lineTo(0, -10); c.closePath(); c.fill();
+    c.fillStyle = '#f0ead8'; c.beginPath(); c.arc(0, 12, 24, 0, TAU); c.fill(); c.strokeStyle = '#222'; c.lineWidth = 3; c.stroke();
+    const hr = (S.time / 60) % 12 / 12 * TAU, mn = (S.time % 60) / 60 * TAU; c.beginPath(); c.moveTo(0, 12); c.lineTo(Math.sin(hr) * 13, 12 - Math.cos(hr) * 13); c.moveTo(0, 12); c.lineTo(Math.sin(mn) * 20, 12 - Math.cos(mn) * 20); c.stroke();
+    // 굴뚝 · 환기구
+    c.fillStyle = '#4a3a30'; c.fillRect(W / 2 - 80, -H / 2 + 14, 30, 30); c.fillRect(-W / 2 + 50, -H / 2 + 14, 30, 30);
+    // 정면 (승강장 쪽): 유리 출입문 · 매표창 불빛
+    const fy = -s * H / 2;
+    c.fillStyle = 'rgba(255,220,150,0.75)'; for (let x = -W / 2 + 40; x < W / 2 - 40; x += 70) c.fillRect(x, fy - (s > 0 ? 0 : 10), 30, 10);
+    c.fillStyle = '#9fc4d0'; c.fillRect(-60, fy - (s > 0 ? 4 : 12), 120, 16);
+    // 역명 간판
+    c.rotate(0); c.fillStyle = 'rgba(8,20,30,0.92)'; c.fillRect(-150, -s * (H / 2 + 54) - 20, 300, 40); c.strokeStyle = '#9fe6ff'; c.lineWidth = 2; c.strokeRect(-150, -s * (H / 2 + 54) - 20, 300, 40);
+    c.fillStyle = '#9fe6ff'; c.font = 'bold 22px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(st.name, 0, -s * (H / 2 + 54) + 8);
+    c.restore();
+    // 매표 창구 표지
+    const k = st.kiosk; c.fillStyle = '#1a2a36'; c.fillRect(k.x - 34, k.y - 14, 68, 28); c.strokeStyle = '#ffd36a'; c.lineWidth = 2; c.strokeRect(k.x - 34, k.y - 14, 68, 28); c.fillStyle = '#ffd36a'; c.font = 'bold 14px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('매표', k.x, k.y + 5);
+  }
+}
+// ---------- 열차 ----------
+// 열차의 k번째 칸 위치 (노선 위 거리). 0 = 기관차
+// 열차 위치: 노선 위 거리 s 의 점에서 진행 방향 오른쪽 선로로 비킨다 (복선 우측 통행)
+function railTrainPt(t, s) { const p = ATLAS.pointAt(t.line, Math.max(0, Math.min(t.line.len, s))), m = p.a + (t.dir < 0 ? Math.PI : 0); return { x: p.x + Math.cos(m + Math.PI / 2) * TRK, y: p.y + Math.sin(m + Math.PI / 2) * TRK, a: m }; }
+function railCarS(t, k) { return t.s - t.dir * (k ? LOCO_L / 2 + 12 + (k - 1) * CAR_GAP + CAR_L / 2 : 0); }
+function railDrawTrain(c, t, ride) {
+  const K = TRAIN_KIND[t.k], n = K.cars, mv = t.stop < 0;
+  for (let k = n - 1; k >= 0; k--) {
+    const s = railCarS(t, k); if (s < -50 || s > t.line.len + 50) continue;
+    const p = railTrainPt(t, s);
+    c.save(); c.translate(p.x, p.y); c.rotate(p.a);
+    if (k === 0) railDrawLoco(c, t, mv); else railDrawCar(c, t, k, ride && k === 1);
+    c.restore();
+    if (k === 0 && mv && Math.random() < 0.35 && G.fx && G.fx.length < 600) { const a = p.a; addFx('smoke', p.x - Math.cos(a) * 40 + rand(-6, 6), p.y - Math.sin(a) * 40 + rand(-6, 6), 18, 'rgba(70,66,62,0.55)'); }
+  }
+}
+function railBogies(c, L) { // 대차 (차체 밖으로 살짝 보이는 바퀴)
+  c.fillStyle = '#161412';
+  for (const x of [-L / 2 + 30, L / 2 - 58]) { c.fillRect(x, -CAR_W / 2 - 5, 28, 6); c.fillRect(x, CAR_W / 2 - 1, 28, 6); }
+}
+function railDrawLoco(c, t, mv) {
+  const L = LOCO_L, W = CAR_W + 4, kc = t.k === 'mil' ? '#4e5a3e' : t.k === 'maint' ? '#d08a2a' : t.k === 'cargo' ? '#7a3a2a' : '#2e4a6a';
+  // 전조등 빛
+  c.globalCompositeOperation = 'lighter';
+  const lg = c.createLinearGradient(L / 2, 0, L / 2 + 520, 0); lg.addColorStop(0, 'rgba(255,240,190,0.32)'); lg.addColorStop(1, 'rgba(255,240,190,0)');
+  c.fillStyle = lg; c.beginPath(); c.moveTo(L / 2, -16); c.lineTo(L / 2 + 520, -150); c.lineTo(L / 2 + 520, 150); c.lineTo(L / 2, 16); c.closePath(); c.fill();
+  c.globalCompositeOperation = 'source-over';
+  c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(-L / 2 + 12, -W / 2 + 16, L, W);
+  railBogies(c, L);
+  // 차체 · 띠
+  c.fillStyle = kc; c.fillRect(-L / 2, -W / 2, L, W);
+  c.fillStyle = '#e8c040'; c.fillRect(-L / 2, -W / 2, L, 6); c.fillRect(-L / 2, W / 2 - 6, L, 6);
+  // 장대 후드 (가운데 좁은 엔진룸)
+  c.fillStyle = 'rgba(0,0,0,0.25)'; c.fillRect(-L / 2 + 14, -W / 2 + 12, L - 80, W - 24);
+  c.fillStyle = shade(kc, 18); c.fillRect(-L / 2 + 12, -W / 2 + 10, L - 82, W - 22);
+  // 방열 팬 (주행 중 회전)
+  for (const fx of [-L / 2 + 44, -L / 2 + 92]) { c.fillStyle = '#222'; c.beginPath(); c.arc(fx, 0, 15, 0, TAU); c.fill(); c.save(); c.translate(fx, 0); c.rotate((mv ? G.t * 14 : 0) + fx); c.strokeStyle = '#5a5a5a'; c.lineWidth = 3; for (let q = 0; q < 4; q++) { c.beginPath(); c.moveTo(0, 0); c.lineTo(13, 0); c.stroke(); c.rotate(TAU / 4); } c.restore(); }
+  // 배기통
+  c.fillStyle = '#1a1a1a'; c.beginPath(); c.arc(-L / 2 + 140, 0, 8, 0, TAU); c.fill(); c.fillStyle = '#3a3a3a'; c.beginPath(); c.arc(-L / 2 + 140, 0, 4, 0, TAU); c.fill();
+  // 운전실 (앞쪽) · 유리창 · 와이퍼
+  c.fillStyle = shade(kc, -10); c.fillRect(L / 2 - 66, -W / 2 + 4, 56, W - 8);
+  c.fillStyle = '#9fc8d8'; c.fillRect(L / 2 - 18, -W / 2 + 10, 10, W - 20); c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(L / 2 - 16, -W / 2 + 12, 3, 14);
+  c.fillStyle = '#9fc8d8'; c.fillRect(L / 2 - 58, -W / 2 + 4, 30, 6); c.fillRect(L / 2 - 58, W / 2 - 10, 30, 6);
+  // 코 · 범퍼 · 전조등
+  c.fillStyle = '#1e1e1e'; c.fillRect(L / 2 - 8, -W / 2 + 2, 14, W - 4);
+  c.fillStyle = '#fff6c8'; c.fillRect(L / 2 + 4, -W / 2 + 8, 5, 10); c.fillRect(L / 2 + 4, W / 2 - 18, 5, 10);
+  c.fillStyle = '#ff3a2a'; c.fillRect(-L / 2 - 3, -W / 2 + 8, 4, 8); c.fillRect(-L / 2 - 3, W / 2 - 16, 4, 8);
+  c.strokeStyle = '#0c0c0c'; c.lineWidth = 2.5; c.strokeRect(-L / 2, -W / 2, L, W);
+  // 차량 번호
+  c.fillStyle = '#f0e8d0'; c.font = 'bold 12px monospace'; c.textAlign = 'center'; c.fillText(t.line.id.toUpperCase() + '-' + (t.k === 'pax' ? '1' : t.k === 'cargo' ? '3' : t.k === 'mil' ? '7' : '9') + '0', -L / 2 + 190 - 80, 4);
+}
+function railDrawCar(c, t, k, seat) {
+  const L = CAR_L, W = CAR_W;
+  c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(-L / 2 + 12, -W / 2 + 16, L, W);
+  railBogies(c, L);
+  // 연결기
+  c.fillStyle = '#2a2a2a'; c.fillRect(L / 2, -6, 14, 12);
+  if (t.k === 'pax') {
+    c.fillStyle = '#c8d0d8'; c.fillRect(-L / 2, -W / 2, L, W);
+    c.fillStyle = '#2e5a8a'; c.fillRect(-L / 2, -W / 2, L, 7); c.fillRect(-L / 2, W / 2 - 7, L, 7);
+    if (seat) { // 전망 객차: 유리 지붕 아래 좌석 (지휘관이 이 칸에 앉는다)
+      c.fillStyle = '#3a3e44'; c.fillRect(-L / 2 + 8, -W / 2 + 9, L - 16, W - 18);
+      c.fillStyle = '#6a4a3a'; for (let x = -L / 2 + 18; x < L / 2 - 20; x += 30) { c.fillRect(x, -W / 2 + 12, 18, 12); c.fillRect(x, W / 2 - 24, 18, 12); }
+      c.fillStyle = 'rgba(160,220,255,0.16)'; c.fillRect(-L / 2 + 8, -W / 2 + 9, L - 16, W - 18);
+      c.strokeStyle = 'rgba(200,240,255,0.5)'; c.lineWidth = 2; for (let x = -L / 2 + 50; x < L / 2; x += 50) { c.beginPath(); c.moveTo(x, -W / 2 + 9); c.lineTo(x, W / 2 - 9); c.stroke(); }
+    } else {
+      c.fillStyle = '#aab4be'; c.fillRect(-L / 2 + 10, -W / 2 + 14, L - 20, W - 28); // 지붕
+      c.fillStyle = '#7e8892'; for (const x of [-50, 30]) c.fillRect(x, -12, 34, 24); // 냉방기
+      c.fillStyle = 'rgba(255,230,160,0.8)'; for (let x = -L / 2 + 14; x < L / 2 - 14; x += 26) { c.fillRect(x, -W / 2 + 1, 16, 5); c.fillRect(x, W / 2 - 6, 16, 5); }
+    }
+    c.fillStyle = '#2a2e34'; for (const x of [-L / 2 + 4, L / 2 - 16]) { c.fillRect(x, -W / 2, 12, 4); c.fillRect(x, W / 2 - 4, 12, 4); } // 출입문
+  } else if (t.k === 'cargo') {
+    const v = (k + t.line.id.charCodeAt(1)) % 3;
+    c.fillStyle = '#3a3430'; c.fillRect(-L / 2, -W / 2 + 4, L, W - 8); // 평판
+    if (v === 0) { const cols = ['#b4442e', '#2e6a8a', '#c88a2a', '#4a7a3a']; c.fillStyle = cols[k % 4]; c.fillRect(-L / 2 + 6, -W / 2 + 2, L - 12, W - 4); c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 2; for (let x = -L / 2 + 14; x < L / 2 - 6; x += 10) { c.beginPath(); c.moveTo(x, -W / 2 + 4); c.lineTo(x, W / 2 - 4); c.stroke(); } c.fillStyle = 'rgba(255,255,255,0.6)'; c.font = 'bold 11px monospace'; c.textAlign = 'center'; c.fillText('BZ-' + (1000 + k * 37), 0, 4); }
+    else if (v === 1) { c.fillStyle = '#5a4a3a'; c.fillRect(-L / 2 + 4, -W / 2 + 2, L - 8, W - 4); c.fillStyle = '#2a2420'; c.fillRect(-L / 2 + 14, -W / 2 + 10, L - 28, W - 20); c.fillStyle = '#6a5a44'; for (let q = 0; q < 18; q++) { c.beginPath(); c.arc(-L / 2 + 22 + (q * 37) % (L - 44), -W / 2 + 16 + (q * 13) % (W - 32), 6, 0, TAU); c.fill(); } }
+    else { const g = c.createLinearGradient(0, -W / 2, 0, W / 2); g.addColorStop(0, '#5a5e62'); g.addColorStop(0.4, '#c8ccd0'); g.addColorStop(1, '#3a3e42'); c.fillStyle = g; c.beginPath(); c.roundRect ? c.roundRect(-L / 2 + 6, -W / 2 + 4, L - 12, W - 8, 26) : c.rect(-L / 2 + 6, -W / 2 + 4, L - 12, W - 8); c.fill(); c.fillStyle = '#2a2a2a'; c.beginPath(); c.arc(0, 0, 9, 0, TAU); c.fill(); c.fillStyle = '#e0a020'; c.fillRect(-30, -W / 2 + 6, 60, 4); }
+  } else if (t.k === 'mil') {
+    c.fillStyle = '#4a5440'; c.beginPath(); c.moveTo(-L / 2, -W / 2 + 6); c.lineTo(-L / 2 + 12, -W / 2); c.lineTo(L / 2 - 12, -W / 2); c.lineTo(L / 2, -W / 2 + 6); c.lineTo(L / 2, W / 2 - 6); c.lineTo(L / 2 - 12, W / 2); c.lineTo(-L / 2 + 12, W / 2); c.lineTo(-L / 2, W / 2 - 6); c.closePath(); c.fill();
+    c.fillStyle = '#3a4232'; for (let q = 0; q < 5; q++) c.fillRect(-L / 2 + 16 + q * 38, -W / 2 + 8, 30, W - 16);
+    c.fillStyle = '#5e6a4c'; c.beginPath(); c.ellipse(-40, -10, 22, 10, 0.4, 0, TAU); c.ellipse(50, 12, 26, 9, -0.3, 0, TAU); c.fill(); // 위장 무늬
+    if (k % 2) { c.fillStyle = '#2e3428'; c.beginPath(); c.arc(0, 0, 20, 0, TAU); c.fill(); c.fillStyle = '#1e221a'; c.fillRect(0, -4, 52, 8); c.strokeStyle = '#0c0c0c'; c.lineWidth = 2; c.stroke(); }
+    else { c.fillStyle = '#6a5a3a'; for (let q = 0; q < 6; q++) c.fillRect(-70 + q * 24, -16, 18, 32); }
+  } else { // 정비
+    c.fillStyle = '#c88a2a'; c.fillRect(-L / 2, -W / 2, L, W); c.fillStyle = '#2a2a2a'; for (let x = -L / 2; x < L / 2; x += 24) c.fillRect(x, -W / 2, 12, 5);
+    c.fillStyle = '#4a4a4a'; c.fillRect(-L / 2 + 20, -10, L - 80, 6); c.fillRect(-L / 2 + 20, 4, L - 80, 6); // 예비 레일
+    c.fillStyle = '#e0a040'; c.save(); c.translate(L / 2 - 40, 0); c.rotate(Math.sin(G.t * 0.6) * 0.3); c.fillRect(-10, -8, 90, 16); c.fillStyle = '#222'; c.fillRect(70, -4, 14, 8); c.restore(); // 크레인 팔
+  }
+  c.strokeStyle = '#0c0c0c'; c.lineWidth = 2.5; c.strokeRect(-L / 2, -W / 2, L, W);
+}
+function shade(hex, d) { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, v + d)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
+// ---------- 탑승 화면 (속도선 · 노선 진행) ----------
+function railRideScreen(c) {
+  const R = G.ride; if (!R || R.sea) return;
+  const t = civRideVehicle(); if (!t) return;
+  const mv = t.stop < 0, L = t.line;
+  // 속도선: 진행 반대 방향으로 흐른다
+  if (mv) {
+    const p = ATLAS.pointAt(L, t.s), a = p.a + (t.dir < 0 ? Math.PI : 0), ca = Math.cos(a), sa = Math.sin(a), sp = R.fast > 1 ? 2.2 : 1;
+    c.strokeStyle = 'rgba(230,240,255,0.16)'; c.lineWidth = 2; c.beginPath();
+    for (let q = 0; q < 34; q++) { const h1 = (q * 7919) % 997 / 997, h2 = (q * 104729) % 991 / 991, ph = ((G.t * 1.6 * sp + h1) % 1); const cx = VW / 2 + (h2 - 0.5) * VW * 1.3 * -sa + (0.5 - ph) * VW * 1.3 * ca, cy = VH / 2 + (h2 - 0.5) * VW * 1.3 * ca + (0.5 - ph) * VW * 1.3 * sa; const ln = 60 + h1 * 120 * sp; c.moveTo(cx, cy); c.lineTo(cx - ca * ln, cy - sa * ln); }
+    c.stroke();
+  }
+  // 노선 진행 막대
+  const w = Math.min(640, VW - 420), x0 = (VW - w) / 2, y0 = 108;
+  c.fillStyle = 'rgba(10,14,20,0.84)'; c.fillRect(x0 - 16, y0 - 8, w + 32, 78); c.strokeStyle = '#4a6a8a'; c.lineWidth = 1; c.strokeRect(x0 - 16, y0 - 8, w + 32, 78);
+  c.fillStyle = '#e8f0ff'; c.font = 'bold 14px "Noto Sans KR",sans-serif'; c.textAlign = 'left';
+  c.fillText(`${L.name} · ${TRAIN_KIND[t.k].name}${R.fast > 1 ? ' · 빠른 진행 ×3' : ''}`, x0, y0 + 10);
+  const kmh = mv ? Math.round(TRAIN_SPD * (t.k === 'cargo' ? 0.8 : t.k === 'maint' ? 0.6 : 1) * 0.06 * R.fast) : 0;
+  c.textAlign = 'right'; c.fillStyle = mv ? '#9fe6ff' : '#ffd36a'; c.fillText(mv ? `시속 ${kmh}km · 다음 ${L.stops[t.next].name} 약 ${Math.ceil(t.eta / R.fast)}초` : `${L.stops[t.stop].name} 정차 — ${Math.ceil(t.wait)}초 뒤 출발 · [F] 하차`, x0 + w, y0 + 10);
+  const by = y0 + 40; c.strokeStyle = '#5a6a7a'; c.lineWidth = 4; c.beginPath(); c.moveTo(x0, by); c.lineTo(x0 + w, by); c.stroke();
+  const fx = x0 + w * (t.s / L.len); c.strokeStyle = '#9fe6ff'; c.beginPath(); c.moveTo(t.dir > 0 ? x0 : x0 + w, by); c.lineTo(fx, by); c.stroke();
+  c.font = '11px "Noto Sans KR",sans-serif'; c.textAlign = 'center';
+  L.stops.forEach((s, k) => { const sx = x0 + w * (L.at[k] / L.len); c.fillStyle = k === t.stop ? '#ffd36a' : '#c8d4e0'; c.beginPath(); c.arc(sx, by, 6, 0, TAU); c.fill(); c.fillStyle = '#c8d4e0'; c.fillText(s.name, Math.max(x0 + 30, Math.min(x0 + w - 30, sx)), by + 22); });
+  c.fillStyle = '#ffd36a'; c.beginPath(); c.moveTo(fx + t.dir * 10, by); c.lineTo(fx - t.dir * 6, by - 8); c.lineTo(fx - t.dir * 6, by + 8); c.closePath(); c.fill();
+}

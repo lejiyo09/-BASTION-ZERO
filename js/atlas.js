@@ -214,6 +214,7 @@ const ATLAS = (() => {
   }
   // ---------- 교통망 (고정 인프라) ----------
   // 철도: 도시 · 역 사이를 육지 래스터 위 최단 경로로 놓는다 (산악 · 해안 회피). st: 운행 상태 ok/damaged/halted
+  // 2026-12 확장: 노선 8 → 18개. 기존 8개 노선의 id · 정류장은 그대로 두고(저장된 운행 상태 · 탑승 유지) 새 노선과 새 역을 더했다.
   const RAIL_DEF = [
     { id: 'esW', name: '에스카르 서부선', stops: ['arka', 'zanhyang'], st: 'ok', kinds: ['pax', 'cargo'] },
     { id: 'esS', name: '잿빛 해안선', stops: ['zanhyang', '@ashstation'], st: 'damaged', kinds: ['cargo', 'maint'], dmg: 0.62, why: '군락 습격으로 교량 파손' },
@@ -223,8 +224,32 @@ const ATLAS = (() => {
     { id: 'vaI', name: '철혈 회랑 간선', stops: ['sahar', '@freight2', 'cheolhyeol'], st: 'ok', kinds: ['pax', 'cargo', 'mil'] },
     { id: 'vaS', name: '남동 침수선', stops: ['cheolhyeol', 'sumun'], st: 'halted', kinds: ['cargo'], dmg: 0.55, why: '침수로 운행 중단' },
     { id: 'vaN', name: '극지 북부선', stops: ['cheolhyeol', '@frostst', 'geukgwang'], st: 'ok', kinds: ['pax', 'cargo', 'maint'] },
+    // ---- 에스카르 신규 ----
+    { id: 'esX', name: '서부 고지선', stops: ['arka', '@westcape', '@highstation'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'esC', name: '고원 동부 순환선', stops: ['@highstation', '@eastcape', 'eco'], st: 'ok', kinds: ['pax', 'mil'] },
+    { id: 'esG', name: '빙하 종단선', stops: ['baekya', '@glacier', '@eastcape'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'esB', name: '화산 분지선', stops: ['eco', '@basinst', '@ashstation'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'esA', name: '남부 해안 급행', stops: ['arka', '@southport', '@ashstation', '@cinder'], st: 'damaged', kinds: ['pax', 'maint'], dmg: 0.7, why: '잿가루 폭풍에 묻힌 선로' },
+    // ---- 바르카 신규 ----
+    { id: 'vaR', name: '붉은 협곡선', stops: ['freeport', '@canyon', '@ridge', '@frostst'], st: 'ok', kinds: ['pax', 'cargo', 'mil'] },
+    { id: 'vaW', name: '서남 사막선', stops: ['sahar', '@duneS', '@sunkenN'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'vaE', name: '동부 극지선', stops: ['cheolhyeol', '@eastworks', '@polarbase', 'geukgwang'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'vaK', name: '협곡 화물 순환선', stops: ['@freight1', '@canyon', '@freight3'], st: 'ok', kinds: ['cargo', 'mil'] },
+    { id: 'vaM', name: '침수권 배수선', stops: ['@sunkenN', 'sumun'], st: 'damaged', kinds: ['maint', 'pax'], dmg: 0.4, why: '배수 실패로 선로 일부 침수' },
+    // ---- 2차 확장 (외곽 권역) ----
+    { id: 'esP', name: '북서 협만선', stops: ['baekya', '@nwfjord', '@westlobe', '@westcape'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'vaC', name: '서부 협곡 지선', stops: ['@canyon', '@redwest', '@ridge'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'vaU', name: '사구 남단선', stops: ['@duneS', '@dunesw'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'vaP', name: '펌프 야드선', stops: ['@sunkenN', '@pumpyard'], st: 'damaged', kinds: ['maint', 'cargo'], dmg: 0.55, why: '펌프 야드 침수 — 선로 유실' },
   ];
-  const STOP_PT = { ashstation: { name: '잿빛 해안역', x: LOX + LEGW / 2, y: LOY - 9000 }, highstation: { name: '중부 고원역', x: 230e3, y: 400e3 }, frostst: { name: '서리 능선역', x: 800e3, y: 300e3 } };
+  const STOP_PT = {
+    ashstation: { name: '잿빛 해안역', x: LOX + LEGW / 2, y: LOY - 9000 }, highstation: { name: '중부 고원역', x: 230e3, y: 400e3 }, frostst: { name: '서리 능선역', x: 800e3, y: 300e3 },
+    westcape: { name: '서곶 고지역', x: 95e3, y: 430e3 }, eastcape: { name: '동부 곶역', x: 405e3, y: 395e3 }, glacier: { name: '빙하 기지역', x: 320e3, y: 200e3 },
+    basinst: { name: '화산 분지역', x: 270e3, y: 650e3 }, southport: { name: '남단 어항역', x: 115e3, y: 780e3 }, cinder: { name: '재의 협곡역', x: 330e3, y: 815e3 },
+    canyon: { name: '붉은 협곡역', x: 640e3, y: 345e3 }, ridge: { name: '북부 산악역', x: 705e3, y: 255e3 }, duneS: { name: '남부 사구역', x: 640e3, y: 700e3 },
+    sunkenN: { name: '침수권 북역', x: 790e3, y: 700e3 }, nwfjord: { name: '북서 협만역', x: 150e3, y: 230e3 }, westlobe: { name: '서단 반도역', x: 70e3, y: 395e3 },
+    redwest: { name: '서부 협곡역', x: 610e3, y: 280e3 }, dunesw: { name: '사구 남단역', x: 625e3, y: 790e3 }, pumpyard: { name: '배수 펌프 야드역', x: 870e3, y: 760e3 }, eastworks: { name: '동부 제련소역', x: 850e3, y: 440e3 }, polarbase: { name: '극지 기지역', x: 870e3, y: 230e3 },
+  };
   // 해상 항로 (항구 부두 사이를 바다 래스터 위 최단 경로로)
   const SEA_DEF = [
     { id: 'west', name: '서부 횡단항로', stops: ['arka', 'isleport', 'freeport'], kinds: ['pax', 'cargo'] },
@@ -235,10 +260,10 @@ const ATLAS = (() => {
   ];
   // 격자 경로 탐색 (4000 단위, 8방향). land: 육지 위 / 바다 위
   const PR = 4000, PN = WORLD / PR;
-  function gridPath(ax, ay, bx, by, land) {
+  function gridPath(ax, ay, bx, by, land, used, retCells) {
     const cost = (i, j) => {
       const e = rawE(i * PR + PR / 2, j * PR + PR / 2);
-      if (land) { if (e <= 0.02) return Infinity; return 1 + Math.max(0, e - 0.55) * 8; }
+      if (land) { if (e <= 0.02) return Infinity; return (1 + Math.max(0, e - 0.55) * 8) * (used && used.has(j * PN + i) ? 0.45 : 1); } // 이미 놓인 선로 칸은 싸게 → 새 노선이 기존 회랑에 합류
       if (e > -0.02) return Infinity; return 1 + Math.max(0, e + 0.12) * 20; // 해안에서 조금 떨어진 바다를 선호
     };
     const s = [Math.max(0, Math.min(PN - 1, (ax / PR) | 0)), Math.max(0, Math.min(PN - 1, (ay / PR) | 0))], t = [Math.max(0, Math.min(PN - 1, (bx / PR) | 0)), Math.max(0, Math.min(PN - 1, (by / PR) | 0))];
@@ -258,8 +283,9 @@ const ATLAS = (() => {
         if (ng < g[ni]) { g[ni] = ng; from[ni] = u; push(ng + h(ni), ni); }
       }
     }
-    if (from[ti] < 0 && si !== ti) return [[ax, ay], [bx, by]];
+    if (from[ti] < 0 && si !== ti) { if (retCells) return null; const f = [[ax, ay], [bx, by]]; f.fail = true; return f; }
     const cells = []; for (let i = ti; i >= 0 && i !== si; i = from[i]) cells.push(i); cells.reverse();
+    if (retCells) return [si].concat(cells);
     // 단순화: 일정 간격 표본 + 평활
     let pts = [[ax, ay]]; for (let k = 3; k < cells.length - 2; k += 4) pts.push([(cells[k] % PN) * PR + PR / 2, ((cells[k] / PN) | 0) * PR + PR / 2]); pts.push([bx, by]);
     for (let it = 0; it < 2; it++) pts = pts.map((p, k) => k === 0 || k === pts.length - 1 ? p : [(pts[k - 1][0] + p[0] * 2 + pts[k + 1][0]) / 4, (pts[k - 1][1] + p[1] * 2 + pts[k + 1][1]) / 4]);
@@ -267,17 +293,37 @@ const ATLAS = (() => {
   }
   const stopPt = id => id[0] === '@' ? (STOP_PT[id.slice(1)] || SITES[id.slice(1)]) : CT[id];
   const polyLen = pts => { let L = 0; for (let k = 1; k < pts.length; k++) L += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); return L; };
-  let RAILS = null, SEAWAYS = null;
+  let RAILS = null, SEAWAYS = null, TRACKS = null;
   function buildNet() {
     if (RAILS) return;
-    RAILS = RAIL_DEF.map(d => {
-      const legs = [], stops = d.stops.map(id => { const p = stopPt(id); return { id, name: p.name, x: p.x, y: p.y }; });
-      for (let k = 1; k < stops.length; k++) legs.push(gridPath(stops[k - 1].x, stops[k - 1].y, stops[k].x, stops[k].y, true));
-      const pts = []; legs.forEach((l, k) => { for (let q = k ? 1 : 0; q < l.length; q++) pts.push(l[q]); });
-      // 역의 경로상 위치
-      let acc = 0; const at = [0]; legs.forEach(l => { acc += polyLen(l); at.push(acc); });
-      return Object.assign({}, d, { stops, pts, len: acc, at });
+    // 철도는 하나의 선로망(그래프)이다: 노선들이 같은 칸을 지나면 같은 선로를 함께 쓴다(합류 · 분기 = 분기기).
+    // 노드 = 4000 단위 격자 칸(정류장 칸은 정류장 좌표에 고정), 차수 2 노드만 평활 → 공유 구간은 모든 노선에서 똑같은 모양.
+    const used = new Set(), node = new Map(), seqs = [];
+    const nodeOf = (ci, fix) => { let n = node.get(ci); if (!n) { n = { ci, x: (ci % PN) * PR + PR / 2, y: ((ci / PN) | 0) * PR + PR / 2, nb: new Set(), fix: false }; node.set(ci, n); } if (fix) { n.x = fix.x; n.y = fix.y; n.fix = true; } return n; };
+    for (const d of RAIL_DEF) {
+      const stops = d.stops.map(id => { const p = stopPt(id); return { id, name: p.name, x: p.x, y: p.y }; });
+      const seq = [], stopIdx = [];
+      for (let k = 0; k < stops.length; k++) {
+        if (k === 0) { const ci = gridPath(stops[0].x, stops[0].y, stops[0].x, stops[0].y, true, null, true)[0]; seq.push(nodeOf(ci, stops[0])); stopIdx.push(0); continue; }
+        const cells = gridPath(stops[k - 1].x, stops[k - 1].y, stops[k].x, stops[k].y, true, used, true) || [];
+        for (let q = 1; q < cells.length; q++) { const n = nodeOf(cells[q], q === cells.length - 1 ? stops[k] : null); if (seq[seq.length - 1] !== n) seq.push(n); }
+        stopIdx.push(seq.length - 1);
+      }
+      for (let q = 1; q < seq.length; q++) { seq[q].nb.add(seq[q - 1]); seq[q - 1].nb.add(seq[q]); used.add(seq[q].ci); used.add(seq[q - 1].ci); }
+      seqs.push({ d, stops, seq, stopIdx });
+    }
+    // 평활 (차수 2 · 비고정 노드만)
+    const free = [...node.values()].filter(n => !n.fix && n.nb.size === 2);
+    for (let it = 0; it < 8; it++) { const nx = free.map(n => { const [a, b] = [...n.nb]; return [(a.x + n.x * 2 + b.x) / 4, (a.y + n.y * 2 + b.y) / 4]; }); free.forEach((n, k) => { n.x = nx[k][0]; n.y = nx[k][1]; }); }
+    RAILS = seqs.map(({ d, stops, seq, stopIdx }) => {
+      const pts = seq.map(n => [n.x, n.y]), at = []; let acc = 0, si = 0;
+      for (let q = 0; q < pts.length; q++) { if (q) acc += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); while (si < stopIdx.length && stopIdx[si] === q) { at.push(acc); si++; } }
+      return Object.assign({}, d, { stops, pts, len: acc, at, nodes: seq });
     });
+    // 선로 구간(중복 없는 간선): 그리기는 이것을 한 번씩만
+    const ek = new Map();
+    for (const L of RAILS) for (let q = 1; q < L.nodes.length; q++) { const a = L.nodes[q - 1], b = L.nodes[q], key = a.ci < b.ci ? a.ci + ':' + b.ci : b.ci + ':' + a.ci; let e = ek.get(key); if (!e) { e = { a: [a.x, a.y], b: [b.x, b.y], lines: [] }; ek.set(key, e); } if (!e.lines.includes(L.id)) e.lines.push(L.id); }
+    TRACKS = [...ek.values()];
     SEAWAYS = SEA_DEF.map(d => {
       const stops = d.stops.map(id => { const c = CT[id], b = c.berth || c.dock; return { id, name: c.name, x: b.x, y: b.y }; });
       const legs = []; for (let k = 1; k < stops.length; k++) { const a = CT[d.stops[k - 1]], b = CT[d.stops[k]], mid = gridPath(a.dock.x, a.dock.y, b.dock.x, b.dock.y, false); legs.push([[stops[k - 1].x, stops[k - 1].y]].concat(mid, [[stops[k].x, stops[k].y]])); }
@@ -303,7 +349,7 @@ const ATLAS = (() => {
   }
   return {
     R, N, E, elev, rawE, water, depth, zoneOf, ZONES, REGIONS, RG, regionAt, CONT_NAME, contAt, CITIES, CT, SITES, STOP_PT, gridPath,
-    get RAILS() { buildNet(); return RAILS; }, get SEAWAYS() { buildNet(); return SEAWAYS; }, pointAt, nearestOn, polyLen, an, fbm, ah, FORCE,
+    get RAILS() { buildNet(); return RAILS; }, get TRACKS() { buildNet(); return TRACKS; }, get SEAWAYS() { buildNet(); return SEAWAYS; }, pointAt, nearestOn, polyLen, an, fbm, ah, FORCE,
   };
 })();
 if (typeof module !== 'undefined') module.exports = { ATLAS };

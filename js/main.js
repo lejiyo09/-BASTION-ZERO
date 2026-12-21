@@ -30,6 +30,7 @@ window.addEventListener('keydown', e => {
   if (G.choiceOpen) return;
   if (G.wheel) { if (e.code === 'Escape') return closeWheel(false); const n = +e.key; if (n >= 1 && n <= WHEEL.length) return closeWheel(true, n - 1); return; }
   if (e.code === 'Escape') {
+    if (G.cab && !G.panel && !G.invOpen && !G.armOpen && !G.craftOpen && !G.mapOpen) return cabLeave();
     if (G.cctvOpen) return closeCctv();
     if (G.armOpen) return closeArmory();
     if ($('help').classList.contains('show')) return toggleHelp(false);
@@ -69,7 +70,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyB') doRecall();
   if (e.code === 'KeyV') skipRadio();
   if (e.code === 'KeyK') { if (G.dive) diveEmergency(); else vehToggle(); }
-  if (e.code === 'KeyL') { if (G.dive) diveSonarPing(); else if (G.drive) vehScanDock(); }
+  if (e.code === 'KeyL') { if (G.dive) diveSonarPing(); else if (G.drive && S.veh.kind === 'scout') vehScanDock(); }
   if (e.code === 'KeyX') { G.build = null; closePanel(); }
   if (e.code === 'KeyZ') cycleWall();
   if (e.code === 'KeyU') selectBuild('gate');
@@ -138,7 +139,7 @@ function startGame(fromSave, weapon) {
   if (!fromSave) newWorld(weapon);
   G.enemies = []; G.projs = []; G.pickups = []; G.fx = []; G.bolts = []; G.texts = []; G.patches = []; G.clouds = []; G.tele = []; G.mines = []; G.events = []; G.radio = []; G.radioCur = null;
   G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
-  if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0 }); S.ground = []; }
+  if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0, own: q.own ? 1 : 0 }); S.ground = []; }
   G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null; G.up = null; G.upExitReq = null;
   G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.basePlace = false; G.beaconPlace = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.timeScale = 1;
   timers.length = 0;
@@ -217,6 +218,7 @@ function update(dt, rdt) {
   if (G.dgExitReq) exitDungeon(G.dgExitReq);
   if (G.ibExitReq) { G.ibExitReq = null; leaveBuilding(true); }
   if (G.upExitReq && G.up) { const w = G.upExitReq; G.upExitReq = null; upLeave(G.up.from, w); }
+  cabTick(dt);
   G.interact = findInteract();
 }
 
@@ -362,10 +364,11 @@ function render(rdt, cg) {
   const c = cg || ctx, P = S.player, CC = !!cg;
   // 카메라
   if (!CC) {
-  const zt = G.zBase * (G.zoomMul || 1);
-  G.cam.z = lerp(G.cam.z, zt, Math.min(1, rdt * 6));
+  const rideT = G.ride && !G.ride.sea; // 열차 탑승: 카메라가 열차에 붙고 조금 멀어져 열차 전체와 지나가는 풍경이 보인다
+  const zt = G.zBase * (G.zoomMul || 1) * (rideT ? 0.62 : 1);
+  G.cam.z = lerp(G.cam.z, zt, Math.min(1, rdt * 3));
   const tx = P._down > 0 ? S.fortress.x : P.x, ty = P._down > 0 ? S.fortress.y : P.y;
-  G.cam.x = lerp(G.cam.x, tx, Math.min(1, rdt * 7)); G.cam.y = lerp(G.cam.y, ty, Math.min(1, rdt * 7));
+  const ck = G.ride ? 1 : Math.min(1, rdt * 7); G.cam.x = lerp(G.cam.x, tx, ck); G.cam.y = lerp(G.cam.y, ty, ck);
   G.shake = Math.max(0, G.shake - rdt * 30);
   }
   const shx = CC ? 0 : rand(-1, 1) * G.shake, shy = CC ? 0 : rand(-1, 1) * G.shake;
@@ -483,7 +486,7 @@ function render(rdt, cg) {
   // 플레이어
   if (!(P._down > 0)) {
     if (P._iframe > 0 && (G.t * 20 | 0) % 2) c.globalAlpha = 0.5;
-    if (G.dive && G.dive.mode === 'sub') diveDrawSub(c); else if (G.drive) { /* 운전 중: 차량이 플레이어를 대신 그린다 */ } else { drawPlayer(c, P, G.t, P._aim ?? 0); if (G.dive) diveDrawDiver(c); }
+    if (G.dive && G.dive.mode === 'sub') diveDrawSub(c); else if (G.drive && !vehK().show) { /* 운전 중: 차량이 플레이어를 대신 그린다 (자전거 · 오토바이는 지휘관이 올라탄 모습) */ } else { drawPlayer(c, P, G.t, P._aim ?? 0); if (G.dive) diveDrawDiver(c); }
     c.globalAlpha = 1;
     const csIt = S.inv && S.inv.eq.w.find(w => w && w.b === 'censer'), cs = csIt ? G.wrt[csIt.uid] : P.weapons.find(w => w.id === 'censer');
     if (cs && cs._orbs) { c.globalCompositeOperation = 'lighter'; const R = Math.hypot(cs._orbs[0][0] - P.x, cs._orbs[0][1] - P.y);
@@ -566,6 +569,8 @@ function render(rdt, cg) {
   if (G.dg) drawDungeonDark(c);
   if (G.dive) diveDrawScreen(c);
   if (G.drive) vehDrawScreen(c);
+  if (G.cab) cabDraw(c);
+  if (G.ride && !G.cab) railRideScreen(c);
   resDrawScreen(c);
   drawGuideArrow(c); navChipUpdate(rdt);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }

@@ -85,7 +85,7 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony(); civNormalize(); vehNormalize(); deepNormalize(); G.carrierRide = false; industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize(); invNormalize(); craftNormalize(); growthNormalize();
+  initStory(true); initColony(); civNormalize(); vehNormalize(true); deepNormalize(); G.carrierRide = false; industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize(); invNormalize(); craftNormalize(); growthNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
@@ -485,7 +485,7 @@ function syncForSave() {
   if (typeof syncStoryForSave === 'function') syncStoryForSave();
   fogSave();
   // 바닥에 떨어진 장비는 저장해 두었다가 불러올 때 되살린다 (던전 안의 것은 제외)
-  if (S.inv && !G.dg) S.ground = G.pickups.filter(p => p.k === 'item' && p.x < WORLD).slice(-60).map(p => ({ x: Math.round(p.x), y: Math.round(p.y), item: p.item }));
+  if (S.inv && !G.dg) S.ground = G.pickups.filter(p => p.k === 'item' && p.x < WORLD).slice(-60).map(p => ({ x: Math.round(p.x), y: Math.round(p.y), item: p.item, own: p.own ? 1 : undefined }));
 }
 function saveGame(silent) {
   if (!S) return false;
