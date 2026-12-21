@@ -70,7 +70,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyB') doRecall();
   if (e.code === 'KeyV') skipRadio();
   if (e.code === 'KeyK') { if (G.dive) diveEmergency(); else vehToggle(); }
-  if (e.code === 'KeyL') { if (G.dive) diveSonarPing(); else if (G.drive && S.veh.kind === 'scout') vehScanDock(); }
+  if (e.code === 'KeyL') { if (G.dive) diveSonarPing(); else if (G.drive) vehAbility(); }
   if (e.code === 'KeyX') { G.build = null; closePanel(); }
   if (e.code === 'KeyZ') cycleWall();
   if (e.code === 'KeyU') selectBuild('gate');

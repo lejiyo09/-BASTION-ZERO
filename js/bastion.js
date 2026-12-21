@@ -134,8 +134,8 @@ const VEH_SPD = 2.4, VEH_HP = 600;
 const VEH_KIND = {
   bike:  { name: '자전거', spd: 1.55, hp: 120, cargo: 2, gun: false, ram: false, absorb: 0.15, terr: false, show: true, desc: '조용하고 가볍다. 무장 · 장갑 없음.' },
   scout: { name: '정찰 차량', spd: VEH_SPD, hp: VEH_HP, cargo: 6, gun: true, ram: true, absorb: 0.6, terr: true, desc: '지붕 기관총 · 들이받기 · 험지 둔화 없음 · 정박지 탐색.', dev: { scrap: 300, alloy: 6, t: 90 } },
-  moto:  { name: '오토바이', spd: 3.0, hp: 260, cargo: 2, gun: false, ram: false, absorb: 0.3, terr: true, show: true, desc: '가장 빠르다. 무장 없음 · 화물 적음.', dev: { scrap: 260, alloy: 4, crystal: 2, t: 75 } },
-  apc:   { name: '장갑 수송차', spd: 1.9, hp: 1500, cargo: 12, gun: true, ram: true, absorb: 0.75, terr: true, gunMul: 1.6, desc: '느리지만 단단하다. 강화 기관총 · 큰 화물칸.', dev: { scrap: 520, alloy: 12, crystal: 3, t: 150 } },
+  moto:  { name: '오토바이', spd: 3.0, hp: 260, cargo: 2, gun: false, ram: false, absorb: 0.3, terr: true, show: true, desc: '가장 빠르다. [L] 니트로(3초 가속 · 지나간 자리에 불길) · 달리는 중 공격 25% 회피 · 화물 적음.', abil: 'nitro', dev: { scrap: 260, alloy: 4, crystal: 2, t: 75 } },
+  apc:   { name: '장갑 수송차', spd: 1.9, hp: 1500, cargo: 12, gun: true, ram: true, absorb: 0.75, terr: true, gunMul: 1.6, desc: '느리지만 단단하다. 강화 기관총 · [L] 박격포 일제 사격 · 정차 중 지휘관 회복(이동 보급소) · 큰 화물칸.', abil: 'mortar', dev: { scrap: 520, alloy: 12, crystal: 3, t: 150 } },
 };
 const VEH_BP_ORDER = ['scout', 'moto', 'apc'];
 function vehK() { return VEH_KIND[(S.veh && S.veh.kind) || 'scout'] || VEH_KIND.scout; }
@@ -208,7 +208,58 @@ function vehToggle() {
   if (V.out && d2(V.x, V.y, P.x, P.y) < 160 * 160) { G.drive = true; P.x = V.x; P.y = V.y; }
 }
 // 운전 중: updatePlayer 의 속도 배율 · 험지 무시 · 피해 일부를 차량이 받는다
-function vehSpeedMul() { return G.drive ? vehK().spd * (S.veh.kind === 'scout' && vehTaeo() ? 1.2 : 1) : 1; }
+function vehSpeedMul() { return G.drive ? vehK().spd * (S.veh.kind === 'scout' && vehTaeo() ? 1.2 : 1) * ((G.vehNitro || 0) > 0 ? 1.7 : 1) : 1; }
+// ---------- 이동수단 능력 ([L]) ----------
+// 오토바이 — 니트로: 3초 동안 속도 ×1.7, 지나간 자리에 1.6초 동안 타는 불길(적에게 초당 피해). 재사용 14초.
+//          패시브 기동 회피: 달리는 중 받는 공격의 25%를 완전히 피한다.
+// 장갑 수송차 — 박격포 일제 사격: 마우스 위치(마우스를 안 쓰면 가장 적이 많은 곳)에 포탄 4발 (반경 110). 재사용 16초.
+//          패시브 이동 보급소: 1.5초 이상 멈춰 있으면 지휘관 체력을 초당 3% 회복.
+const VEH_ABIL = { nitro: { name: '니트로', cd: 14 }, mortar: { name: '박격포 일제 사격', cd: 16 } };
+function vehAbility() {
+  if (!G.drive || !S.veh) return;
+  const k = S.veh.kind, ab = vehK().abil;
+  if (k === 'scout') return vehScanDock();
+  if (!ab) return notifyOnce('vabil', `${vehK().name}에는 특수 능력이 없다.`, 'info');
+  if ((G.vehAbCd || 0) > 0) return notifyOnce('vabcd', `${VEH_ABIL[ab].name} 재정비 중 — ${Math.ceil(G.vehAbCd)}초`, 'info');
+  const P = S.player;
+  if (ab === 'nitro') { G.vehNitro = 3; G.vehAbCd = VEH_ABIL.nitro.cd; G.vehTrailT = 0; addFx('boom', P.x, P.y, 40, '#7fd8ff'); SFX.play('dash'); notify('니트로!', 'good'); }
+  else if (ab === 'mortar') {
+    let tx, ty; const w = screenToWorld(INPUT.mx, INPUT.my);
+    if (G.mouseAim && Math.hypot(w.x - P.x, w.y - P.y) < 900) { tx = w.x; ty = w.y; }
+    else { let best = null, bn = 0; const es = queryEnemies(P.x, P.y, 800, G.tmp2).filter(e => !e.dead && !e.under && !e.air && d2(e.x, e.y, P.x, P.y) < 800 * 800);
+      for (const e of es) { let n = 0; for (const q of es) if (d2(e.x, e.y, q.x, q.y) < 160 * 160) n++; if (n > bn) { bn = n; best = e; } }
+      if (!best) return notifyOnce('vmortar', '사거리(800) 안에 목표가 없다 — 마우스로 지점을 가리켜라.', 'info'); tx = best.x; ty = best.y; }
+    G.vehAbCd = VEH_ABIL.mortar.cd; G.vehMarks = G.vehMarks || [];
+    const dmg = 70 * (1 + (S.story.ch || 0) * 0.25);
+    for (let i = 0; i < 4; i++) { const m = { x: tx + rand(-70, 70), y: ty + rand(-70, 70), t: 0.7 + i * 0.25, t0: 0.7 + i * 0.25 }; G.vehMarks.push(m);
+      setTimeoutGame(m.t, () => { explode(m.x, m.y, 110, dmg, 'phys', 'p', { ground: true }); G.shake = Math.max(G.shake, 6); G.vehMarks = (G.vehMarks || []).filter(q => q !== m); }); }
+    addFx('muzzle', P.x, P.y - 20, 22, '#ffd27a'); SFX.play('boom'); notify('박격포 일제 사격', 'good');
+  }
+}
+// 오토바이 패시브: 달리는 중 공격 회피 (hurtPlayer 에서 호출)
+function vehDodge() {
+  if (!G.drive || !S.veh || S.veh.kind !== 'moto' || !S.player._moving || Math.random() >= 0.25) return false;
+  addText(S.player.x, S.player.y - 40, '회피', '#7fd8ff', 0.9); S.player._iframe = 0.2; return true;
+}
+function vehAbilTick(dt) {
+  G.vehAbCd = Math.max(0, (G.vehAbCd || 0) - dt);
+  if (G.vehMarks) for (const m of G.vehMarks) m.t -= dt;
+  if (G.vehFire) { for (const f of G.vehFire) { f.t -= dt; if ((f.hit -= dt) <= 0) { f.hit = 0.25; for (const e of queryEnemies(f.x, f.y, 60, G.tmp2).slice()) if (!e.dead && !e.air && !e.under && d2(e.x, e.y, f.x, f.y) < (60 + e.r) ** 2) hurtEnemy(e, f.dps * 0.25, 'fire', 'p', { sx: f.x, sy: f.y, aoe: true }); } } G.vehFire = G.vehFire.filter(f => f.t > 0); if (!G.vehFire.length) G.vehFire = null; }
+  if (!G.drive || !S.veh) { G.vehNitro = 0; G.vehStill = 0; return; }
+  const P = S.player;
+  if ((G.vehNitro || 0) > 0) {
+    G.vehNitro -= dt; G.vehTrailT = (G.vehTrailT || 0) - dt;
+    if (G.vehTrailT <= 0 && P._moving) { G.vehTrailT = 0.12; (G.vehFire = G.vehFire || []).push({ x: P.x, y: P.y, t: 1.6, hit: 0, dps: 30 * (1 + (S.story.ch || 0) * 0.25) }); }
+  }
+  if (S.veh.kind === 'apc') {
+    G.vehStill = P._moving ? 0 : (G.vehStill || 0) + dt;
+    if (G.vehStill > 1.5 && P.hp < G.ps.maxhp) { P.hp = Math.min(G.ps.maxhp, P.hp + G.ps.maxhp * 0.03 * dt); if (Math.random() < dt * 3) addFx('spark', P.x + rand(-20, 20), P.y - 20, 3, '#9be15d'); }
+  } else G.vehStill = 0;
+}
+function vehDrawFx(c) {
+  if (G.vehFire) for (const f of G.vehFire) { const a = clamp(f.t / 1.6, 0, 1); const g = c.createRadialGradient(f.x, f.y, 4, f.x, f.y, 60); g.addColorStop(0, `rgba(255,200,80,${0.55 * a})`); g.addColorStop(0.6, `rgba(255,90,30,${0.35 * a})`); g.addColorStop(1, 'rgba(255,60,20,0)'); c.fillStyle = g; c.beginPath(); c.arc(f.x, f.y + Math.sin(G.t * 20 + f.x) * 2, 60, 0, TAU); c.fill(); }
+  if (G.vehMarks) for (const m of G.vehMarks) { const k = clamp(1 - m.t / m.t0, 0, 1); c.strokeStyle = `rgba(255,90,60,${0.5 + k * 0.4})`; c.lineWidth = 3; c.setLineDash([12, 8]); c.beginPath(); c.arc(m.x, m.y, 110, 0, TAU); c.stroke(); c.setLineDash([]); c.fillStyle = `rgba(255,90,60,${0.12 + k * 0.2})`; c.beginPath(); c.arc(m.x, m.y, 110 * k, 0, TAU); c.fill(); }
+}
 function vehTick(dt) {
   const V = S.veh; if (!V || !G.drive) return;
   const P = S.player; V.x = P.x; V.y = P.y;
@@ -257,6 +308,7 @@ function vehScanDock() {
   if (found.length) { notify(`요새 정박 가능 지점 ${found.length}곳 표시 (60초)`, 'good'); trackTarget(found[0].x, found[0].y, '정박 가능 지점', false); } else notify('주변에 요새가 설 만한 평지가 없다.', 'info');
 }
 function drawVehicle(c, v) {
+  vehDrawFx(c);
   const V = S.veh; if (!V || !V.out) return;
   const P = S.player, x = G.drive ? P.x : V.x, y = G.drive ? P.y : V.y; if (x < v.x0 - 200 || x > v.x1 + 200 || y < v.y0 - 200 || y > v.y1 + 200) { vehDrawDock(c); return; }
   const a = G.drive ? (P._lastDir ?? 0) : (V.a || 0); if (G.drive) V.a = a;
@@ -336,6 +388,6 @@ function vehDrawScreen(c) {
   c.fillStyle = '#2a261e'; c.fillRect(x0 + 58, y0 + 32, 150, 11); c.fillStyle = hf > 0.5 ? '#9be15d' : hf > 0.25 ? '#ffb347' : '#ff5a4a'; c.fillRect(x0 + 58, y0 + 32, 150 * clamp(hf, 0, 1), 11);
   const cap = vehK().cargo; c.fillStyle = '#a8a090'; c.fillText(`화물 ${n}/${cap}`, x0 + 10, y0 + 62);
   for (let k = 0; k < cap; k++) { c.fillStyle = k < n ? '#c8913a' : '#2a261e'; c.fillRect(x0 + 70 + k * (cap > 6 ? 11 : 22), y0 + 52, cap > 6 ? 9 : 18, 12); }
-  c.fillStyle = '#8a8270'; c.fillText(S.veh.kind === 'scout' ? '[K] 하차 · [L] 정박지 탐색' : '[K] 하차', x0 + 10, y0 + 81);
+  c.fillStyle = '#8a8270'; const ab = vehK().abil; c.fillText(S.veh.kind === 'scout' ? '[K] 하차 · [L] 정박지 탐색' : ab ? `[K] 하차 · [L] ${VEH_ABIL[ab].name}${G.vehAbCd > 0 ? ' ' + Math.ceil(G.vehAbCd) + '초' : ' 준비'}${ab === 'nitro' && G.vehNitro > 0 ? ' (가속 중)' : ''}${ab === 'mortar' && G.vehStill > 1.5 ? ' · 보급 회복 중' : ''}` : '[K] 하차', x0 + 10, y0 + 81);
 }
-function bastionUpdate(dt) { carrierTick(dt); fortMarchTick(dt); vehTick(dt); vehDevTick(dt); if (G.vehDock) { for (const d of G.vehDock) d.t -= dt; G.vehDock = G.vehDock.filter(d => d.t > 0); if (!G.vehDock.length) G.vehDock = null; } }
+function bastionUpdate(dt) { carrierTick(dt); fortMarchTick(dt); vehTick(dt); vehAbilTick(dt); vehDevTick(dt); if (G.vehDock) { for (const d of G.vehDock) d.t -= dt; G.vehDock = G.vehDock.filter(d => d.t > 0); if (!G.vehDock.length) G.vehDock = null; } }

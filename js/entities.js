@@ -358,6 +358,7 @@ function hurtPlayer(d, kind, src) {
   const P = S.player;
   if (P._down || (P._iframe || 0) > 0 || (P._dash || 0) > 0) return false;
   if (S.inv) { d = armorDamage(d, kind || 'hazard', src); if (d <= 0) return false; }
+  if (vehDodge()) return false; // 오토바이: 달리는 중 회피
   d = vehAbsorb(d);
   if (P._useT > 0 && d > (RS('c_medic') ? 10 : 6)) { P._useT = 0; P._useFn = null; notify('피격 — 회복품 사용이 끊겼다.', 'warn'); }
   P.hp -= d; P._iframe = 0.3; P._hurt = 0.25; G.shake = Math.max(G.shake, 5); SFX.play('hurt');
