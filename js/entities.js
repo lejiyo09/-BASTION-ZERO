@@ -274,10 +274,11 @@ function updateProjs(dt) {
       continue;
     }
     if (b.kind === 'glob') { // 적 독액
+      const gx = b.x, gy = b.y;
       b.x += b.vx * dt; b.y += b.vy * dt;
       let done = b.life <= 0;
       if (!done && !P._down && d2(b.x, b.y, P.x, P.y) < (14 + b.r) ** 2) { const pois = !b.elem || b.elem === 'poison'; hurtPlayer(b.dmg, pois ? 'poison' : 'ranged'); if (pois && !(G.ps.fx && G.ps.fx.bio) && !((P._antiT || 0) > 0)) P._poison = 3; done = true; }
-      if (!done && navAt(b.x, b.y) === 1 && !b.col) done = true;
+      if (!done && !b.col && projHardT(gx, gy, b.x, b.y, (b.r || 8) * 0.5) <= 1) done = true; // 단단한 엄폐에 막힘 (물 위는 통과)
       if (!done) {
         const s = structAtPoint(b.x, b.y, 8);
         if (s) { damageStruct(s, b.dmg * 1.2, null); done = true; }
@@ -298,14 +299,26 @@ function updateProjs(dt) {
       const a = Math.atan2(b.homing.y - b.y, b.homing.x - b.x), sp = Math.hypot(b.vx, b.vy);
       b.vx = lerp(b.vx, Math.cos(a) * sp, Math.min(1, dt * 12)); b.vy = lerp(b.vy, Math.sin(a) * sp, Math.min(1, dt * 12));
     }
+    const px = b.x, py = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt;
     let remove = b.life <= 0;
     if (!remove) {
-      const c = queryEnemies(b.x, b.y, b.r, G.tmp);
+      // 연속 판정: 직전 위치 → 현재 위치 선분. 단단한 엄폐보다 앞에 있는 적만 맞는다
+      const blk = b.src === 'p' && b.kind !== 'spear';
+      const tHard = blk ? projHardT(px, py, b.x, b.y, (b.r || 4) * 0.5) : 2, hardO = PHIT.o;
+      if (blk) projSoftPass(b, px, py, b.x, b.y, Math.min(1, tHard));
+      const sl = Math.hypot(b.x - px, b.y - py), mx = (px + b.x) / 2, my = (py + b.y) / 2;
+      const c = queryEnemies(mx, my, sl / 2 + b.r, G.tmp), hits = G.tmpHit || (G.tmpHit = []);
+      hits.length = 0;
       for (const e of c) {
         if (e.dead || e.under || (e.air && b.ground)) continue;
         if (b.hit && b.hit.has(e)) continue;
-        if (d2(b.x, b.y, e.x, e.y) > (e.r + b.r) ** 2) continue;
+        const t = segCircleT(px, py, b.x, b.y, e.x, e.y, e.r + b.r);
+        if (t < 0 || t > tHard) continue;
+        e._ht = t; hits.push(e);
+      }
+      if (hits.length > 1) hits.sort((a, q) => a._ht - q._ht);
+      for (const e of hits) {
         let dmg = b.dmg;
         // 약점 사격: 탄이 적 중심선 가까이 지나가면 (머리·핵) 추가 피해
         if (b.weak) { const sp = Math.hypot(b.vx, b.vy) || 1, perp = Math.abs((e.x - b.x) * b.vy - (e.y - b.y) * b.vx) / sp; if (perp < e.r * b.wz) { dmg *= b.weak; addText(e.x, e.y - e.r - 14, '약점!', '#ffe14a', 1); } }
@@ -319,7 +332,9 @@ function updateProjs(dt) {
         if (b.pierce > 0) { b.pierce--; (b.hit = b.hit || new Set()).add(e); }
         else { remove = true; break; }
       }
-      if (!remove && b.src === 'p' && b.kind !== 'spear' && navAt(b.x, b.y) === 1) remove = true; // 지형에 막힘
+      if (!remove && tHard <= 1) { // 단단한 엄폐에 막힘 — 맞은 자리에서 멈춘다
+        b.x = px + (b.x - px) * tHard; b.y = py + (b.y - py) * tHard; remove = true; projImpactFx(b.x, b.y, hardO);
+      }
       if (!remove && G.ib && b.src === 'p' && ibProjHit(b)) remove = true; // 실내 폭발 드럼통
     }
     if (remove) G.projs.splice(i, 1);

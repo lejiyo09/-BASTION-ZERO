@@ -415,7 +415,7 @@ function fireGun(it, st, k) {
 function railBeam(x, y, a, L, dmg, ws) {
   const ca = Math.cos(a), sa = Math.sin(a);
   let end = L;
-  for (let t = 20; t < L; t += 25) if (navAt(x + ca * t, y + sa * t) === 1) { end = t; break; }
+  end = projRayLen(x, y, a, L); // 단단한 엄폐까지 (물·갈대·낮은 엄폐는 통과)
   for (const e of G.enemies) {
     if (e.dead || e.under) continue;
     const px = e.x - x, py = e.y - y, al = px * ca + py * sa; if (al < 0 || al > end) continue;
