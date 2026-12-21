@@ -199,14 +199,15 @@ function renderObjectives() {
   G.objs = list;
   const tagName = { MAIN: 'MAIN STORY', LOCAL: 'LOCAL STORY', REGION: 'REGION', EVENT: 'WORLD EVENT', DUNGEON: 'DUNGEON' };
   const html = list.map((o, i) => {
-    const tracked = S.track && o.x !== undefined && Math.abs(S.track.x - o.x) < 1 && Math.abs(S.track.y - o.y) < 1;
-    const dd = o.x !== undefined ? Math.round(dist(P.x, P.y, o.x, o.y) / 10) + 'm' : '';
+    const tracked = objIsNav(o);
+    const dd = o.x !== undefined ? Math.round(dist(P.x, P.y, o.x, o.y) / 10) + 'm' : '위치 미확인';
     return `<button class="obj ${o.cls}${tracked ? ' trk' : ''}" data-i="${i}"><span class="ot">[${tagName[o.tag]}]</span> ${esc(o.text)} <em>${dd}</em></button>`;
   }).join('');
-  if (box._h !== html) { box._h = html; box.innerHTML = html; box.querySelectorAll('.obj').forEach(b => b.onclick = () => { const o = G.objs[+b.dataset.i]; if (!o || o.x === undefined) return; trackTarget(o.x, o.y, o.text, true); }); }
+  if (box._h !== html) { box._h = html; box.innerHTML = html; box.querySelectorAll('.obj').forEach(b => b.onclick = () => objClick(G.objs[+b.dataset.i])); }
 }
 function trackTarget(x, y, label, openMapToo) {
-  S.track = { x, y, label };
+  S.track = { x, y, label }; S.navHide = null;
+  navReset(); // 새 목표: 경로·안내를 즉시 다시 계산
   notify(`추적: ${label}`, 'info');
   if (openMapToo) openMap(sectorAt(x, y));
 }
@@ -320,15 +321,16 @@ function drawWorldMapTo(g, W, opt) {
   if (tier >= 3) for (const r of S.colony.residents) if (r._x !== undefined && r.state !== 'expedition') { g.fillStyle = JOBS[r.job].col; g.fillRect(r._x * sc - 1, r._y * sc - 1, 2, 2); }
   if (G.raid) { const r = G.raid, x = r.tg.obj.x + Math.cos(r.ang) * 900, y = r.tg.obj.y + Math.sin(r.ang) * 900; g.fillStyle = (G.t * 4 | 0) % 2 ? '#ff3a2a' : '#fff'; g.beginPath(); g.arc(x * sc, y * sc, 4 * R, 0, TAU); g.fill(); }
   // 추적 경로
-  const P = pWorld(), tr = S.track || mainGoal();
+  const P = pWorld(), tr = navTarget();
   if (tr && tr.x !== undefined) {
     const route = G.trRoute && !G.dg && !G.ib && !G.up ? G.trRoute : null;
-    g.strokeStyle = '#9fe6ff'; g.lineWidth = big ? 2.5 : 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(P.x * sc, P.y * sc);
-    for (const p of route || [tr]) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]);
+    if (!(route && G.guide && G.guide.noRoute)) { g.strokeStyle = '#9fe6ff'; g.lineWidth = big ? 2.5 : 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(P.x * sc, P.y * sc);
+    for (const p of route || [tr]) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]); }
     g.strokeStyle = '#9fe6ff'; g.beginPath(); g.arc(tr.x * sc, tr.y * sc, 6 * R, 0, TAU); g.stroke(); g.lineWidth = 1;
   }
   g.fillStyle = '#fff'; g.beginPath(); g.arc(P.x * sc, P.y * sc, (tier < 2 ? 4 : 3) * R, 0, TAU); g.fill(); g.strokeStyle = '#000'; g.stroke();
   if (!big) { const v = viewRect(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.strokeRect(v.x0 * sc, v.y0 * sc, (v.x1 - v.x0) * sc, (v.y1 - v.y0) * sc); }
+  drawBaseAlerts(g, sc, R, big, tier, vis); // A7: 기지 피해 · 최근 피격 · 함락
   resMapOverlay(g, sc, R, big);
   upMapOverlay(g, sc, R, big);
   if (opt && opt.sel !== undefined) { const o = sectorOrigin(opt.sel); g.strokeStyle = '#ffd36a'; g.lineWidth = 3; g.strokeRect(o.x * sc + 1.5, o.y * sc + 1.5, Math.max(4, SECT * sc - 3), Math.max(4, SECT * sc - 3)); g.lineWidth = 1; }
@@ -592,6 +594,7 @@ function fortPanelHtml() {
     <button data-act="fwreck" ${!wrecked.length || S.scrap < wc ? 'disabled' : ''}>장착 시설 일괄 복구 (${wrecked.length}) <i>${wc}</i></button>
     <button data-act="map">세계 지도 · 이동 명령</button>
     <button data-act="colony">주민 관리 (C)</button>
+    ${cctvBtn('F')}
   </div>
   <h4>탄약 보급 (고철) <small>보유: ${AMMO_ORDER.map(a => AMMO[a].name + ' ' + S.inv.ammo[a]).join(' · ')}</small></h4><div class="acts">${AMMO_ORDER.map(a => `<button data-act="ammo" data-v="${a}" ${S.scrap < AMMO_BUY[a] ? 'disabled' : ''}>${AMMO[a].name} +${AMMO[a].pack} <i>${AMMO_BUY[a]}</i><em>${AMMO[a].desc}</em></button>`).join('')}</div>`;
   h += travelHtml({ kind: 'fort' });
@@ -630,7 +633,7 @@ function outpostPanelHtml(i) {
   <div class="row"><span>지역 위협</span><b>${Math.round(s.threat)}</b></div>
   <div class="row"><span>주민</span><b>${homeCount(i)} / ${homeSlots(i)}</b></div>
   <p class="dsc">반경 600 안에 시설·방벽을 영구 설치할 수 있다. 근처에서 체력이 회복되고, 전투 불능 시 가까우면 이곳에서 복귀한다.</p>
-  <div class="acts"><button data-act="orepair" data-v="${i}" ${o.hp >= OUTPOST_HP || S.scrap < c ? 'disabled' : ''}>거점 수리 <i>${c}</i></button><button data-act="colony">주민 관리 (C)</button></div>
+  <div class="acts"><button data-act="orepair" data-v="${i}" ${o.hp >= OUTPOST_HP || S.scrap < c ? 'disabled' : ''}>거점 수리 <i>${c}</i></button><button data-act="colony">주민 관리 (C)</button>${cctvBtn(o.id || 'O' + i)}</div>
   ${baseBeaconSectionHtml(o)}
   ${travelHtml({ kind: 'outpost', i })}`;
 }
@@ -638,6 +641,7 @@ function panelAct(act, v) {
   if (act.startsWith('civ:')) return civAct(act.slice(4), v);
   if (act.startsWith('deep:')) return deepAct(act.slice(5), v);
   const p = G.panel;
+  if (act === 'cctv') return openCctv(v);
   if (beaconAct(act, v)) return;
   if (p && p.kind === 'struct' && tcmdAct(act, v)) { saveGame(true); renderPanel(); return; }
   if (act === 'repair') { const s = p.data, c = repairCost(s); if (S.scrap < c) return; S.scrap -= c; if (s.wreck && STRUCTS[s.type].cat === 'wall') G.navDirty = true; s.wreck = false; s.hp = structMaxHp(s); SFX.play('build'); }
@@ -763,7 +767,7 @@ function rescue(s, i) {
 // ---------- 세계 지도 ----------
 function openMap(sel) {
   if (G.dg) { notify('지하에서는 세계 지도를 볼 수 없다 — 미니맵에 던전 구조가 표시된다.', 'info'); return; }
-  G.mapOpen = true; G.mapSel = sel ?? sectorAt(S.player.x, S.player.y);
+  G.mapOpen = true; G.mapSel = sel ?? sectorAt(S.player.x, S.player.y); G.mapPick = null;
   if (G.mapZ === undefined) G.mapZ = 5;
   const c = sectorCenter(G.mapSel); G.mapCx = c.x; G.mapCy = c.y;
   renderMap(); $('map').classList.add('show');
@@ -804,6 +808,7 @@ function renderMap() {
     <h4>통계</h4><p class="dsc">처치 ${S.stats.kills} · 전투 불능 ${S.stats.deaths} · 시설 손실 ${S.stats.structLost} · 거점 함락 ${S.stats.outLost} · 요새 대파 ${S.stats.fortDown} · 구조 ${S.stats.rescued} · 상실 ${S.stats.lost} · ${Math.floor(S.time / 60)}분</p>`;
   $('trkbtn').onclick = () => { const cc = sectorCenter(i); const tgt = m.relay ? poiOf('relay', m.relay) : s.outpost ? s.outpost : cc; trackTarget(tgt.x, tgt.y, m.name, false); renderMap(); };
   const mb = $('mvbtn'); if (mb) mb.onclick = () => { const cc = sectorCenter(i); const t = s.outpost && s.outpost.state === 'active' ? { x: s.outpost.x + 300, y: s.outpost.y } : findFortSpot(cc.x, cc.y); if (orderFortress(t.x, t.y)) { notify(`요새가 ${m.name}(으)로 이동을 시작했다.`, 'info'); closeMap(); } };
+  mapPickDecorate();
   $('maplog').innerHTML = S.log.slice(0, 40).map(l => `<li class="${l.kind}"><time>${Math.floor(l.t / 60)}:${String(l.t % 60).padStart(2, '0')}</time>${esc(l.text)}</li>`).join('');
 }
 function findFortSpot(x, y) {

@@ -96,6 +96,21 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .obj.region{border-left-color:#c8913a}.obj.region .ot{color:#e0b070}
 .obj.event{border-left-color:var(--bad)}.obj.event .ot{color:var(--bad)}
 .obj.trk{box-shadow:0 0 0 1px #9fe6ff inset,0 0 10px rgba(159,230,255,.35)}
+.obj.trk .ot::after{content:' · 안내 중';color:#9fe6ff;font-weight:700}
+#navchip{pointer-events:none;background:rgba(10,24,30,.88);border:1px solid #2a5a6a;border-left:3px solid #9fe6ff;border-radius:0 5px 5px 0;padding:4px 9px;font-size:12.5px;margin-bottom:4px;display:flex;gap:8px;justify-content:space-between}
+#navchip b{color:#bff2ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#navchip em{font-style:normal;color:#9fe6ff;font-size:12px;white-space:nowrap}#navchip.nr{border-left-color:var(--bad)}#navchip.nr em{color:#ffb3a0}
+.bcard{border:1px solid #3a4a5a;border-left:3px solid #7fd8ff;background:rgba(10,20,30,.7);padding:6px 9px;margin-bottom:10px;border-radius:0 6px 6px 0}
+.bcard h4{margin:0 0 4px}.bcard.dmg{border-left-color:#ffb347}.bcard.crit{border-left-color:#ff4a3a}.bcard.ruin{border-left-color:#888}.bcard.rec{box-shadow:0 0 10px rgba(255,70,50,.45)}
+#cctv{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:12;display:none;background:rgba(8,12,12,.96);border:1px solid #3a6a5a;border-radius:8px;padding:8px 10px;width:min(900px,98vw);pointer-events:auto;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+#cctv.show{display:block}
+#cctv .cchead{display:flex;gap:10px;align-items:center;margin-bottom:6px}#cctv .cchead b{color:#9fffd0}#cctv .cchead span{flex:1;color:#cfe;font-size:12.5px}
+#cctv .cchead button{background:#1a2a26;border:1px solid #3a6a5a;color:#cfe;border-radius:4px;padding:2px 9px;cursor:pointer}
+#cctv .ccbody{display:flex;gap:8px}#cctvcv{width:min(640px,72vw);aspect-ratio:16/9;background:#000;border:1px solid #2a4a40;image-rendering:auto}
+#cclist{flex:1;display:flex;flex-direction:column;gap:4px;max-height:360px;overflow:auto}
+#cclist button{text-align:left;background:#121c1a;border:1px solid #2a4a40;border-left:3px solid #7fd8ff;color:#dfe;padding:4px 7px;font-size:12px;cursor:pointer;border-radius:0 4px 4px 0}
+#cclist button em{display:block;font-style:normal;font-size:11px;color:#9ab}#cclist button.on{background:#1e3a32;border-color:#9fffd0}
+#cclist button.dmg{border-left-color:#ffb347}#cclist button.crit{border-left-color:#ff4a3a}#cclist button.ruin{border-left-color:#777;color:#999}#cclist button.rec em{color:#ff9a8a}
+#cctv .dsc{margin:6px 0 0;font-size:11px;color:#8a9a94}
 #radio{position:absolute;left:50%;bottom:184px;transform:translateX(-50%);width:min(620px,70vw);display:none;pointer-events:auto;background:rgba(10,12,14,.92);border:1px solid #7fe0ff;border-left-width:4px;border-radius:5px;padding:7px 12px;font-size:13.5px;cursor:pointer}
 #radio.show{display:block}
 #radio .rw{font-weight:900;margin-right:8px}#radio .rn{float:right;color:var(--dim);font-size:11px}
@@ -500,6 +515,7 @@ select{background:#1f1712;color:var(--ink);border:1px solid var(--line);border-r
 <script src="js/bldgart.js"></script>
 <script src="js/interior.js"></script>
 <script src="js/underpass.js"></script>
+<script src="js/worldui.js"></script>
 <script src="js/foes.js"></script>
 <script src="js/foes2.js"></script>
 <script src="js/bosses2.js"></script>

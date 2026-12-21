@@ -847,7 +847,7 @@ function damageFortress(d, attacker) {
   if (fortDocked()) d *= 0.7;
   if (f.shield > 0) { const a = Math.min(f.shield, d); f.shield -= a; d -= a; }
   if (d <= 0) return;
-  f.hp -= d; f._hit = 0.2;
+  f.hp -= d; f._hit = 0.2; f._hitT = G.t;
   if (f._warnT === undefined || G.t - f._warnT > 8) { f._warnT = G.t; notify('이동 요새가 공격받고 있다!', 'warn'); pushEvent('fortatk', '이동 요새 피격', f.x, f.y, 10); }
   if (f.hp <= 0) fortressDown();
 }
@@ -1122,7 +1122,7 @@ function updatePickups(dt) {
 
 // ---------- 효과 ----------
 function addFx(k, x, y, r, col, a) {
-  if (G.fx.length > 900) return;
+  if (G.fx.length > 900 || G._cctv) return; // 원격 화면 그리기 중에는 효과를 새로 만들지 않는다
   if (k === 'die') { for (let i = 0; i < 6; i++) G.fx.push({ k: 'gib', x, y, vx: rand(-160, 160), vy: rand(-160, 160), t: 0.5, t0: 0.5, r: rand(2, 4), col }); G.fx.push({ k: 'ring', x, y, r: r * 1.6, t: 0.25, t0: 0.25, col }); return; }
   if (k === 'boom') { G.fx.push({ k: 'boom', x, y, r, t: 0.45, t0: 0.45, col: col || '#ffcf7a' }); for (let i = 0; i < 8; i++) G.fx.push({ k: 'smoke', x: x + rand(-r, r) * 0.5, y: y + rand(-r, r) * 0.5, vx: rand(-30, 30), vy: rand(-50, -10), t: 1.2, t0: 1.2, r: r * 0.35, col: 'rgba(60,50,45,0.6)' }); G.shake = Math.max(G.shake, r / 25); return; }
   if (k === 'spark' || k === 'ember') { G.fx.push({ k: 'spark', x, y, vx: rand(-200, 200), vy: rand(-200, 200), t: 0.3, t0: 0.3, r: 2, col }); return; }

@@ -30,6 +30,7 @@ window.addEventListener('keydown', e => {
   if (G.choiceOpen) return;
   if (G.wheel) { if (e.code === 'Escape') return closeWheel(false); const n = +e.key; if (n >= 1 && n <= WHEEL.length) return closeWheel(true, n - 1); return; }
   if (e.code === 'Escape') {
+    if (G.cctvOpen) return closeCctv();
     if ($('help').classList.contains('show')) return toggleHelp(false);
     if (G.craftOpen) return closeCraft();
     if (G.invOpen) return closeInv();
@@ -353,15 +354,18 @@ function buildPickSprites() {
   PICK.scrap = mk(18, 18, g => { g.translate(9, 9); g.fillStyle = '#c8913a'; g.beginPath(); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, r = i % 2 ? 7 : 5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.strokeStyle = '#4a2a08'; g.lineWidth = 1; g.stroke(); g.fillStyle = '#3a2a1a'; g.beginPath(); g.arc(0, 0, 2.2, 0, TAU); g.fill(); });
 }
 
-function render(rdt) {
-  const c = ctx, P = S.player;
+function render(rdt, cg) {
+  // cg 가 있으면 원격 감시 화면(A9): 그 캔버스에 지금 G.cam 시점으로 그리기만 한다 (카메라·경로·조준·화면 효과 없음)
+  const c = cg || ctx, P = S.player, CC = !!cg;
   // 카메라
+  if (!CC) {
   const zt = G.zBase * (G.zoomMul || 1);
   G.cam.z = lerp(G.cam.z, zt, Math.min(1, rdt * 6));
   const tx = P._down > 0 ? S.fortress.x : P.x, ty = P._down > 0 ? S.fortress.y : P.y;
   G.cam.x = lerp(G.cam.x, tx, Math.min(1, rdt * 7)); G.cam.y = lerp(G.cam.y, ty, Math.min(1, rdt * 7));
   G.shake = Math.max(0, G.shake - rdt * 30);
-  const shx = rand(-1, 1) * G.shake, shy = rand(-1, 1) * G.shake;
+  }
+  const shx = CC ? 0 : rand(-1, 1) * G.shake, shy = CC ? 0 : rand(-1, 1) * G.shake;
   const z = G.cam.z, v = viewRect();
   c.setTransform(DPR, 0, 0, DPR, 0, 0);
   c.fillStyle = '#0b0908'; c.fillRect(0, 0, VW, VH);
@@ -386,7 +390,7 @@ function render(rdt) {
   // 위험 지대 (스프라이트는 가까울 때만 만들고 멀어지면 버린다)
   for (const h of G.haz) {
     const far = h.x + h.r < v.x0 - 400 || h.x - h.r > v.x1 + 400 || h.y + h.r < v.y0 - 400 || h.y - h.r > v.y1 + 400;
-    if (far) { if (h.spr && (h.x + h.r < v.x0 - 2500 || h.x - h.r > v.x1 + 2500 || h.y + h.r < v.y0 - 2500 || h.y - h.r > v.y1 + 2500)) h.spr = null; continue; }
+    if (far) { if (!CC && h.spr && (h.x + h.r < v.x0 - 2500 || h.x - h.r > v.x1 + 2500 || h.y + h.r < v.y0 - 2500 || h.y - h.r > v.y1 + 2500)) h.spr = null; continue; }
     if (h.x + h.r < v.x0 - 40 || h.x - h.r > v.x1 + 40 || h.y + h.r < v.y0 - 40 || h.y - h.r > v.y1 + 40) continue;
     if (!h.spr) h.spr = hazSprite(h.k, h.seed, h.r);
     spr(c, h.spr, h.x, h.y);
@@ -463,9 +467,11 @@ function render(rdt) {
   drawResidents(c, v); drawRecruits(c, v);
   // 건설 모드 오버레이
   drawBaseBeacons(c, v); drawPaceIntro(c);
+  if (!CC) {
   drawTurretCmd(c);
   if (G.build) drawBuildGhost(c);
   else if (G.basePlace) drawBaseGhost(c);
+  }
   }
   // 픽업
   for (const p of G.pickups) { if (p.x < v.x0 || p.x > v.x1 || p.y < v.y0 || p.y > v.y1) continue; if (p.k === 'item') { drawItemPickup(c, p); continue; } if (p.k === 'ammo') { drawAmmoPickup(c, p); continue; } const s = PICK.scrap; spr(c, s, p.x, p.y + Math.sin(p.t * 5 + p.x) * 2); }
@@ -520,30 +526,32 @@ function render(rdt) {
     else { c.save(); c.translate(t.x, t.y); c.rotate(t.a); c.fillRect(0, -t.w / 2, t.len, t.w); c.strokeRect(0, -t.w / 2, t.len, t.w); c.fillRect(0, -t.w / 2, t.len * k, t.w); c.restore(); }
   }
   // 상호작용 강조
-  if (G.interact && !G.panel) { c.strokeStyle = 'rgba(255,211,106,0.8)'; c.lineWidth = 2; c.setLineDash([6, 6]); c.beginPath(); c.arc(G.interact.x, G.interact.y, 34 + Math.sin(G.t * 5) * 3, 0, TAU); c.stroke(); c.setLineDash([]); }
+  if (G.interact && !G.panel && !CC) { c.strokeStyle = 'rgba(255,211,106,0.8)'; c.lineWidth = 2; c.setLineDash([6, 6]); c.beginPath(); c.arc(G.interact.x, G.interact.y, 34 + Math.sin(G.t * 5) * 3, 0, TAU); c.stroke(); c.setLineDash([]); }
   // 피해 숫자
   c.textAlign = 'center'; c.lineJoin = 'round';
   for (const t of G.texts) { c.font = `bold ${Math.round(14 * t.sc)}px "Noto Sans KR",sans-serif`; c.globalAlpha = Math.min(1, t.t * 3); c.strokeStyle = 'rgba(0,0,0,0.85)'; c.lineWidth = 3; c.strokeText(t.s, t.x, t.y); c.fillStyle = t.col; c.fillText(t.s, t.x, t.y); }
   c.globalAlpha = 1;
-  drawCommandWorld(c);
-  drawCrosshair(c);
+  if (!CC) { drawCommandWorld(c); drawCrosshair(c); }
   // 탐사 안개 (40×40 저해상도 → 확대하면 부드러운 경계)
   if (!G.dg && !G.ib && !G.up) { c.imageSmoothingEnabled = true; c.drawImage(fogCanvas(), NWX, NWY, NAVWIN, NAVWIN); }
   // 추적 경로 표시
-  const tr = S.track || mainGoal();
+  const tr = CC ? null : navTarget();
   if (tr && tr.x !== undefined && !(P._down > 0) && !G.dg && !G.ib && !G.up) {
     guideUpdate(tr, rdt);
-    // 바닥 경로: 흐르는 점선 + 얇은 중심선 (지형을 돌아가는 실제 길)
+    // 바닥 경로: 흐르는 점선 + 얇은 중심선 (지형을 돌아가는 실제 길). 경로가 없으면 잘못된 직선을 그리지 않는다 (HUD 칩이 '경로 없음')
+    if (!(G.guide && G.guide.noRoute)) {
     c.lineCap = 'round'; c.lineJoin = 'round';
     c.strokeStyle = 'rgba(159,230,255,0.13)'; c.lineWidth = 14; c.beginPath(); c.moveTo(P.x, P.y); for (const p of G.trRoute) { if (p.tunnelExit) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y); } c.stroke();
     c.strokeStyle = 'rgba(190,242,255,0.75)'; c.lineWidth = 6; c.setLineDash([2, 24]); c.lineDashOffset = -G.t * 60;
     c.beginPath(); c.moveTo(P.x, P.y); for (const p of G.trRoute) { if (p.tunnelExit) c.moveTo(p.x, p.y); else c.lineTo(p.x, p.y); } c.stroke(); c.setLineDash([]); c.lineCap = 'butt';
     for (const p of G.trRoute) if (p.tunnel) { c.fillStyle = '#ffd36a'; c.font = 'bold 13px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('지하 통로', p.x, p.y - 30); }
+    }
     if (tr.x > v.x0 && tr.x < v.x1 && tr.y > v.y0 && tr.y < v.y1) { c.strokeStyle = '#9fe6ff'; c.lineWidth = 2.5; const rr = 40 + Math.sin(G.t * 4) * 5; c.beginPath(); c.arc(tr.x, tr.y, rr, 0, TAU); c.stroke(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + G.t; c.beginPath(); c.moveTo(tr.x + Math.cos(a) * (rr + 4), tr.y + Math.sin(a) * (rr + 4)); c.lineTo(tr.x + Math.cos(a) * (rr + 14), tr.y + Math.sin(a) * (rr + 14)); c.stroke(); } }
-    if (S.track && d2(P.x, P.y, S.track.x, S.track.y) < 140 * 140) { S.track = null; notify('추적 지점에 도착했다.', 'info'); }
+    if (S.track && d2(P.x, P.y, S.track.x, S.track.y) < 140 * 140) { notify(`목표 지점 도착: ${S.track.label || '추적 지점'}`, 'info'); S.track = null; navReset(); }
   }
   resDrawWorld(c, v); // 약점 추적 · 군락 신경망 (A3)
   c.restore();
+  if (CC) return;
   // 화면 효과: 비네트, 피격
   if (!G.vig || G.vig.w !== VW || G.vig.h !== VH) {
     const vc = document.createElement('canvas'); vc.width = Math.ceil(VW / 2); vc.height = Math.ceil(VH / 2); const vx = vc.getContext('2d');
@@ -556,7 +564,7 @@ function render(rdt) {
   if (G.dive) diveDrawScreen(c);
   if (G.drive) vehDrawScreen(c);
   resDrawScreen(c);
-  drawGuideArrow(c);
+  drawGuideArrow(c); navChipUpdate(rdt);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }
   if (G.flash > 0) { G.flash -= rdt; c.fillStyle = `rgba(0,0,0,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, VW, VH); }
   if (P._down > 0) { c.fillStyle = 'rgba(20,0,0,0.5)'; c.fillRect(0, 0, VW, VH); c.fillStyle = '#ffb3a0'; c.font = 'bold 34px "Black Han Sans","Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('전투 불능', VW / 2, VH / 2 - 10); c.font = '16px "Noto Sans KR",sans-serif'; c.fillText(`요새로 후송 중… ${Math.ceil(P._down)}`, VW / 2, VH / 2 + 22); }
@@ -673,7 +681,7 @@ function drawIndicators(c) {
   if (G.queen && !G.queen.dead) items.push({ x: G.queen.x, y: G.queen.y, col: '#b4ff6a', label: '균열 여왕' });
   if (G.guardian && !G.guardian.dead) items.push({ x: G.guardian.x, y: G.guardian.y, col: '#c27aff', label: G.guardian.gd.name });
   if (G.core && !G.core.dead) items.push({ x: G.core.x, y: G.core.y, col: '#ff5a7a', label: 'ORPHEUS' });
-  const tr = S.track || mainGoal(); if (tr && tr.x !== undefined) items.push({ x: tr.x, y: tr.y, col: '#9fe6ff', label: S.track ? '추적' : '목표' });
+  const tr = navTarget(); if (tr && tr.x !== undefined) items.push({ x: tr.x, y: tr.y, col: '#9fe6ff', label: S.track ? '추적' : '목표' });
   if (G.raid) { const r = G.raid; items.push({ x: r.tg.obj.x + Math.cos(r.ang) * 700, y: r.tg.obj.y + Math.sin(r.ang) * 700, col: '#ff3a2a', label: '습격' }); }
   wevIndicators(items);
   if (S.merchant.state === 'here' && d2(S.merchant.x, S.merchant.y, S.player.x, S.player.y) < 3000 * 3000) items.push({ x: S.merchant.x, y: S.merchant.y, col: '#e0b070', label: '상단' });
@@ -761,7 +769,7 @@ function boot() {
   const mcv = $('mapcv'), mapPt = e => { const r = mcv.getBoundingClientRect(), w = G.mapWinCur || { x0: 0, y0: 0, s: WORLD }; return { x: w.x0 + (e.clientX - r.left) / r.width * w.s, y: w.y0 + (e.clientY - r.top) / r.height * w.s, r }; };
   mcv.onmousedown = e => { G.mapDrag = { x: e.clientX, y: e.clientY, cx: G.mapCx, cy: G.mapCy, moved: false }; };
   mcv.onmousemove = e => { const d = G.mapDrag; if (!d || !(e.buttons & 1)) return; const r = mcv.getBoundingClientRect(), w = G.mapWinCur, k = w.s / r.width; if (Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y) > 5) d.moved = true; if (d.moved) { G.mapCx = d.cx - (e.clientX - d.x) * k; G.mapCy = d.cy - (e.clientY - d.y) * k; renderMap(); } };
-  mcv.onclick = e => { if (G.mapDrag && G.mapDrag.moved) { G.mapDrag = null; return; } G.mapDrag = null; const p = mapPt(e); G.mapSel = sectorAt(clamp(p.x, 0, WORLD - 1), clamp(p.y, 0, WORLD - 1)); renderMap(); };
+  mcv.onclick = e => { if (G.mapDrag && G.mapDrag.moved) { G.mapDrag = null; return; } G.mapDrag = null; const p = mapPt(e), hb = baseAtMap(p.x, p.y, 16 * G.mapWinCur.s / p.r.width); G.mapPick = hb ? hb.id : null; G.mapSel = sectorAt(clamp(p.x, 0, WORLD - 1), clamp(p.y, 0, WORLD - 1)); renderMap(); };
   mcv.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); const p = mapPt(e); const z = clamp((G.mapZ ?? 5) + (e.deltaY < 0 ? 1 : -1), 0, MAP_ZOOMS.length - 1); if (z === G.mapZ) return; const w0 = G.mapWinCur, fx = (p.x - w0.x0) / w0.s, fy = (p.y - w0.y0) / w0.s; G.mapZ = z; const s = MAP_ZOOMS[z]; G.mapCx = p.x - fx * s + s / 2; G.mapCy = p.y - fy * s + s / 2; renderMap(); }, { passive: false });
   document.addEventListener('visibilitychange', () => { if (document.hidden && S && !G.title) saveGame(true); });
   window.addEventListener('beforeunload', () => { if (S && !G.title) saveGame(true); });

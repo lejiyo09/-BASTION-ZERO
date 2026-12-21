@@ -369,7 +369,7 @@ function guideUpdate(tr, rdt) {
   if (!tr || tr.x === undefined) { G.guide = null; G.trRoute = null; return null; }
   const ps = sectorAt(P.x, P.y), key = Math.round(tr.x) + ',' + Math.round(tr.y);
   g.t = (g.t || 0) - rdt; g.lt = (g.lt || 0) - rdt;
-  if (g.key !== key || g.ps !== ps || g.t <= 0 || !g.far) { g.key = key; g.ps = ps; const fr = Math.max(Math.abs(tr.x - P.x), Math.abs(tr.y - P.y)) > 60 * SECT; g.t = fr ? 6 : 3; g.far = (fr ? routeBetween(P.x, P.y, tr.x, tr.y, false, 3000, true) : routeBetween(P.x, P.y, tr.x, tr.y)) || [{ x: tr.x, y: tr.y }]; g.lt = 0; }
+  if (g.key !== key || g.ps !== ps || g.t <= 0 || !g.far) { g.key = key; g.ps = ps; const fr = Math.max(Math.abs(tr.x - P.x), Math.abs(tr.y - P.y)) > 60 * SECT; g.t = fr ? 6 : 3; const rt = fr ? routeBetween(P.x, P.y, tr.x, tr.y, false, 3000, true) : routeBetween(P.x, P.y, tr.x, tr.y); g.noRoute = !rt; g.far = rt || [{ x: tr.x, y: tr.y }]; g.viaTunnel = !!rt && rt.some(p => p.tunnel); g.lt = 0; }
   // 다음 경유점까지 지형 경로 (0.5초마다 또는 많이 움직였을 때)
   const wp = g.far[0], moved = !g.lp || d2(P.x, P.y, g.lx, g.ly) > 120 * 120;
   if ((g.lt <= 0 || moved) && wp) {
@@ -390,7 +390,7 @@ function guideUpdate(tr, rdt) {
 }
 // 화면 밖 목표: 가장자리 화살표 + 거리
 function drawGuideArrow(c) {
-  const tr = S.track || mainGoal(); if (!tr || tr.x === undefined || !G.trRoute || G.dg || G.ib || G.up || S.player._down > 0) return;
+  const tr = navTarget(); if (!tr || tr.x === undefined || !G.trRoute || G.dg || G.ib || G.up || S.player._down > 0) return;
   const v = viewRect(); if (tr.x > v.x0 && tr.x < v.x1 && tr.y > v.y0 && tr.y < v.y1) return;
   // 화면 밖으로 나가는 첫 경로 지점 방향
   let tx = tr.x, ty = tr.y; for (const p of G.trRoute) { if (p.x < v.x0 || p.x > v.x1 || p.y < v.y0 || p.y > v.y1) { tx = p.x; ty = p.y; break; } }
