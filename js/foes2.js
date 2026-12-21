@@ -63,7 +63,7 @@ function foeOnSpawn(e, forceK) {
   e.eliteK = forceK || pool[(Math.random() * pool.length) | 0];
   if (e.eliteK === 'armored') { e.spd *= 0.85; }
   if (e.eliteK === 'commander' && !G.dg && G.enemies.length < ENEMY_CAP - 10) {
-    timers.push({ t: 0.05, fn: () => { if (e.dead) return; for (let k = 0; k < 3; k++) { const a = k / 3 * TAU, x = spawnEnemy(k === 2 ? 'shieldbug' : 'swarm', e.x + Math.cos(a) * 50, e.y + Math.sin(a) * 50, 30, false); if (x) { x.escort = e; if (e.goal) x.goal = e.goal; } } } });
+    timers.push({ t: 0.05, fn: () => { if (e.dead) return; const nE = paceProgress() >= 2 ? 4 : 3; e.escorts = []; for (let k = 0; k < nE; k++) { const a = k / nE * TAU, x = spawnEnemy(k === 2 ? 'shieldbug' : 'swarm', e.x + Math.cos(a) * 50, e.y + Math.sin(a) * 50, 30, false); if (x) { x.escort = e; e.escorts.push(x); if (e.goal) x.goal = e.goal; } } } });
   }
   if (e.eliteK === 'spiker') e.spkT = 3;
 }
@@ -75,6 +75,7 @@ function foeTarget(e, d) {
   const P = S.player;
   // 포탑 파괴 정예: 가까운 포탑 · 시설을 먼저 노린다
   if (e.eliteK === 'breaker' && !G.dg && !e.ib) { let best = null, bd = 900 * 900; for (const s of G.sGrid.query(e.x, e.y, 900, G.tmp3)) { if (s.wreck || s.home === 'f') continue; const cat = STRUCTS[s.type].cat; if (cat === 'wall') continue; const dd = d2(e.x, e.y, s.x, s.y) * (cat === 'atk' ? 0.6 : 1); if (dd < bd) { bd = dd; best = s; } } if (best) return best; }
+  { const ct = comboTarget(e); if (ct) return ct; } // A4 조합 습격 역할
   // 호위: 지휘 정예를 따라 같은 표적을 친다
   if (e.escort && !e.escort.dead && e.escort.target) return e.escort.target;
   if (d.target !== 'player' || G.dg || e.ib) return null;
@@ -149,16 +150,18 @@ function foeUpdate(e, dt, t) {
       if (near < 4 && G.enemies.length < ENEMY_CAP - 20) { const c = spawnEnemy('brood', e.x + 30, e.y + 20, 30, false); if (c) { c.goal = e.goal; c.dg = e.dg; c.ib = e.ib; addFx('ring', e.x, e.y, 50, '#d8a050'); addText(e.x, e.y - 30, '분열!', '#ffcf5a', 1.2); } } }
   }
   if (!e.eliteK) return;
+  if (e.eliteK === 'berserk' && !e.zerkW && e.hp < e.maxhp * 0.7) { e.zerkW = true; addText(e.x, e.y - e.r - 10, '격앙 — 곧 광폭', '#ff9a6a', 1.2); }
+  if (e.eliteK === 'armored' && !e.crack && e.hp < e.maxhp * 0.4) { e.crack = true; addFx('spark', e.x, e.y, 10, '#d8e0e6'); addText(e.x, e.y - e.r - 10, '장갑 균열!', '#d8e0e6', 1.3); }
   if (e.eliteK === 'berserk' && !e.zerk && e.hp < e.maxhp * 0.5) { e.zerk = true; e.spd *= 1.55; addText(e.x, e.y - e.r - 10, '광폭!', '#ff5a3a', 1.3); }
   if (e.eliteK === 'commander') { e.cmT = (e.cmT || 0) - dt; if (e.cmT <= 0) { e.cmT = 0.5; for (const o of G.eGrid.query(e.x, e.y, 280, G.tmp2)) if (o !== e && !o.dead) o._cmdT = 0.7; } }
   if (e.eliteK === 'spiker' && t) {
     e.spkT -= dt;
     if (e.spkT <= 0 && d2(e.x, e.y, t.x, t.y) < 260 * 260) {
       e.spkT = 5.5; const x = e.x, y = e.y, dmg = e.dmg * 0.9;
-      G.tele.push({ k: 'circle', x, y, r: 160, t: 0.9, t0: 0.9, fn: () => {
+      G.tele.push({ k: 'circle', x, y, r: 160, t: 1.0, t0: 1.0, fn: () => {
         if (e.dead) return; addFx('nova', x, y, 160, '#c27aff');
-        if (!P._down && d2(P.x, P.y, x, y) < 170 * 170) hurtPlayer(dmg, 'melee', e);
-        for (const s of G.sGrid.query(x, y, 170, G.tmp3)) if (!s.wreck && d2(s.x, s.y, x, y) < 170 * 170) damageStruct(s, dmg * 1.5, e);
+        if (!P._down && d2(P.x, P.y, x, y) < 160 * 160) hurtPlayer(dmg, 'melee', e); // 예고 원과 같은 반경
+        for (const s of G.sGrid.query(x, y, 170, G.tmp3)) if (!s.wreck && d2(s.x, s.y, x, y) < (160 + STRUCTS[s.type].r * 0.5) ** 2) damageStruct(s, dmg * 1.5, e);
       } });
     }
   }
@@ -171,7 +174,7 @@ function foeDefMul(e, elem) {
   let m = 1;
   if (e._domeT > 0 && e.type !== 'bulwark') m *= RS('x_pierce') ? 0.7 : 0.55;
   if (e.nestB) m *= 0.88;
-  if (e.eliteK === 'armored' && (elem === 'phys' || !elem)) m *= 0.5;
+  if (e.eliteK === 'armored') m *= (elem === 'phys' || !elem) ? (e.crack ? 0.75 : 0.5) : 1.1; // 속성 공격 · 균열 뒤 물리가 유효
   return m;
 }
 // 정예 처치 보상: 변종별 재료
@@ -193,11 +196,13 @@ function drawFoe2Extra(c, e) {
   if (!e.eliteK) return;
   const K = ELITE_KINDS[e.eliteK], R = e.r + 8;
   switch (e.eliteK) {
-    case 'armored': c.strokeStyle = '#b8c4cc'; c.lineWidth = 5; for (let k = 0; k < 4; k++) { const a = k * TAU / 4 + e.face + 0.4; c.beginPath(); c.arc(e.x, e.y, R - 2, a, a + 0.9); c.stroke(); } break;
-    case 'berserk': if (e.zerk) { c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, e.r * 1.6 + Math.sin(G.t * 12) * 4, 'rgba(255,60,30,0.5)'); c.globalCompositeOperation = 'source-over'; } c.strokeStyle = '#ff5a3a'; c.lineWidth = 2; for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + G.t * 2; c.beginPath(); c.moveTo(e.x + Math.cos(a) * R, e.y + Math.sin(a) * R); c.lineTo(e.x + Math.cos(a) * (R + 7), e.y + Math.sin(a) * (R + 7)); c.stroke(); } break;
-    case 'commander': c.fillStyle = '#ffd36a'; c.beginPath(); c.moveTo(e.x - 10, e.y - R - 4); c.lineTo(e.x - 6, e.y - R - 14); c.lineTo(e.x, e.y - R - 6); c.lineTo(e.x + 6, e.y - R - 14); c.lineTo(e.x + 10, e.y - R - 4); c.closePath(); c.fill(); c.strokeStyle = 'rgba(255,211,106,0.15)'; c.lineWidth = 2; c.setLineDash([4, 10]); c.beginPath(); c.arc(e.x, e.y, 280, 0, TAU); c.stroke(); c.setLineDash([]); break;
+    case 'armored': c.strokeStyle = e.crack ? '#8a6a5a' : '#b8c4cc'; c.lineWidth = e.crack ? 3 : 5; for (let k = 0; k < (e.crack ? 2 : 4); k++) { const a = k * TAU / 4 + e.face + 0.4; c.beginPath(); c.arc(e.x, e.y, R - 2, a, a + 0.9); c.stroke(); } break;
+    case 'berserk': if (e.zerkW && !e.zerk) { c.strokeStyle = `rgba(255,120,60,${0.35 + 0.35 * Math.sin(G.t * 10)})`; c.lineWidth = 2; c.beginPath(); c.arc(e.x, e.y, R + 10, 0, TAU); c.stroke(); } if (e.zerk) { c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, e.r * 1.6 + Math.sin(G.t * 12) * 4, 'rgba(255,60,30,0.5)'); c.globalCompositeOperation = 'source-over'; } c.strokeStyle = '#ff5a3a'; c.lineWidth = 2; for (let k = 0; k < 6; k++) { const a = k * TAU / 6 + G.t * 2; c.beginPath(); c.moveTo(e.x + Math.cos(a) * R, e.y + Math.sin(a) * R); c.lineTo(e.x + Math.cos(a) * (R + 7), e.y + Math.sin(a) * (R + 7)); c.stroke(); } break;
+    case 'commander': c.fillStyle = '#ffd36a'; c.beginPath(); c.moveTo(e.x - 10, e.y - R - 4); c.lineTo(e.x - 6, e.y - R - 14); c.lineTo(e.x, e.y - R - 6); c.lineTo(e.x + 6, e.y - R - 14); c.lineTo(e.x + 10, e.y - R - 4); c.closePath(); c.fill(); c.strokeStyle = 'rgba(255,211,106,0.15)'; c.lineWidth = 2; c.setLineDash([4, 10]); c.beginPath(); c.arc(e.x, e.y, 280, 0, TAU); c.stroke(); c.setLineDash([]); if (e.escorts) { c.strokeStyle = 'rgba(255,211,106,0.35)'; c.lineWidth = 1.2; for (const x of e.escorts) if (!x.dead && d2(x.x, x.y, e.x, e.y) < 400 * 400) { c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(x.x, x.y); c.stroke(); } } break;
     case 'spiker': c.fillStyle = '#c27aff'; for (let k = 0; k < 8; k++) { const a = k * TAU / 8 + e.face; c.beginPath(); c.moveTo(e.x + Math.cos(a - 0.12) * (R - 4), e.y + Math.sin(a - 0.12) * (R - 4)); c.lineTo(e.x + Math.cos(a) * (R + 9), e.y + Math.sin(a) * (R + 9)); c.lineTo(e.x + Math.cos(a + 0.12) * (R - 4), e.y + Math.sin(a + 0.12) * (R - 4)); c.fill(); } break;
-    case 'breaker': c.save(); c.translate(e.x + Math.cos(e.face) * e.r, e.y + Math.sin(e.face) * e.r); c.rotate(e.face); c.fillStyle = '#ffb347'; c.beginPath(); c.moveTo(0, -7); c.lineTo(16, 0); c.lineTo(0, 7); c.closePath(); c.fill(); c.strokeStyle = '#1a1208'; c.lineWidth = 1.5; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(3 + k * 4, -5 + k * 1.5); c.lineTo(5 + k * 4, 5 - k * 1.5); c.stroke(); } c.restore(); break;
+    case 'breaker': c.save(); c.translate(e.x + Math.cos(e.face) * e.r, e.y + Math.sin(e.face) * e.r); c.rotate(e.face); c.fillStyle = '#ffb347'; c.beginPath(); c.moveTo(0, -7); c.lineTo(16, 0); c.lineTo(0, 7); c.closePath(); c.fill(); c.strokeStyle = '#1a1208'; c.lineWidth = 1.5; for (let k = 0; k < 3; k++) { c.beginPath(); c.moveTo(3 + k * 4, -5 + k * 1.5); c.lineTo(5 + k * 4, 5 - k * 1.5); c.stroke(); } c.restore();
+      { const tg = e.target; if (tg && tg !== S.player && tg.type && STRUCTS[tg.type] && !tg.wreck && d2(tg.x, tg.y, e.x, e.y) < 900 * 900) { c.strokeStyle = 'rgba(255,179,71,0.45)'; c.lineWidth = 1.5; c.setLineDash([8, 6]); c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(tg.x, tg.y); c.stroke(); c.setLineDash([]); const rr = (STRUCTS[tg.type].r || 20) + 8 + Math.sin(G.t * 6) * 2; c.strokeStyle = '#ffb347'; c.lineWidth = 2; c.beginPath(); c.arc(tg.x, tg.y, rr, 0, TAU); c.stroke(); c.fillStyle = '#ffb347'; c.font = 'bold 12px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('표적', tg.x, tg.y - rr - 4); } }
+      break;
   }
   c.font = 'bold 10px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(K.name, e.x, e.y + e.r + 16); c.fillStyle = K.col; c.fillText(K.name, e.x, e.y + e.r + 16);
 }

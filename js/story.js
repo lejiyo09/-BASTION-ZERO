@@ -382,7 +382,7 @@ function updateCore(e, dt) {
     const r = 420;
     G.tele.push({ k: 'circle', x: e.x, y: e.y, r, t: 1.2, t0: 1.2, fn: () => {
       addFx('nova', e.x, e.y, r, '#c27aff'); G.shake = Math.max(G.shake, 8); SFX.play('boom');
-      if (!P._down && d2(e.x, e.y, P.x, P.y) < r * r) hurtPlayer(26);
+      if (!P._down && d2(e.x, e.y, P.x, P.y) < r * r) hurtPlayer(BD(26, e));
     } });
     if (!shielded) for (let k = 0; k < 4; k++) { const a = Math.atan2(P.y - e.y, P.x - e.x) + (k - 1.5) * 0.25; proj({ kind: 'glob', col: '#c27aff', x: e.x + Math.cos(a) * 90, y: e.y + Math.sin(a) * 90, vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, r: 9, dmg: 16, life: 3 }); }
   }

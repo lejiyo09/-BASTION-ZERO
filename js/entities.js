@@ -37,10 +37,11 @@ function spawnEnemy(type, x, y, threat, elite) {
   if (G.enemies.length >= ENEMY_CAP && !BIG) return null;
   const d = ENEMIES[type];
   if (elite === undefined) elite = !BIG && Math.random() < (threat / 380 + ddEliteBonus()) * paceEliteMul();
-  const hm = BIG && type !== 'nest' ? 1 : hpMul(threat) * (elite ? 4 : 1);
+  const fs = BIG ? null : foeScale(type, elite); // A4: 진행 단계 · 역할별 강화 (이 한 곳에서만)
+  const hm = BIG && type !== 'nest' ? 1 : hpMul(threat) * (elite ? 4 : 1) * (fs ? fs.h : 1);
   const e = {
     type, x, y, vx: 0, vy: 0, hp: d.hp * hm, maxhp: d.hp * hm, r: d.r * (elite ? 1.35 : 1), spd: d.spd * rand(0.9, 1.1) * (elite ? 0.92 : 1),
-    dmg: d.dmg * (1 + threat / 200) * (elite ? 1.6 : 1), air: !!d.air, elite, dead: false, face: rand(0, TAU), ph: rand(0, TAU),
+    dmg: d.dmg * (1 + threat / 200) * (elite ? 1.6 : 1) * (fs ? fs.d : 1), air: !!d.air, elite, dead: false, face: rand(0, TAU), ph: rand(0, TAU),
     atkCd: rand(0, 1), retarget: rand(0, 0.5), target: null, goal: null, burnT: 0, burnD: 0, chill: 0, frozen: 0, flash: 0, kbx: 0, kby: 0,
     under: type === 'burrower', shootCd: rand(1, 2.5), home: null, still: !!d.still, path: null, pi: 0, pathT: rand(0, 0.6),
   };
@@ -113,7 +114,8 @@ function hurtEnemy(e, dmg, elem, src, o) {
     }
   }
   // 보스 · 수호자: 부위 · 방향 · 단계 보정 (bosses2.js)
-  if (isBossE(e)) m *= bossDefMul(e, o, dmg);
+  if (isBossE(e)) m *= bossDefMul(e, o, dmg) * bossDurMul(e);
+  else if (e.type === 'core' || e.type === 'pylon') m *= bossDurMul(e);
   if (e.type === 'shieldbug') m *= foeShieldMul(e, elem, o);
   if (e.type === 'nest' && e.guards) m *= nestGuardMul(e);
   const dd = dmg * m;
@@ -983,7 +985,7 @@ function updateEnemies(dt0) {
       else if (tdist < e.r + targetRadius(t) + 6) victim = t;
     }
     if (!victim && blocker) victim = blocker;
-    if (victim && e.type === 'sapper') { if (!(e.fuse > 0)) { e.fuse = 0.7; addText(e.x, e.y - 22, '점화!', '#ffb347', 1); } victim = null; }
+    if (victim && e.type === 'sapper') { if (!(e.fuse > 0)) { e.fuse = victim === S.player ? 0.9 : 0.7; addText(e.x, e.y - 22, '점화!', '#ffb347', 1); } victim = null; }
     if (victim && e.atkCd <= 0 && !(e.noAtkT > 0)) {
       e.atkCd = foeAtkCd(e, e.type === 'brute' ? 1.3 : 0.8);
       const mult = (victim !== P && d.siege ? d.siege : 1) * foeDmgMul(e, victim);

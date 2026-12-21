@@ -859,9 +859,10 @@ function updateRaids(dt) {
     else { ang = rand(0, TAU); th = 15 + minutes(); }
     const size = paceRaidSize(th);
     const where = tg.kind === 'fort' ? '이동 요새' : `${SECTORS[tg.sec].name} 거점`;
-    const comp = paceComposition(size, compWeights(th, from));
+    const cw = compWeights(th, from), comp = raidCombos(paceComposition(size, cw), cw, size);
     G.raid = { tg, ang, th, size, spawned: 0, t: 0, from, where, orph: !!S.story.offensive, q: comp.list, split: comp.split, id: (pc.raids || 0) + 1 };
     notify(`⚠ 습격 감지: ${where} — ${Math.round(S.raidT)}초 후 약 ${size}개체${G.raid.orph ? ' (ORPHEUS 공세)' : ''}`, 'warn');
+    if (comp.combos && comp.combos.length) logEvent(`정찰: 이번 습격에 조합 무리가 섞여 있다 — ${comp.combos.join(' · ')}`, 'warn');
     SFX.play('alarm');
   }
   if (G.raid) {
@@ -878,9 +879,10 @@ function updateRaids(dt) {
         if (live >= RAID_LIVE) break;
         const p = raidSpawnPoint(r.tg, r.ang);
         if (!p) { r.spawned++; r.q.shift(); continue; }
-        const type = r.q.shift(); r.spawned++;
+        let type = r.q.shift(), cb = null; r.spawned++;
+        if (type.indexOf('@') > 0) [type, cb] = type.split('@');
         const e = spawnEnemy(type, p.x, p.y, r.th);
-        if (e) { e.goal = r.tg.obj; e.raidId = r.id; live++; if (r.orph) e.orph = true; }
+        if (e) { e.goal = r.tg.obj; e.raidId = r.id; live++; if (r.orph) e.orph = true; if (cb) comboOnSpawn(e, cb, r); }
       }
       if (r.spawned === r.split && r.split < r.size && !r.w2n) { r.w2n = true; if (r.size - r.split > 0) notify(`습격 후속 무리 접근 — ${r.where}`, 'warn'); }
       if (!r.q.length || r.t > 120) {

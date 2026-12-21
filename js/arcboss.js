@@ -75,7 +75,7 @@ function arcBossTick(e, dt) {
     const h = L[i]; h.t += dt;
     if (h.k === 'pulse') {
       const r = h.t * 420; h.r = r;
-      if (!h.hit && !P._down) { const dd = Math.sqrt(d2(P.x, P.y, h.x, h.y)), a = Math.atan2(P.y - h.y, P.x - h.x); if (Math.abs(dd - r) < 26 && Math.abs(angDiff(h.gap, a)) > 0.42) { h.hit = true; hurtPlayer(18); P._poison = Math.max(P._poison || 0, 1.5); } }
+      if (!h.hit && !P._down) { const dd = Math.sqrt(d2(P.x, P.y, h.x, h.y)), a = Math.atan2(P.y - h.y, P.x - h.x); if (Math.abs(dd - r) < 26 && Math.abs(angDiff(h.gap, a)) > 0.42) { h.hit = true; hurtPlayer(BD(18, e)); P._poison = Math.max(P._poison || 0, 1.5); } }
       for (const s of G.sGrid.query(h.x, h.y, r + 30, G.tmp3)) if (!s.wreck && s.home !== 'f' && !h.sh?.has(s) && Math.abs(Math.sqrt(d2(s.x, s.y, h.x, h.y)) - r) < 30) { (h.sh || (h.sh = new Set())).add(s); damageStruct(s, 35, e); }
       if (r > 950) L.splice(i, 1);
     } else if (h.k === 'sweep') {
@@ -83,7 +83,7 @@ function arcBossTick(e, dt) {
       h.a += h.w * dt * (h.dir || 1); h.x = h.e.x; h.y = h.e.y;
       const x1 = h.x + Math.cos(h.a) * h.len, y1 = h.y + Math.sin(h.a) * h.len;
       h.hc = (h.hc || 0) - dt;
-      if (h.hc <= 0 && !P._down && segD2(P.x, P.y, h.x, h.y, x1, y1) < 30 * 30) { h.hc = 0.4; hurtPlayer(14); }
+      if (h.hc <= 0 && !P._down && segD2(P.x, P.y, h.x, h.y, x1, y1) < 30 * 30) { h.hc = 0.4; hurtPlayer(BD(14, e)); }
       if (Math.random() < dt * 20) addFx('spark', x1, y1, 4, '#9fe6ff');
       if (h.t > h.dur) L.splice(i, 1);
     } else if (h.k === 'spiral') {
@@ -98,7 +98,7 @@ function arcBossTick(e, dt) {
       // 장갑 열차: 예고선을 따라 질주 — 닿으면 큰 피해 · 경로의 구조물 파손
       if (h.t < h.warn) continue;
       const u = (h.t - h.warn) * 1700, x = h.x0 + Math.cos(h.a) * u, y = h.y0 + Math.sin(h.a) * u; h.x = x; h.y = y;
-      if (!h.hit && !P._down && segD2(P.x, P.y, x, y, x - Math.cos(h.a) * 520, y - Math.sin(h.a) * 520) < 70 * 70) { h.hit = true; hurtPlayer(42); P.x += -Math.sin(h.a) * 120; P.y += Math.cos(h.a) * 120; }
+      if (!h.hit && !P._down && segD2(P.x, P.y, x, y, x - Math.cos(h.a) * 520, y - Math.sin(h.a) * 520) < 70 * 70) { h.hit = true; hurtPlayer(BD(42, e)); P.x += -Math.sin(h.a) * 120; P.y += Math.cos(h.a) * 120; }
       h.st = (h.st || 0) - dt; if (h.st <= 0) { h.st = 0.12; bossHitStructsAt(x, y, 80, 120, e); if (!h.snd) { h.snd = 1; SFX.play('boom'); G.shake = Math.max(G.shake, 10); } }
       if (Math.random() < dt * 30) addFx('spark', x - Math.cos(h.a) * rand(0, 500), y - Math.sin(h.a) * rand(0, 500), 4, '#ffd27a');
       if (u > h.len + 600) L.splice(i, 1);
@@ -118,7 +118,7 @@ function arcBossAttack(e, kind) {
       for (let q = 0; q < n; q++) {
         const a = a0 + (q - (n - 1) / 2) * 0.32, mx = e.x + Math.cos(a) * e.r * 1.2, my = e.y + Math.sin(a) * e.r * 1.2, x1 = e.x + Math.cos(a) * 1100, y1 = e.y + Math.sin(a) * 1100;
         arcBeam(mx, my, x1, y1, w, '#ffb347', 0.4);
-        if (!P._down && segD2(P.x, P.y, mx, my, x1, y1) < (w + 14) ** 2) hurtPlayer(34);
+        if (!P._down && segD2(P.x, P.y, mx, my, x1, y1) < (w + 14) ** 2) hurtPlayer(BD(34, e));
         for (let s = 0; s < 1; s += 0.2) bossHitStructsAt(lerp(mx, x1, s), lerp(my, y1, s), 40, 90, e);
       }
       SFX.play('zap'); G.shake = Math.max(G.shake, 9);
@@ -130,7 +130,7 @@ function arcBossAttack(e, kind) {
     bossWarn(e, blind ? `${e.gd.name}: 레이더 손상 — 박격포가 흩어진다` : `${e.gd.name}이(가) 조준을 고정했다 — 박격 포격!`);
     for (let q = 0; q < 5; q++) {
       const s = blind ? 320 : 120, x = P.x + vx * lead + rand(-s, s), y = P.y + vy * lead + rand(-s, s);
-      bossCircle(x, y, 90, 1.2 + q * 0.16, () => { addFx('boom', x, y, 90, '#ffb347'); if (!P._down && d2(x, y, P.x, P.y) < 90 * 90) hurtPlayer(22); bossHitStructsAt(x, y, 90, 80, e); });
+      bossCircle(x, y, 90, 1.2 + q * 0.16, () => { addFx('boom', x, y, 90, '#ffb347'); if (!P._down && d2(x, y, P.x, P.y) < 90 * 90) hurtPlayer(BD(22, e)); bossHitStructsAt(x, y, 90, 80, e); });
     }
     return true;
   }
@@ -161,7 +161,7 @@ function arcBossAttack(e, kind) {
     for (let q = 0; q < n; q++) { const a = a0 + q * TAU / n; G.tele.push({ k: 'lane', x: e.x, y: e.y, a, len: 720, w: 52, t: 0.95, t0: 0.95, _boss: true }); }
     setTimeoutGame(0.95, () => {
       e.casting = false; if (e.dead) return;
-      for (let q = 0; q < n; q++) { const a = a0 + q * TAU / n, x1 = e.x + Math.cos(a) * 720, y1 = e.y + Math.sin(a) * 720; arcHz({ k: 'tendril', x0: e.x, y0: e.y, x1, y1, t: 0, dur: 0.55, ph: rand(0, 6) }); if (!P._down && segD2(P.x, P.y, e.x, e.y, x1, y1) < 40 * 40) { hurtPlayer(20); P._poison = 3; } bossHitStructsAt(lerp(e.x, x1, 0.7), lerp(e.y, y1, 0.7), 50, 60, e); }
+      for (let q = 0; q < n; q++) { const a = a0 + q * TAU / n, x1 = e.x + Math.cos(a) * 720, y1 = e.y + Math.sin(a) * 720; arcHz({ k: 'tendril', x0: e.x, y0: e.y, x1, y1, t: 0, dur: 0.55, ph: rand(0, 6) }); if (!P._down && segD2(P.x, P.y, e.x, e.y, x1, y1) < 40 * 40) { hurtPlayer(BD(20, e)); P._poison = 3; } bossHitStructsAt(lerp(e.x, x1, 0.7), lerp(e.y, y1, 0.7), 50, 60, e); }
       SFX.play('scatter');
     });
     return true;
@@ -174,7 +174,7 @@ function arcBossAttack(e, kind) {
     bossWarn(e, '레이저 격자 — 칸 안으로 피하라');
     setTimeoutGame(1.25, () => {
       if (e.dead) return; let hit = false;
-      for (const l of lines) { const x1 = l[0] + Math.cos(l[2]) * L, y1 = l[1] + Math.sin(l[2]) * L; arcBeam(l[0], l[1], x1, y1, 16, '#7fe0ff', 0.45); if (!hit && !P._down && segD2(P.x, P.y, l[0], l[1], x1, y1) < 32 * 32) { hit = true; hurtPlayer(26); } }
+      for (const l of lines) { const x1 = l[0] + Math.cos(l[2]) * L, y1 = l[1] + Math.sin(l[2]) * L; arcBeam(l[0], l[1], x1, y1, 16, '#7fe0ff', 0.45); if (!hit && !P._down && segD2(P.x, P.y, l[0], l[1], x1, y1) < 32 * 32) { hit = true; hurtPlayer(BD(26, e)); } }
       SFX.play('zap');
     });
     return true;
@@ -205,7 +205,7 @@ function arcBossAttack(e, kind) {
     bossWarn(e, '연산 격자 — 두 번 반전된다. 빈 칸으로!');
     for (let wv = 0; wv < 2; wv++) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
       if (((i + j) & 1) !== wv) continue; const x = cx + i * sp, y = cy + j * sp;
-      bossCircle(x, y, 92, 1.2 + wv * 1.0, () => { addFx('ring', x, y, 92, '#ff5a7a'); if (!P._down && d2(x, y, P.x, P.y) < 92 * 92) hurtPlayer(20); bossHitStructsAt(x, y, 92, 50, e); });
+      bossCircle(x, y, 92, 1.2 + wv * 1.0, () => { addFx('ring', x, y, 92, '#ff5a7a'); if (!P._down && d2(x, y, P.x, P.y) < 92 * 92) hurtPlayer(BD(20, e)); bossHitStructsAt(x, y, 92, 50, e); });
     }
     return true;
   }

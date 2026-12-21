@@ -192,7 +192,7 @@ function updateBoss(e, dt) {
       if (dd > 140) { e.x += Math.cos(e.face) * e.spd * enr * dt; e.y += Math.sin(e.face) * e.spd * enr * dt; }
       pushBossSolids(e, false);
       if (e.st <= 0) bossChoose(e, dx, dy, dd, claws);
-      if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(10)) P._iframe = 0.6; }
+      if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(BD(10, e))) P._iframe = 0.6; }
       break;
     }
     case 'chargeT': case 'siegeT': if (e.st <= 0) { e.state = 'charge'; e.st = 0.95 * (legs < 1 ? 0.75 : 1); e.hitP = false; } break;
@@ -200,8 +200,8 @@ function updateBoss(e, dt) {
       const sp = 760 * enr; e.x += Math.cos(e.face) * sp * dt; e.y += Math.sin(e.face) * sp * dt;
       e.x = clamp(e.x, 80, PHYS - 80); e.y = clamp(e.y, 80, WORLD - 80);
       if (Math.random() < 0.6) addFx('smoke', e.x - Math.cos(e.face) * 50, e.y - Math.sin(e.face) * 50, 22, 'rgba(120,100,80,0.5)');
-      if (!e.hitP && !P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 18) ** 2) { e.hitP = true; hurtPlayer(38); P.x += Math.cos(e.face) * 80; P.y += Math.sin(e.face) * 80; }
-      if (e.bph === 2 && Math.random() < dt * 6) { const x = e.x, y = e.y; bossCircle(x, y, 70, 0.9, () => { addFx('boom', x, y, 70, '#ff8a3d'); if (!P._down && d2(x, y, P.x, P.y) < 70 * 70) hurtPlayer(16); }); }
+      if (!e.hitP && !P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 18) ** 2) { e.hitP = true; hurtPlayer(BD(38, e)); P.x += Math.cos(e.face) * 80; P.y += Math.sin(e.face) * 80; }
+      if (e.bph === 2 && Math.random() < dt * 6) { const x = e.x, y = e.y; bossCircle(x, y, 70, 0.9, () => { addFx('boom', x, y, 70, '#ff8a3d'); if (!P._down && d2(x, y, P.x, P.y) < 70 * 70) hurtPlayer(BD(16, e)); }); }
       const hit = pushBossSolids(e, true);
       if (hit) {
         e.state = 'walk'; e.st = 3; e.stun = 2.8; G.shake = 16; SFX.play('boom');
@@ -216,7 +216,7 @@ function updateBoss(e, dt) {
       const R = claws ? 150 : 210, dm = claws ? 0.6 : 1;
       e.state = 'walk'; e.st = 2.2; G.shake = 12; SFX.play('boom');
       addFx('nova', e.x, e.y, R, '#ff8a3d');
-      if (!P._down && d2(e.x, e.y, P.x, P.y) < R * R) hurtPlayer(30 * dm);
+      if (!P._down && d2(e.x, e.y, P.x, P.y) < R * R) hurtPlayer(BD(30, e) * dm);
       for (const s of S.structs) if (!s.wreck && d2(s.x, s.y, e.x, e.y) < (R + 20) ** 2) damageStruct(s, 140 * dm, e);
       if (fortressContact(e, f, 120)) damageFortress(160 * dm);
     } break;
@@ -251,7 +251,7 @@ function bossRocks(e) {
     const x = p.x + rand(-30, 30), y = p.y + rand(-30, 30), t = 1.3 + i * 0.2;
     bossCircle(x, y, 95, t, () => {
       addFx('boom', x, y, 95, '#c9a27a'); G.shake = Math.max(G.shake, 8);
-      if (!P._down && d2(x, y, P.x, P.y) < 95 * 95) hurtPlayer(26);
+      if (!P._down && d2(x, y, P.x, P.y) < 95 * 95) hurtPlayer(BD(26, e));
       bossHitStructsAt(x, y, 95, 130, e);
     });
   });
@@ -264,7 +264,7 @@ function bossFissure(e, a) {
     const x = e.x + Math.cos(a) * k * 120, y = e.y + Math.sin(a) * k * 120;
     bossCircle(x, y, 80, 0.7 + k * 0.14, () => {
       addFx('boom', x, y, 80, '#ff6a2a');
-      if (!P._down && d2(x, y, P.x, P.y) < 80 * 80) hurtPlayer(28);
+      if (!P._down && d2(x, y, P.x, P.y) < 80 * 80) hurtPlayer(BD(28, e));
       bossHitStructsAt(x, y, 80, 90, e);
     });
   }
@@ -294,7 +294,7 @@ function updateGuardian(e, dt) {
   if (!e.casting) e.face += clamp(angDiff(e.face, Math.atan2(dy, dx)), -1.3 * dt, 1.3 * dt);
   const legs = (gKey(e) === 'iron' && partBroken(e, 'legs')) || (gKey(e) === 'a_overseer' && partBroken(e, 'tracks')) ? 0.65 : 1;
   if (dd > 180 && !e.casting) { e.x += dx / dd * e.spd * legs * dt; e.y += dy / dd * e.spd * legs * dt; pushOutStatic(e, e.r * 0.8); pushOutWalls(e, e.r * 0.8, false); }
-  if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(12)) P._iframe = 0.6; }
+  if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(BD(12, e))) P._iframe = 0.6; }
   for (const s of G.sGrid.query(e.x, e.y, e.r + 40, G.tmp2)) if (!s.wreck && s.home !== 'f' && d2(s.x, s.y, e.x, e.y) < (e.r + STRUCTS[s.type].r) ** 2) damageStruct(s, 60 * dt);
   e.atkT -= dt;
   if (e.atkT <= 0 && e.phInv <= 0) {
@@ -328,7 +328,7 @@ function guardianAttack(e, kind) {
       const x = P.x + rand(-230, 230), y = P.y + rand(-230, 230), r = 95;
       bossCircle(x, y, r, 1.1 + k * 0.1, () => {
         addFx('boom', x, y, r, col);
-        if (!P._down && d2(x, y, P.x, P.y) < r * r) { hurtPlayer(24); if (e.gd.elem === 'poison') P._poison = 3; }
+        if (!P._down && d2(x, y, P.x, P.y) < r * r) { hurtPlayer(BD(24, e)); if (e.gd.elem === 'poison') P._poison = 3; }
         for (const s of G.sGrid.query(x, y, r + 30, G.tmp2)) if (!s.wreck && d2(s.x, s.y, x, y) < (r + 20) ** 2) damageStruct(s, 70);
       });
     }
@@ -337,7 +337,7 @@ function guardianAttack(e, kind) {
     e.casting = true;
     bossCircle(e.x, e.y, r, 1.0, () => {
       e.casting = false; addFx('nova', e.x, e.y, r, col); G.shake = Math.max(G.shake, 10); SFX.play('boom');
-      if (!P._down && d2(e.x, e.y, P.x, P.y) < r * r) { hurtPlayer(26); const a = Math.atan2(P.y - e.y, P.x - e.x); P.x += Math.cos(a) * 90; P.y += Math.sin(a) * 90; }
+      if (!P._down && d2(e.x, e.y, P.x, P.y) < r * r) { hurtPlayer(BD(26, e)); const a = Math.atan2(P.y - e.y, P.x - e.x); P.x += Math.cos(a) * 90; P.y += Math.sin(a) * 90; }
     });
   } else if (kind === 'summon') {
     notify(`${e.gd.name}이(가) 하수인을 부른다!`, 'warn');
@@ -355,14 +355,14 @@ function guardianAttack(e, kind) {
       bossCircle(x, y, 75, 1.2 + i * 0.12, () => {
         if (e.dead) return;
         G.bolts.push(mkBolt(e.x, e.y - e.r, x, y, col)); addFx('ring', x, y, 75, col); SFX.play('zap');
-        if (!P._down && d2(x, y, P.x, P.y) < 75 * 75) hurtPlayer(22);
+        if (!P._down && d2(x, y, P.x, P.y) < 75 * 75) hurtPlayer(BD(22, e));
         bossHitStructsAt(x, y, 75, 110, e);
       });
     });
   } else if (kind === 'storm') {
     for (let k = 0; k < 9; k++) {
       const a = rand(0, TAU), rr = rand(60, 320), x = P.x + Math.cos(a) * rr, y = P.y + Math.sin(a) * rr;
-      bossCircle(x, y, 80, 0.9 + k * 0.15, () => { G.bolts.push(mkBolt(x, y - 260, x, y, col)); addFx('ring', x, y, 80, col); if (!P._down && d2(x, y, P.x, P.y) < 80 * 80) hurtPlayer(18); bossHitStructsAt(x, y, 80, 60, e); });
+      bossCircle(x, y, 80, 0.9 + k * 0.15, () => { G.bolts.push(mkBolt(x, y - 260, x, y, col)); addFx('ring', x, y, 80, col); if (!P._down && d2(x, y, P.x, P.y) < 80 * 80) hurtPlayer(BD(18, e)); bossHitStructsAt(x, y, 80, 60, e); });
     }
   } else if (kind === 'spore') {
     // 역병 모체: 구조물 · 플레이어에 포자 구름 (포자낭 파괴 시 약화)
@@ -373,7 +373,7 @@ function guardianAttack(e, kind) {
       const x = p.x, y = p.y;
       bossCircle(x, y, 100, 1.3 + i * 0.15, () => {
         addFx('boom', x, y, 100, col); G.clouds.push({ x, y, r: 100, t: weak ? 3 : 6 });
-        if (!P._down && d2(x, y, P.x, P.y) < 100 * 100) { hurtPlayer(14); P._poison = 3; }
+        if (!P._down && d2(x, y, P.x, P.y) < 100 * 100) { hurtPlayer(BD(14, e)); P._poison = 3; }
         bossHitStructsAt(x, y, 100, weak ? 50 : 95, e);
       });
     });
@@ -389,7 +389,7 @@ function guardianAttack(e, kind) {
       const x = p.x + rand(-20, 20), y = p.y + rand(-20, 20);
       bossCircle(x, y, 100, 1.5 + i * 0.2, () => {
         addFx('boom', x, y, 100, col); SFX.play('boom'); G.shake = Math.max(G.shake, 6);
-        if (!P._down && d2(x, y, P.x, P.y) < 100 * 100) hurtPlayer(26);
+        if (!P._down && d2(x, y, P.x, P.y) < 100 * 100) hurtPlayer(BD(26, e));
         bossHitStructsAt(x, y, 100, 150, e);
       });
     });
@@ -405,7 +405,7 @@ function guardDash(e, dt) {
   const P = S.player; e.dashT -= dt;
   e.x += Math.cos(e.dashA) * 760 * dt; e.y += Math.sin(e.dashA) * 760 * dt;
   if (Math.random() < 0.6) addFx('smoke', e.x, e.y, 20, 'rgba(120,100,80,0.5)');
-  if (!e.dashHit && !P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 18) ** 2) { e.dashHit = true; hurtPlayer(30); }
+  if (!e.dashHit && !P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 18) ** 2) { e.dashHit = true; hurtPlayer(BD(30, e)); }
   for (const s of G.sGrid.query(e.x, e.y, e.r + 40, G.tmp2)) if (!s.wreck && s.home !== 'f' && d2(s.x, s.y, e.x, e.y) < (e.r + STRUCTS[s.type].r) ** 2) damageStruct(s, 120, e);
   if (pushOutStatic(e, e.r * 0.8) || pushOutWalls(e, e.r * 0.8, false)) { e.dashT = 0; addFx('boom', e.x, e.y, 80, '#ffd27a'); G.shake = Math.max(G.shake, 10); }
 }

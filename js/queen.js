@@ -88,7 +88,7 @@ function updateQueen(e, dt) {
   if (!e.casting) e.face += clamp(angDiff(e.face, Math.atan2(dy, dx)), -1.5 * dt, 1.5 * dt);
   const enr = ph === 2 && !queenCanFly(e) ? 1.35 : 1;
   if (dd > 170 && !e.casting) { e.x += Math.cos(e.face) * 62 * enr * dt; e.y += Math.sin(e.face) * 62 * enr * dt; pushOutStatic(e, e.r * 0.8); pushOutWalls(e, e.r * 0.8, false); }
-  if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(12)) P._iframe = 0.6; }
+  if (!P._down && d2(e.x, e.y, P.x, P.y) < (e.r + 16) ** 2) { if (hurtPlayer(BD(12, e))) P._iframe = 0.6; }
   for (const s of G.sGrid.query(e.x, e.y, e.r + 40, G.tmp2)) if (!s.wreck && s.home !== 'f' && d2(s.x, s.y, e.x, e.y) < (e.r + STRUCTS[s.type].r) ** 2) damageStruct(s, 70 * dt, e);
   e.atkT -= dt;
   if (e.atkT <= 0 && e.phInv <= 0) {
@@ -121,7 +121,7 @@ function queenAttack(e, k) {
     bossCircle(x, y, 140, 1.1, () => {
       e.casting = false; if (e.dead || e.state !== 'walk') return;
       e.x = x; e.y = y; pushOutStatic(e, e.r * 0.8); addFx('nova', x, y, 140, '#b4ff6a'); G.shake = Math.max(G.shake, 10); SFX.play('boom');
-      if (!P._down && d2(x, y, P.x, P.y) < 140 * 140) hurtPlayer(30);
+      if (!P._down && d2(x, y, P.x, P.y) < 140 * 140) hurtPlayer(BD(30, e));
       bossHitStructsAt(x, y, 140, 120, e);
     });
   } else if (k === 'burrow') {
@@ -148,7 +148,7 @@ function queenErupt(e) {
   const P = S.player;
   e.under = false; e.state = 'walk'; e.stun = 1.6; e.atkT = Math.max(e.atkT, 2.2);
   addFx('nova', e.x, e.y, 150, '#c9a27a'); addFx('boom', e.x, e.y, 120, '#b4ff6a'); G.shake = Math.max(G.shake, 14); SFX.play('boom');
-  if (!P._down && d2(e.x, e.y, P.x, P.y) < 150 * 150) hurtPlayer(34);
+  if (!P._down && d2(e.x, e.y, P.x, P.y) < 150 * 150) hurtPlayer(BD(34, e));
   bossHitStructsAt(e.x, e.y, 150, 210, e);
   pushOutStatic(e, e.r * 0.8);
   addText(e.x, e.y - e.r - 24, '무방비!', '#ffd36a', 1.3);
@@ -168,7 +168,7 @@ function queenFly(e, dt) {
     const x = (pk ? pk.x : P.x) + rand(-50, 50), y = (pk ? pk.y : P.y) + rand(-50, 50);
     bossCircle(x, y, 75, 0.9, () => {
       addFx('boom', x, y, 75, '#b4ff6a'); G.clouds.push({ x, y, r: 70, t: 3.5 });
-      if (!P._down && d2(x, y, P.x, P.y) < 75 * 75) { hurtPlayer(16); P._poison = 2; }
+      if (!P._down && d2(x, y, P.x, P.y) < 75 * 75) { hurtPlayer(BD(16, e)); P._poison = 2; }
       bossHitStructsAt(x, y, 75, 70, e);
     });
   }
@@ -177,7 +177,7 @@ function queenLand(e) {
   const P = S.player;
   e.air = false; e.state = 'walk'; e.atkT = 1.4;
   const x = e.x, y = e.y;
-  bossCircle(x, y, 170, 0.7, () => { addFx('nova', x, y, 170, '#b4ff6a'); G.shake = Math.max(G.shake, 10); if (!P._down && d2(x, y, P.x, P.y) < 170 * 170) hurtPlayer(26); bossHitStructsAt(x, y, 170, 120, e); });
+  bossCircle(x, y, 170, 0.7, () => { addFx('nova', x, y, 170, '#b4ff6a'); G.shake = Math.max(G.shake, 10); if (!P._down && d2(x, y, P.x, P.y) < 170 * 170) hurtPlayer(BD(26, e)); bossHitStructsAt(x, y, 170, 120, e); });
   if (!queenCanFly(e)) { e.stun = 2.5; addText(e.x, e.y - e.r - 24, '추락!', '#ffd36a', 1.4); }
 }
 function queenKilled(e) {

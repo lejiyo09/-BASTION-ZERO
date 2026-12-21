@@ -193,7 +193,9 @@ function drawFoeExtra(c, e) {
   }
   if (t === 'sapper' && e.fuse > 0) {
     c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, 22 + (Math.sin(G.t * 40) > 0 ? 12 : 0), 'rgba(255,160,40,0.8)'); c.globalCompositeOperation = 'source-over';
+    c.strokeStyle = 'rgba(255,140,40,0.7)'; c.lineWidth = 2; c.setLineDash([6, 5]); c.beginPath(); c.arc(e.x, e.y, 119, 0, TAU); c.stroke(); c.setLineDash([]); // 폭발 범위 예고 (A4) — 플레이어 판정 반경 105+14
   }
+  if (t === 'sapper' && !(e.fuse > 0) && e.target && d2(e.x, e.y, e.target.x, e.target.y) < 320 * 320 && (G.t * 4 | 0) % 2) { c.fillStyle = '#ffb347'; c.font = 'bold 13px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('!', e.x, e.y - e.r - 8); } // 접근 경고
   if (t === 'nestguard' && e.guardOf && !e.guardOf.dead) {
     c.strokeStyle = 'rgba(255,110,60,0.18)'; c.lineWidth = 2; c.setLineDash([6, 8]); c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.guardOf.x, e.guardOf.y); c.stroke(); c.setLineDash([]);
   }
