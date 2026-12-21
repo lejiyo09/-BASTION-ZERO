@@ -211,86 +211,155 @@ function trackTarget(x, y, label, openMapToo) {
 
 // ---------- 미니맵 ----------
 let mmT = 0;
-function fogCanvas() {
-  if (!G.fogCv) { G.fogCv = document.createElement('canvas'); G.fogCv.width = FOGN; G.fogCv.height = FOGN; }
-  if (G.fogDirty) {
-    const g = G.fogCv.getContext('2d'), img = g.createImageData(FOGN, FOGN);
-    for (let i = 0; i < FOGN * FOGN; i++) { img.data[i * 4] = 8; img.data[i * 4 + 1] = 6; img.data[i * 4 + 2] = 10; img.data[i * 4 + 3] = G.fog[i] ? 0 : 235; }
-    g.putImageData(img, 0, 0); G.fogDirty = false;
-  }
-  return G.fogCv;
-}
 const BIOME_MAPCOL = { volcano: '#4a2e22', snow: '#7a8894', forest: '#2e3c22', city: '#4a4a4e', abyss: '#2a1838' };
-// 지도 지형층: 1px = 25 월드 단위로 한 번만 구워 둔다 (지형이 바뀔 때만 다시)
-const MAPB = 50;
+// 지도 바탕 (두 층)
+//  · 세계층: 아틀라스에서 영토당 1px(2000 단위) — 대륙 · 바다 깊이 · 권역 지형색. 처음 열 때 한 번만
+//  · 현장층: 길찾기 창(64000²) 안의 실제 지형(위험 지대 · 장애물 · 길) 1px = 50 단위. 창이 바뀌거나 지형이 바뀔 때 다시
+const MAPB = 50, MAP_SEA = { coast: [62, 128, 158], shelf: [40, 96, 140], deep: [26, 60, 110], abyssal: [16, 36, 78], trench: [8, 16, 46] };
+function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mapWorldBase() {
+  if (G.mapWorld) return G.mapWorld;
+  const n = GW, cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d'), img = g.createImageData(n, n), col = {};
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = i * SECT + SECT / 2, y = j * SECT + SECT / 2, e = ATLAS.elev(x, y); let c;
+    if (e <= 0) c = MAP_SEA[ATLAS.zoneOf(ATLAS.depth(x, y)).id];
+    else { const m = SECTORS[j * GW + i]; const tk = m ? secTerrKey(j * GW + i) : ATLAS.regionAt(x, y).terr[0][0]; c = col[tk] || (col[tk] = hexRgb(TERRAINS[tk].col)); const sh = Math.min(1, e) * 30; c = [c[0] + sh, c[1] + sh, c[2] + sh]; }
+    const q = (j * n + i) * 4; img.data[q] = c[0]; img.data[q + 1] = c[1]; img.data[q + 2] = c[2]; img.data[q + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return (G.mapWorld = cv);
+}
 function mapBase() {
-  if (G.mapBase) return G.mapBase;
-  const n = WORLD / MAPB, cv = document.createElement('canvas'); cv.width = cv.height = n;
-  const g = cv.getContext('2d'), sc = 1 / MAPB;
-  SECTORS.forEach((m, i) => { const o = sectorOrigin(i); g.fillStyle = terrOf(i).col || BIOME_MAPCOL[m.biome]; g.fillRect(o.x * sc, o.y * sc, SECT * sc, SECT * sc); });
+  if (G.mapBase && G.mapBaseW === NWX + ',' + NWY && !(G.mapStale && G.t - (G.mapBaseT || 0) > 2)) return G.mapBase;
+  G.mapStale = false; G.mapBaseT = G.t;
+  const n = NAVWIN / MAPB, cv = G.mapBase || document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d'), sc = 1 / MAPB; g.clearRect(0, 0, n, n);
+  g.save(); g.translate(-NWX * sc, -NWY * sc);
+  for (let sy = Math.max(0, NWY); sy < Math.min(WORLD, NWY + NAVWIN); sy += SECT) for (let sx = Math.max(0, NWX); sx < Math.min(WORLD, NWX + NAVWIN); sx += SECT) {
+    const i = sectorIdx(sx, sy), m = SECTORS[i]; if (!m || m.sea) continue;
+    if (!m.legacy && !m.coast) { g.fillStyle = terrOf(i).col; g.fillRect(sx * sc, sy * sc, SECT * sc, SECT * sc); continue; }
+    if (m.legacy) { g.fillStyle = terrOf(i).col || BIOME_MAPCOL[m.biome]; g.fillRect(sx * sc, sy * sc, SECT * sc, SECT * sc); continue; }
+    g.fillStyle = terrOf(i).col; // 해안 영토: 물이 아닌 칸만 (1칸 = 250)
+    for (let y = sy; y < sy + SECT; y += 250) for (let x = sx; x < sx + SECT; x += 250) if (!ATLAS.water(x + 125, y + 125)) g.fillRect(x * sc, y * sc, 250 * sc + 0.5, 250 * sc + 0.5);
+  }
   for (const h of G.haz) { g.fillStyle = h.k === 'lava' ? 'rgba(255,100,30,0.7)' : h.k === 'ice' ? 'rgba(220,245,255,0.6)' : h.k === 'water' ? 'rgba(40,110,140,0.8)' : h.k === 'sand' ? 'rgba(230,200,140,0.5)' : h.k === 'acid' ? 'rgba(200,240,60,0.6)' : h.k === 'shard' ? 'rgba(160,200,255,0.5)' : h.k === 'field' ? 'rgba(110,230,220,0.4)' : 'rgba(150,200,60,0.5)'; g.beginPath(); g.arc(h.x * sc, h.y * sc, Math.max(1.2, h.r * sc), 0, TAU); g.fill(); }
   for (const c of OBST.circles) { if (c.off) continue; g.fillStyle = c.kind === 'chasm' ? '#0a0410' : c.kind === 'tree' ? 'rgba(20,30,10,0.8)' : 'rgba(15,12,10,0.75)'; g.beginPath(); g.arc(c.x * sc, c.y * sc, Math.max(1, c.r * sc), 0, TAU); g.fill(); }
   g.fillStyle = 'rgba(20,20,22,0.85)'; for (const r of OBST.rects) g.fillRect((r.x - r.w / 2) * sc, (r.y - r.h / 2) * sc, r.w * sc, r.h * sc);
   drawLinksOnMap(g, sc);
   if (typeof drawBuildingsOnMap === 'function') drawBuildingsOnMap(g, sc);
+  g.restore();
+  G.mapBaseW = NWX + ',' + NWY;
   return (G.mapBase = cv);
 }
+// 세계 안개 (영토당 1px): 조금이라도 밝힌 영토는 투명
+function fogWorldCanvas() {
+  if (!G.fogWc) { G.fogWc = document.createElement('canvas'); G.fogWc.width = G.fogWc.height = GW; G.fogWDirty = true; }
+  if (G.fogWDirty) { const g = G.fogWc.getContext('2d'); g.fillStyle = 'rgba(8,6,10,0.78)'; g.clearRect(0, 0, GW, GW); g.fillRect(0, 0, GW, GW); for (const k of G.fogS.keys()) g.clearRect(k % GW, (k / GW) | 0, 1, 1); G.fogWDirty = false; }
+  return G.fogWc;
+}
+// 보이는 영역 안의 상태가 있는 영토만 돈다 (창이 작으면 격자, 크면 저장소)
+function forSecIn(win, fn) {
+  const gx0 = Math.max(0, (win.x0 / SECT) | 0), gy0 = Math.max(0, (win.y0 / SECT) | 0), gx1 = Math.min(GW - 1, ((win.x0 + win.s) / SECT) | 0), gy1 = Math.min(GH - 1, ((win.y0 + win.s) / SECT) | 0);
+  if ((gx1 - gx0 + 1) * (gy1 - gy0 + 1) < S.sectors.count()) { for (let y = gy0; y <= gy1; y++) for (let x = gx0; x <= gx1; x++) { const i = y * GW + x, s = S.sectors[i]; if (s !== undefined) fn(s, i); } }
+  else S.sectors.forEach((s, i) => { const x = i % GW, y = (i / GW) | 0; if (x >= gx0 && x <= gx1 && y >= gy0 && y <= gy1) fn(s, i); });
+}
 // win: { x0, y0, s } 보여줄 월드 영역(정사각형). 없으면 세계 전체
+// 확대 단계에 따라 그리는 것이 다르다: 세계(대륙 · 바다 · 섬) → 대륙(권역 · 도시 · 철도 · 항로) → 지역(영토 · 둥지 · 거점) → 현장(지형 · 적 · 주민)
+function mapTier(s) { return s >= 400e3 ? 0 : s >= 120e3 ? 1 : s >= 25e3 ? 2 : 3; }
 function drawWorldMapTo(g, W, opt) {
   const win = (opt && opt.win) || { x0: 0, y0: 0, s: WORLD };
-  const sc = W / win.s;
-  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W);
-  g.imageSmoothingEnabled = true;
-  g.drawImage(mapBase(), win.x0 / MAPB, win.y0 / MAPB, win.s / MAPB, win.s / MAPB, 0, 0, W, W);
+  const sc = W / win.s, tier = mapTier(win.s), big = W > 400, R = big ? 1.6 : 1;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#0a1828'; g.fillRect(0, 0, W, W);
+  g.imageSmoothingEnabled = tier < 2;
+  g.drawImage(mapWorldBase(), win.x0 / SECT, win.y0 / SECT, win.s / SECT, win.s / SECT, 0, 0, W, W);
   g.save(); g.translate(-win.x0 * sc, -win.y0 * sc);
-  S.sectors.forEach((s, i) => { const o = sectorOrigin(i); g.fillStyle = s.owner === 'player' ? 'rgba(70,150,230,0.25)' : s.owner === 'enemy' ? `rgba(200,30,20,${0.05 + s.threat / 600})` : 'rgba(220,180,80,0.12)'; g.fillRect(o.x * sc, o.y * sc, SECT * sc, SECT * sc); });
-  g.drawImage(fogCanvas(), 0, 0, WORLD * sc, WORLD * sc);
-  g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1; for (let i = 1; i < GW; i++) { g.beginPath(); g.moveTo(i * SECT * sc, 0); g.lineTo(i * SECT * sc, WORLD * sc); g.moveTo(0, i * SECT * sc); g.lineTo(WORLD * sc, i * SECT * sc); g.stroke(); }
-  // 이전 세계(중앙 5×5) 경계
-  g.strokeStyle = 'rgba(255,211,106,0.35)'; g.setLineDash([4, 4]); g.strokeRect(CORE_OX * sc, CORE_OX * sc, CORE_N * SECT * sc, CORE_N * SECT * sc); g.setLineDash([]);
-  const big = W > 400, R = big ? 1.6 : 1;
-  if (big && sc * SECT > 70) { g.textAlign = 'center'; g.font = `${Math.min(13, sc * SECT / 9) | 0}px "Noto Sans KR",sans-serif`; SECTORS.forEach((m, i) => { if (!S.sectors[i].seen) return; const c = sectorCenter(i); g.fillStyle = 'rgba(255,240,210,0.55)'; g.fillText(m.name, c.x * sc, (c.y + SECT * 0.42) * sc); }); }
+  // 현장층: 길찾기 창 안의 실제 지형
+  if (tier >= 2) { g.imageSmoothingEnabled = true; g.fillStyle = '#0a1828'; g.drawImage(mapBase(), NWX * sc, NWY * sc, NAVWIN * sc, NAVWIN * sc); }
+  if (tier >= 2) forSecIn(win, (s, i) => { if (s.owner === 'sea') return; const o = sectorOrigin(i); g.fillStyle = s.owner === 'player' ? 'rgba(70,150,230,0.25)' : s.owner === 'enemy' ? `rgba(200,30,20,${0.05 + s.threat / 600})` : 'rgba(220,180,80,0.10)'; g.fillRect(o.x * sc, o.y * sc, SECT * sc, SECT * sc); });
+  // 안개: 세계층은 영토 단위, 현장층은 창 안 250 단위
+  g.imageSmoothingEnabled = false;
+  g.drawImage(fogWorldCanvas(), 0, 0, WORLD * sc, WORLD * sc);
+  if (tier >= 2) { g.imageSmoothingEnabled = true; g.drawImage(fogCanvas(), NWX * sc, NWY * sc, NAVWIN * sc, NAVWIN * sc); }
+  if (sc * SECT > 9) { const gx0 = Math.max(1, (win.x0 / SECT) | 0), gx1 = Math.min(GW - 1, ((win.x0 + win.s) / SECT) | 0) + 1, gy0 = Math.max(1, (win.y0 / SECT) | 0), gy1 = Math.min(GH - 1, ((win.y0 + win.s) / SECT) | 0) + 1; g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1; g.beginPath(); for (let i = gx0; i < gx1; i++) { g.moveTo(i * SECT * sc, win.y0 * sc); g.lineTo(i * SECT * sc, (win.y0 + win.s) * sc); } for (let i = gy0; i < gy1; i++) { g.moveTo(win.x0 * sc, i * SECT * sc); g.lineTo((win.x0 + win.s) * sc, i * SECT * sc); } g.stroke(); }
+  // 착륙 개척지(이전 세계) · 그 중앙(최초 5×5) 경계
+  g.strokeStyle = 'rgba(255,211,106,0.45)'; g.setLineDash([4, 4]); g.strokeRect(LOX * sc, LOY * sc, LEGW * sc, LEGW * sc); if (tier >= 2) g.strokeRect(CORE_OXX * sc, CORE_OXY * sc, CORE_N * SECT * sc, CORE_N * SECT * sc); g.setLineDash([]);
+  drawAtlasOnMap(g, sc, tier, big, R);
+  if (tier >= 2 && big && sc * SECT > 70) { g.textAlign = 'center'; g.font = `${Math.min(13, sc * SECT / 9) | 0}px "Noto Sans KR",sans-serif`; forSecIn(win, (s, i) => { if (!s.seen || s.owner === 'sea') return; const c = sectorCenter(i); g.fillStyle = 'rgba(255,240,210,0.55)'; g.fillText(SECTORS[i].name, c.x * sc, (c.y + SECT * 0.42) * sc); }); }
   const vis = (x, y) => !fogged(x, y);
-  S.sectors.forEach((s, i) => {
+  if (tier >= 2) forSecIn(win, (s, i) => {
     for (const n of s.nests) if (n.alive && vis(n.x, n.y)) { g.fillStyle = '#ff3a2a'; g.beginPath(); g.arc(n.x * sc, n.y * sc, 3.5 * R, 0, TAU); g.fill(); g.strokeStyle = '#200'; g.stroke(); }
-    if (S.bases) for (const b of S.bases) if (b.sec === i && vis(b.x, b.y)) { g.fillStyle = b.state === 'active' ? '#7fd8ff' : '#666'; g.fillRect(b.x * sc - 3 * R, b.y * sc - 3 * R, 6 * R, 6 * R); g.strokeStyle = '#000'; g.strokeRect(b.x * sc - 3 * R, b.y * sc - 3 * R, 6 * R, 6 * R); }
     if (s.outpost && vis(s.outpost.x, s.outpost.y)) { g.fillStyle = s.outpost.state === 'active' ? '#7fd8ff' : '#666'; g.fillRect(s.outpost.x * sc - 4 * R, s.outpost.y * sc - 4 * R, 8 * R, 8 * R); g.strokeStyle = '#000'; g.strokeRect(s.outpost.x * sc - 4 * R, s.outpost.y * sc - 4 * R, 8 * R, 8 * R); }
-    else if (s.owner === 'neutral' && vis(s.site.x, s.site.y)) { g.strokeStyle = '#ffd36a'; g.strokeRect(s.site.x * sc - 3 * R, s.site.y * sc - 3 * R, 6 * R, 6 * R); }
+    else if (s.owner === 'neutral' && s.site && vis(s.site.x, s.site.y)) { g.strokeStyle = '#ffd36a'; g.strokeRect(s.site.x * sc - 3 * R, s.site.y * sc - 3 * R, 6 * R, 6 * R); }
     if (s.survivor && s.survivor.state === 'waiting' && vis(s.survivor.x, s.survivor.y)) { g.fillStyle = (G.t * 2 | 0) % 2 ? '#7cff9a' : '#2a6'; g.beginPath(); g.arc(s.survivor.x * sc, s.survivor.y * sc, 2.5 * R, 0, TAU); g.fill(); }
     for (const c of s.caches) if (!c.done && vis(c.x, c.y)) { g.fillStyle = '#c8913a'; g.fillRect(c.x * sc - 1.5 * R, c.y * sc - 1.5 * R, 3 * R, 3 * R); }
   });
+  if (S.bases) for (const b of S.bases) if ((tier >= 1 || b.state === 'active') && vis(b.x, b.y)) { g.fillStyle = b.state === 'active' ? '#7fd8ff' : '#666'; g.fillRect(b.x * sc - 3 * R, b.y * sc - 3 * R, 6 * R, 6 * R); g.strokeStyle = '#000'; g.strokeRect(b.x * sc - 3 * R, b.y * sc - 3 * R, 6 * R, 6 * R); }
   g.textAlign = 'center'; g.font = `bold ${big ? 13 : 10}px "Noto Sans KR",sans-serif`;
   for (const p of G.poi) {
-    if (p.k === 'relay' && (S.sectors[p.sec].seen || S.story.ch >= 1)) { const st = S.story.relays[p.id].st; g.fillStyle = st === 'done' ? '#7fe0ff' : '#ffd36a'; g.beginPath(); g.moveTo(p.x * sc, p.y * sc - 6 * R); g.lineTo(p.x * sc + 5 * R, p.y * sc + 4 * R); g.lineTo(p.x * sc - 5 * R, p.y * sc + 4 * R); g.closePath(); g.fill(); g.strokeStyle = '#000'; g.stroke(); if (big) { g.fillStyle = '#fff'; g.fillText(RELAYS[p.id].name, p.x * sc, p.y * sc + 20); } }
+    if (p.k === 'relay' && (S.sectors[p.sec].seen || S.story.ch >= 1)) { const st = S.story.relays[p.id].st; g.fillStyle = st === 'done' ? '#7fe0ff' : '#ffd36a'; g.beginPath(); g.moveTo(p.x * sc, p.y * sc - 6 * R); g.lineTo(p.x * sc + 5 * R, p.y * sc + 4 * R); g.lineTo(p.x * sc - 5 * R, p.y * sc + 4 * R); g.closePath(); g.fill(); g.strokeStyle = '#000'; g.stroke(); if (big && tier >= 1) { g.fillStyle = '#fff'; g.fillText(RELAYS[p.id].name, p.x * sc, p.y * sc + 20); } }
+    if (tier < 2) continue;
     if (p.k === 'landmark' && S.landmarksSeen[p.sec] && big) { g.fillStyle = '#e8dcc0'; g.fillText('◆ ' + (LANDMARK_NAME[p.id] || ''), p.x * sc, p.y * sc - 6); }
     if (p.k === 'tunnel' && S.tunnels[p.id]) { g.fillStyle = '#b08aff'; g.fillRect(p.x * sc - 3 * R, p.y * sc - 3 * R, 6 * R, 6 * R); }
     if (p.k === 'record' && !S.story.got[p.id] && vis(p.x, p.y)) { g.fillStyle = '#9fe6ff'; g.beginPath(); g.arc(p.x * sc, p.y * sc, 2.5 * R, 0, TAU); g.fill(); }
     if (p.k === 'scanner' && S.story.ch === 0 && S.story.step === 'scanner') { g.fillStyle = '#ffd36a'; g.beginPath(); g.arc(p.x * sc, p.y * sc, 4 * R, 0, TAU); g.fill(); }
   }
-  for (const p of G.poi) if (p.k === 'dungeon' && S.dungeon.found[p.id]) { const dd = DG[p.id]; g.fillStyle = '#120c08'; g.beginPath(); g.arc(p.x * sc, p.y * sc, 4.5 * R, 0, TAU); g.fill(); g.strokeStyle = dd.trim; g.lineWidth = 2; g.stroke(); g.lineWidth = 1; if (big) { g.fillStyle = dd.trim; g.fillText(dd.name + (S.dungeon.clear[p.id] ? ' ✓' : ''), p.x * sc, p.y * sc - 9); } }
-  if (S.merchant.state === 'here') { const M = S.merchant; g.fillStyle = '#e0b070'; g.beginPath(); g.moveTo(M.x * sc, M.y * sc - 5 * R); g.lineTo(M.x * sc + 5 * R, M.y * sc); g.lineTo(M.x * sc, M.y * sc + 5 * R); g.lineTo(M.x * sc - 5 * R, M.y * sc); g.closePath(); g.fill(); g.strokeStyle = '#000'; g.stroke(); if (big) { g.fillStyle = '#e0b070'; g.fillText('떠돌이 상단', M.x * sc, M.y * sc - 9); } }
-  drawRailsOnMapLive(g, sc, R, big, vis);
-  drawWorldEventsOnMap(g, sc, R, big, vis);
+  if (tier >= 2) for (const p of G.poi) if (p.k === 'dungeon' && S.dungeon.found[p.id]) { const dd = DG[p.id]; g.fillStyle = '#120c08'; g.beginPath(); g.arc(p.x * sc, p.y * sc, 4.5 * R, 0, TAU); g.fill(); g.strokeStyle = dd.trim; g.lineWidth = 2; g.stroke(); g.lineWidth = 1; if (big) { g.fillStyle = dd.trim; g.fillText(dd.name + (S.dungeon.clear[p.id] ? ' ✓' : ''), p.x * sc, p.y * sc - 9); } }
+  if (S.merchant.state === 'here') { const M = S.merchant; g.fillStyle = '#e0b070'; g.beginPath(); g.moveTo(M.x * sc, M.y * sc - 5 * R); g.lineTo(M.x * sc + 5 * R, M.y * sc); g.lineTo(M.x * sc, M.y * sc + 5 * R); g.lineTo(M.x * sc - 5 * R, M.y * sc); g.closePath(); g.fill(); g.strokeStyle = '#000'; g.stroke(); if (big && tier >= 2) { g.fillStyle = '#e0b070'; g.fillText('떠돌이 상단', M.x * sc, M.y * sc - 9); } }
+  if (tier >= 2) { drawRailsOnMapLive(g, sc, R, big, vis); drawWorldEventsOnMap(g, sc, R, big, vis); }
   if (S.story.ch >= 2 || S.story.flags.leap) { g.fillStyle = S.story.coreHp > 0 ? '#ff5a7a' : '#666'; g.beginPath(); g.arc(CORE_C.x * sc, CORE_C.y * sc, 6 * R, 0, TAU); g.fill(); g.strokeStyle = '#000'; g.stroke(); }
-  if (!S.boss.dead && S.sectors[LAIR_SECTOR].seen) { const c2 = sectorCenter(LAIR_SECTOR); g.fillStyle = '#ff7a2a'; g.fillText('☠', c2.x * sc, c2.y * sc + 4); }
-  if (!big) { g.fillStyle = 'rgba(255,90,60,0.8)'; for (const e of G.enemies) if (!e.still && e.type !== 'boss' && !fogged(e.x, e.y)) g.fillRect(e.x * sc - 0.5, e.y * sc - 0.5, 1.2, 1.2); }
-  const f = S.fortress; g.fillStyle = '#ffd36a'; g.fillRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); g.strokeStyle = '#000'; g.strokeRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R);
+  if (!S.boss.dead && S.sectors[LAIR_SECTOR].seen && tier >= 1) { const c2 = sectorCenter(LAIR_SECTOR); g.fillStyle = '#ff7a2a'; g.fillText('☠', c2.x * sc, c2.y * sc + 4); }
+  if (tier >= 3) { g.fillStyle = 'rgba(255,90,60,0.8)'; for (const e of G.enemies) if (!e.still && e.type !== 'boss' && !fogged(e.x, e.y)) g.fillRect(e.x * sc - 0.5, e.y * sc - 0.5, 1.2, 1.2); }
+  if (typeof drawTransitOnMap === 'function') drawTransitOnMap(g, sc, tier, big, R);
+  const f = S.fortress; if (!f.carrier) { g.fillStyle = '#ffd36a'; g.fillRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); g.strokeStyle = '#000'; g.strokeRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); }
   if (f.route.length) { g.strokeStyle = '#ffd36a'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(f.x * sc, f.y * sc); for (const p of f.route) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]); }
-  for (const r of S.colony.residents) if (r._x !== undefined && r.state !== 'expedition') { g.fillStyle = JOBS[r.job].col; g.fillRect(r._x * sc - 1, r._y * sc - 1, 2, 2); }
+  if (tier >= 3) for (const r of S.colony.residents) if (r._x !== undefined && r.state !== 'expedition') { g.fillStyle = JOBS[r.job].col; g.fillRect(r._x * sc - 1, r._y * sc - 1, 2, 2); }
   if (G.raid) { const r = G.raid, x = r.tg.obj.x + Math.cos(r.ang) * 900, y = r.tg.obj.y + Math.sin(r.ang) * 900; g.fillStyle = (G.t * 4 | 0) % 2 ? '#ff3a2a' : '#fff'; g.beginPath(); g.arc(x * sc, y * sc, 4 * R, 0, TAU); g.fill(); }
   // 추적 경로
-  const P = S.player, tr = S.track || mainGoal();
+  const P = pWorld(), tr = S.track || mainGoal();
   if (tr && tr.x !== undefined) {
     const route = G.trRoute && !G.dg && !G.ib ? G.trRoute : null;
     g.strokeStyle = '#9fe6ff'; g.lineWidth = big ? 2.5 : 1.5; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(P.x * sc, P.y * sc);
     for (const p of route || [tr]) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]);
-    g.strokeStyle = '#9fe6ff'; g.beginPath(); g.arc(tr.x * sc, tr.y * sc, 6 * R, 0, TAU); g.stroke();
+    g.strokeStyle = '#9fe6ff'; g.beginPath(); g.arc(tr.x * sc, tr.y * sc, 6 * R, 0, TAU); g.stroke(); g.lineWidth = 1;
   }
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(P.x * sc, P.y * sc, 3 * R, 0, TAU); g.fill(); g.strokeStyle = '#000'; g.stroke();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(P.x * sc, P.y * sc, (tier < 2 ? 4 : 3) * R, 0, TAU); g.fill(); g.strokeStyle = '#000'; g.stroke();
   if (!big) { const v = viewRect(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.strokeRect(v.x0 * sc, v.y0 * sc, (v.x1 - v.x0) * sc, (v.y1 - v.y0) * sc); }
-  if (opt && opt.sel !== undefined) { const o = sectorOrigin(opt.sel); g.strokeStyle = '#ffd36a'; g.lineWidth = 3; g.strokeRect(o.x * sc + 1.5, o.y * sc + 1.5, SECT * sc - 3, SECT * sc - 3); }
+  if (opt && opt.sel !== undefined) { const o = sectorOrigin(opt.sel); g.strokeStyle = '#ffd36a'; g.lineWidth = 3; g.strokeRect(o.x * sc + 1.5, o.y * sc + 1.5, Math.max(4, SECT * sc - 3), Math.max(4, SECT * sc - 3)); g.lineWidth = 1; }
   g.restore();
+  if (big) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(8, W - 26, 210, 20); g.fillStyle = '#ffd36a'; g.font = '12px "Noto Sans KR",sans-serif'; g.textAlign = 'left'; g.fillText(`${['세계', '대륙', '지역', '현장'][tier]} 지도 · 폭 ${Math.round(win.s / 1000)}k`, 14, W - 11); }
 }
+// 아틀라스 층: 권역 이름 · 도시 · 철도 · 항로 · 주요 지점
+function drawAtlasOnMap(g, sc, tier, big, R) {
+  const known = c => G.fogS.has(sectorIdx(c.x, c.y)) || (S.atlasKnown && S.atlasKnown[c.id]);
+  // 철도: 정상(노랑) · 손상(주황 점선) · 운행 중지(회색)
+  if (tier <= 2) for (const L of ATLAS.RAILS) {
+    const st = (S.transit && S.transit.rail && S.transit.rail[L.id] && S.transit.rail[L.id].st) || L.st;
+    g.strokeStyle = st === 'ok' ? 'rgba(240,210,90,0.85)' : st === 'damaged' ? 'rgba(240,130,60,0.85)' : 'rgba(150,150,150,0.7)'; g.lineWidth = tier === 0 ? 1.2 : 2; if (st !== 'ok') g.setLineDash([5, 4]);
+    g.beginPath(); L.pts.forEach((p, k) => k ? g.lineTo(p[0] * sc, p[1] * sc) : g.moveTo(p[0] * sc, p[1] * sc)); g.stroke(); g.setLineDash([]);
+  }
+  if (tier <= 2) { g.strokeStyle = 'rgba(200,235,255,0.55)'; g.lineWidth = 1; g.setLineDash([2, 5]); for (const L of ATLAS.SEAWAYS) { g.beginPath(); L.pts.forEach((p, k) => k ? g.lineTo(p[0] * sc, p[1] * sc) : g.moveTo(p[0] * sc, p[1] * sc)); g.stroke(); } g.setLineDash([]); }
+  g.textAlign = 'center';
+  if (tier === 0 && big) { g.font = 'bold 18px "Noto Sans KR",sans-serif'; g.fillStyle = 'rgba(255,240,210,0.75)'; g.fillText('에스카르 대륙', 240e3 * sc, 300e3 * sc); g.fillText('바르카 대륙', 780e3 * sc, 300e3 * sc); g.fillStyle = 'rgba(190,225,255,0.7)'; g.fillText('중 앙 해', 505e3 * sc, 640e3 * sc); }
+  if (tier === 1 && big) { g.font = '13px "Noto Sans KR",sans-serif'; g.fillStyle = 'rgba(255,240,210,0.6)'; for (const r of ATLAS.REGIONS) g.fillText(r.name, r.x * sc, r.y * sc); }
+  for (const c of ATLAS.CITIES) {
+    const k = known(c), st = typeof cityState === 'function' ? cityState(c.id) : null;
+    const col = !k ? '#8a8a8a' : !st || st === 'stable' ? '#7cffb0' : st === 'alert' ? '#ffd36a' : st === 'isolated' ? '#ff9a4a' : '#ff4a4a';
+    const r = (tier === 0 ? 3.5 : 5) * R; g.fillStyle = col; g.strokeStyle = '#000';
+    if (tier >= 2) { g.globalAlpha = 0.25; g.beginPath(); g.arc(c.x * sc, c.y * sc, c.r * sc, 0, TAU); g.fill(); g.globalAlpha = 1; }
+    g.fillRect(c.x * sc - r, c.y * sc - r, r * 2, r * 2); g.strokeRect(c.x * sc - r, c.y * sc - r, r * 2, r * 2);
+    if (c.dock && tier >= 1) { g.fillStyle = '#7fd8ff'; g.beginPath(); g.arc(c.dock.x * sc, c.dock.y * sc, 2.5 * R, 0, TAU); g.fill(); }
+    if (big) { g.font = `bold ${tier === 0 ? 11 : 13}px "Noto Sans KR",sans-serif`; g.fillStyle = k ? '#fff' : '#aaa'; g.fillText(c.name, c.x * sc, c.y * sc - r - 4); }
+  }
+}
+// 큰 지도: 확대(휠) · 끌어서 이동 · 클릭으로 영토 선택
+const MAP_ZOOMS = [WORLD, 500000, 250000, 120000, 60000, 30000, 15000, 7000];
+function mapWin() {
+  const s = MAP_ZOOMS[G.mapZ ?? 5];
+  G.mapCx = clamp(G.mapCx ?? pWorld().x, s / 2, WORLD - s / 2); G.mapCy = clamp(G.mapCy ?? pWorld().y, s / 2, WORLD - s / 2);
+  return { x0: G.mapCx - s / 2, y0: G.mapCy - s / 2, s };
+}
+
 // 미니맵: 플레이어 주변 7000×7000 영역
 const MINI_WIN = 7000;
 function drawMinimap(dt) {
@@ -298,13 +367,6 @@ function drawMinimap(dt) {
   const c = $('minimap'); if (G.dg) return drawDungeonMap(c.getContext('2d'), c.width); if (G.ib) return drawInteriorMap(c.getContext('2d'), c.width);
   const P = S.player, s = MINI_WIN;
   drawWorldMapTo(c.getContext('2d'), c.width, { win: { x0: clamp(P.x - s / 2, 0, WORLD - s), y0: clamp(P.y - s / 2, 0, WORLD - s), s } });
-}
-// 큰 지도: 확대(휠) · 끌어서 이동 · 클릭으로 영토 선택
-const MAP_ZOOMS = [WORLD, 30000, 18000, 10000, 6000];
-function mapWin() {
-  const s = MAP_ZOOMS[G.mapZ ?? 1];
-  G.mapCx = clamp(G.mapCx ?? S.player.x, s / 2, WORLD - s / 2); G.mapCy = clamp(G.mapCy ?? S.player.y, s / 2, WORLD - s / 2);
-  return { x0: G.mapCx - s / 2, y0: G.mapCy - s / 2, s };
 }
 
 // ---------- 건설 ----------
@@ -345,12 +407,12 @@ function friendlyAt(x, y) {
   return allBases().some(b => d2(x, y, b.x, b.y) < 600 * 600);
 }
 function areaClear(x, y, r) {
-  for (let cy = cellX(y - r); cy <= cellX(y + r); cy++) for (let cx = cellX(x - r); cx <= cellX(x + r); cx++) if (NAVD[cy * NAVN + cx] && d2(cellC(cx), cellC(cy), x, y) < (r + 18) ** 2) return false;
+  for (let cy = cellY(y - r); cy <= cellY(y + r); cy++) for (let cx = cellX(x - r); cx <= cellX(x + r); cx++) if (NAVD[cy * NAVC + cx] && d2(cellCX(cx), cellCY(cy), x, y) < (r + 18) ** 2) return false;
   return true;
 }
 function buildCheck(k, x, y) {
   const d = STRUCTS[k], P = S.player;
-  if (d.grid) return wallCheck(k, cellX(x), cellX(y), 0);
+  if (d.grid) return wallCheck(k, cellX(x), cellY(y), 0);
   const slot = d.slot ? slotAt(x, y) : -1;
   if (slot >= 0) {
     if (S.structs.some(s => s.home === 'f' && s.slot === slot)) return { ok: false, why: '이미 시설이 있는 장착 지점' };
@@ -375,14 +437,14 @@ function buildCheck(k, x, y) {
 }
 // 방벽 한 칸 검사 (extraCost: 같은 드래그에서 앞 칸들의 누적 비용)
 function wallCheck(k, cx, cy, extraCost, extraN) {
-  const d = STRUCTS[k], x = cellC(cx), y = cellC(cy), P = S.player;
-  if (cx < 1 || cy < 1 || cx >= NAVN - 1 || cy >= NAVN - 1) return { ok: false, why: '범위 밖', x, y };
+  const d = STRUCTS[k], x = cellCX(cx), y = cellCY(cy), P = S.player;
+  if (cx < 1 || cy < 1 || cx >= NAVN - 1 || cy >= NAVN - 1 || waterAt(x, y)) return { ok: false, why: '범위 밖', x, y };
   if (d2(x, y, P.x, P.y) > 700 * 700) return { ok: false, why: '플레이어와 너무 멀다', x, y };
   const temp = !friendlyAt(x, y);
   if (temp) return { ok: false, why: '방벽은 아군 영역(요새·거점 주변)에만', x, y };
-  const v = NAVD[cy * NAVN + cx];
+  const v = NAVD[cy * NAVC + cx];
   if (v === 1) return { ok: false, why: '지형에 막힘', x, y };
-  if (v >= 2) return { ok: false, why: WALLMAP.has(cy * NAVN + cx) ? '이미 방벽이 있다' : '시설·요새와 겹친다', x, y };
+  if (v >= 2) return { ok: false, why: WALLMAP.has(cy * NAVC + cx) ? '이미 방벽이 있다' : '시설·요새와 겹친다', x, y };
   if (hazAt(x, y, 0)) return { ok: false, why: '위험 지대', x, y };
   if (!S.player._down && Math.abs(P.x - x) < 25 + 14 && Math.abs(P.y - y) < 25 + 14) return { ok: false, why: '플레이어 위치', x, y };
   for (const s of S.sectors) for (const n of s.nests) if (n.alive && d2(x, y, n.x, n.y) < 120 * 120) return { ok: false, why: '군락과 너무 가깝다', x, y };
@@ -398,7 +460,7 @@ function wallLine(c0x, c0y, c1x, c1y) {
   return cells.slice(0, 40);
 }
 function wallPlan() {
-  const b = G.build, w = screenToWorld(INPUT.mx, INPUT.my), cx = cellX(w.x), cy = cellX(w.y);
+  const b = G.build, w = screenToWorld(INPUT.mx, INPUT.my), cx = cellX(w.x), cy = cellY(w.y);
   const cells = b.drag ? wallLine(b.drag[0], b.drag[1], cx, cy) : [[cx, cy]];
   let cost = 0, n = 0;
   return cells.map(([x, y]) => { const r = wallCheck(b.k, x, y, cost, n); if (r.ok) { cost += STRUCTS[b.k].cost; n++; } return r; });
@@ -601,7 +663,7 @@ function panelAct(act, v) {
   else if (act === 'leap') {
     const st = S.story, o = baseById(v); if (st.leapT > 0 || !o || o.state !== 'active') return;
     const f = S.fortress; f.route = []; f.tx = f.ty = null;
-    let best = null; for (const [dx, dy] of [[320, 0], [-320, 0], [0, 300], [0, -300], [340, 240], [-340, 240]]) { const x = o.x + dx, y = o.y + dy; let ok = true; for (let yy = y - FORT_HH; yy <= y + FORT_HH && ok; yy += 40) for (let xx = x - FORT_HW; xx <= x + FORT_HW; xx += 40) if (NAVS[cellX(yy) * NAVN + cellX(xx)]) { ok = false; break; } if (ok) { best = { x, y }; break; } }
+    let best = null; for (const [dx, dy] of [[320, 0], [-320, 0], [0, 300], [0, -300], [340, 240], [-340, 240]]) { const x = o.x + dx, y = o.y + dy; let ok = true; for (let yy = y - FORT_HH; yy <= y + FORT_HH && ok; yy += 40) for (let xx = x - FORT_HW; xx <= x + FORT_HW; xx += 40) if (NAVS[cellY(yy) * NAVC + cellX(xx)]) { ok = false; break; } if (ok) { best = { x, y }; break; } }
     if (!best) { notify('거점 주변에 요새를 내릴 공간이 없다.', 'warn'); return; }
     f.x = best.x; f.y = best.y; st.leapT = 180; G.navDirty = true;
     addFx('nova', f.x, f.y, 300, '#7fe0ff'); SFX.play('zap'); G.flash = 0.5;
@@ -683,7 +745,7 @@ function rescue(s, i) {
 function openMap(sel) {
   if (G.dg) { notify('지하에서는 세계 지도를 볼 수 없다 — 미니맵에 던전 구조가 표시된다.', 'info'); return; }
   G.mapOpen = true; G.mapSel = sel ?? sectorAt(S.player.x, S.player.y);
-  if (G.mapZ === undefined) G.mapZ = 1;
+  if (G.mapZ === undefined) G.mapZ = 5;
   const c = sectorCenter(G.mapSel); G.mapCx = c.x; G.mapCy = c.y;
   renderMap(); $('map').classList.add('show');
 }
@@ -693,25 +755,29 @@ function renderMap() {
   const i = G.mapSel, s = S.sectors[i], m = SECTORS[i], P = S.player;
   const fs = sectorAt(S.fortress.x, S.fortress.y);
   const known = s.seen;
-  const route = routeBetween(S.fortress.x, S.fortress.y, sectorCenter(i).x, sectorCenter(i).y, true);
-  const proute = routeBetween(P.x, P.y, sectorCenter(i).x, sectorCenter(i).y);
+  const cc0 = sectorCenter(i), far = Math.max(Math.abs(cc0.x - S.fortress.x), Math.abs(cc0.y - S.fortress.y)) > 90 * SECT, pfar = Math.max(Math.abs(cc0.x - P.x), Math.abs(cc0.y - P.y)) > 90 * SECT;
+  const route = far || m.sea ? null : routeBetween(S.fortress.x, S.fortress.y, cc0.x, cc0.y, true);
+  const proute = pfar || m.sea ? null : routeBetween(P.x, P.y, cc0.x, cc0.y);
+  const areg = m.sea ? null : ATLAS.regionAt(cc0.x, cc0.y), acity = m.city ? ATLAS.CITIES.find(c => c.id === m.city) : null;
   const alive = s.nests.filter(n => n.alive).length;
   const ow = { player: '아군 영토', neutral: '확보 가능', enemy: '적 영역' }[s.owner];
   const relay = m.relay ? `<div class="row"><span>중계 장치</span><b>${RELAYS[m.relay].name} — ${{ unknown: '미발견', found: '발견', weak: '군락 약화', guardian: '수호자', ready: '가동 대기', done: '복구 완료' }[S.story.relays[m.relay].st]}</b></div>` : '';
   const pts = proute ? proute.filter(p => !p.tunnelExit) : null;
   $('mapside').innerHTML = `<h3>${m.name}</h3>
     <p class="dsc">${BIOMES[m.biome].name} · ${m.region === 'center' ? '중앙 영역' : m.region === 'core' ? '핵심 위험 영역' : m.region === 'frontier' ? '미개척 변경' : m.region === 'far' ? '변경 오지' : '외곽 영역'} — ${BIOMES[m.biome].fx}</p>
-    <div class="row"><span>상태</span><b>${known ? ow : '미탐사'}</b></div>
+    <div class="row"><span>위치</span><b>${m.sea ? '바다 · ' + ({ coast: '연안', shelf: '대륙붕', deep: '심해', abyssal: '심연', trench: '해구' }[m.zone] || '') + ' ' + m.depth + 'm' : ATLAS.CONT_NAME[areg.cont] + ' · ' + areg.name}</b></div>
+    ${acity ? `<div class="row"><span>도시</span><b>${acity.name} — ${acity.spec}</b></div>` : ''}
+    <div class="row"><span>상태</span><b>${m.sea ? '해역 (육상 이동 불가)' : known ? ow : '미탐사'}</b></div>
     <div class="row"><span>위협</span><b>${known ? Math.round(s.threat) : '?'}</b></div>
     ${known ? `<div class="row"><span>군락 · 폐허</span><b>${alive} · ${s.caches.filter(c => !c.done).length}</b></div>` : ''}
     ${relay}
     ${recruitInfoHtml(i)}
-    <div class="row"><span>지휘관 경로</span><b>${pts ? Math.round(routeLength(pts, P.x, P.y) / 10) + 'm' + (pts.some(p => p.tunnel) ? ' (지하 통로 경유)' : '') : '경로 없음'}</b></div>
+    <div class="row"><span>지휘관 경로</span><b>${pfar ? '원거리 (' + Math.round(Math.hypot(cc0.x - P.x, cc0.y - P.y) / 1000) + 'k)' : pts ? Math.round(routeLength(pts, P.x, P.y) / 10) + 'm' + (pts.some(p => p.tunnel) ? ' (지하 통로 경유)' : '') : '경로 없음'}</b></div>
     <div class="acts">
       <button id="trkbtn">이 영토 추적 (경유점 표시)</button>
       <button id="mvbtn" ${route && i !== fs && known ? '' : 'disabled'}>요새를 이 영토로 이동 <i>${route ? Math.round(routeLength(route, S.fortress.x, S.fortress.y) / 10) + 'm' : '불가'}</i></button>
     </div>
-    <p class="dsc">${!known ? '미탐사 지역에는 요새를 보낼 수 없다. 직접 가거나 정찰병을 보내라.' : !route ? '요새가 지날 수 있는 고개가 없다 (요새는 지하 통로를 쓸 수 없다).' : '요새는 산맥의 고개를 따라 천천히 이동하며, 이동 중에는 정박 효과가 없다.'}</p>
+    <p class="dsc">${m.sea ? '바다 — 요새는 바스티온 캐리어로만 건널 수 있다.' : far ? '너무 먼 곳 — 요새는 한 번에 최대 90영토(약 180k)까지 경로를 잡는다. 중간 지점을 거쳐 이동하라.' : !known ? '미탐사 지역에는 요새를 보낼 수 없다. 직접 가거나 정찰병을 보내라.' : !route ? '요새가 지날 수 있는 고개가 없다 (요새는 지하 통로를 쓸 수 없다).' : '요새는 산맥의 고개를 따라 천천히 이동하며, 이동 중에는 정박 효과가 없다.'}</p>
     ${ddPanelHtml()}
     <h4>적 적응 분석</h4><ul>${G.intel.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
     <h4>유물 (${S.relics.length})</h4><ul>${S.relics.map(r => `<li><b>${RELICS[r].name}</b> — ${RELICS[r].desc}</li>`).join('') || '<li>없음</li>'}</ul>
@@ -724,7 +790,7 @@ function renderMap() {
 function findFortSpot(x, y) {
   for (let r = 0; r < 800; r += 80) for (let k = 0; k < 8; k++) {
     const a = k / 8 * TAU, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; let ok = true;
-    for (let yy = py - FORT_HH; yy <= py + FORT_HH && ok; yy += 40) for (let xx = px - FORT_HW; xx <= px + FORT_HW; xx += 40) if (NAVS[cellX(yy) * NAVN + cellX(xx)] || hazAt(xx, yy)) { ok = false; break; }
+    for (let yy = py - FORT_HH; yy <= py + FORT_HH && ok; yy += 40) for (let xx = px - FORT_HW; xx <= px + FORT_HW; xx += 40) if (!inNavWin(xx, yy) || NAVS[cellY(yy) * NAVC + cellX(xx)] || waterAt(xx, yy) || hazAt(xx, yy)) { ok = false; break; }
     if (ok) return { x: px, y: py };
   }
   return { x, y };
@@ -755,7 +821,7 @@ function renderColony() {
   } else {
     const scouts = C.residents.filter(r => r.job === 'scout');
     if (!scouts.length) h += '<p class="unk">정찰병이 없다. 주민 탭에서 직업을 정찰병으로 바꿔라.</p>';
-    const opts = S.sectors.map((s, i) => i).filter(i => i !== sectorAt(S.fortress.x, S.fortress.y));
+    const fs0 = sectorAt(S.fortress.x, S.fortress.y), fgx = fs0 % GW, fgy = (fs0 / GW) | 0, opts = []; for (let y = Math.max(0, fgy - 12); y <= Math.min(GH - 1, fgy + 12); y++) for (let x = Math.max(0, fgx - 12); x <= Math.min(GW - 1, fgx + 12); x++) { const i = y * GW + x; if (i === fs0) continue; ensureSector(i); if (!SECTORS[i].sea) opts.push(i); } opts.sort((a, b) => S.sectors[b].seen - S.sectors[a].seen || Math.hypot(a % GW - fgx, (a / GW | 0) - fgy) - Math.hypot(b % GW - fgx, (b / GW | 0) - fgy)); opts.length = Math.min(opts.length, 160);
     for (const r of scouts) {
       const sc = C.scouts.find(x => x.rid === r.id);
       h += `<div class="jent"><b style="color:${JOBS.scout.col}">${esc(r.name)}</b> <small>숙련 ${r.lv}${r.special === 'taeo' ? ' · 지하 통로 전문가(원정 시간 -40%)' : ''}</small>`;

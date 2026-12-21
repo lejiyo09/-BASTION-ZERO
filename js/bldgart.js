@@ -23,7 +23,7 @@ const BX_SC = 1.25, BX_TOP = 86, BX_SIDE = 18; // 외관 스프라이트 배율 
 function bxCanvas(w, h, fn) { const c = document.createElement('canvas'); c.width = Math.ceil(w * BX_SC); c.height = Math.ceil(h * BX_SC); const g = c.getContext('2d'); g.scale(BX_SC, BX_SC); g.lineJoin = 'round'; g.lineCap = 'round'; fn(g, w, h); c.w = w; c.h = h; return c; }
 // 외관: 발자국(충돌 사각형) 위에 3/4 시점의 지붕 + 앞면 벽(아래쪽)을 그린다
 function bldgSprite(b) {
-  const gk = SECTOR_GK[b.sec], key = b.type + ':' + b.v + ':' + gk; SPR.bx = SPR.bx || {};
+  const gk = secGk(b.sec), key = b.type + ':' + b.v + ':' + gk; SPR.bx = SPR.bx || {};
   if (SPR.bx[key]) return SPR.bx[key];
   const T = BTYPES[b.type], pals = BPAL[b.type], P = pals[b.v % pals.length], rng = mulberry32(b.v * 7919 + b.type.length * 131);
   const W = T.w, H = T.h, FH = T.under ? 26 : b.type === 'apartment' || b.type === 'hospital' ? 62 : b.type === 'factory' || b.type === 'power' ? 58 : 48;

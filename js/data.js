@@ -4,20 +4,57 @@
 // 무기·시설·적·지역·유물·업그레이드는 모두 여기서 정의한다.
 // ============================================================
 
-// ---------- 하나의 연속 세계 ----------
-// 30×30 영토 단위(각 2000px)로 나뉜 60000×60000 연속 월드. 영토는 전략 단위일 뿐 실제 공간은 이어져 있다.
-// 이전 15×15 세계는 그대로 칸 7~21 에 놓인다: 이전 영토 j → S15(j), 이전 좌표 + 14000
-// 이전 5×5 세계(중앙 영역)는 그 안의 중앙 5×5 에 놓인다: 이전 영토 k → SI(k)
-const SECT = 2000, GW = 30, GH = 30, WORLD = SECT * GW;
-const W15 = 15, O15 = 7, O15X = O15 * SECT; // 이전 15×15 세계의 시작 칸 / 좌표 오프셋(14000)
-const S15 = j => (((j / W15) | 0) + O15) * GW + (j % W15) + O15;
-const CORE_N = 5, CORE_OFF = 5 + O15, CORE_OX = CORE_OFF * SECT; // 중앙 영역의 시작 칸 / 좌표 오프셋(24000)
-// 건물 내부 공간: 플레이 가능한 세계(WORLD) 동쪽 바깥의 별도 띠(x WORLD~WORLD+2000). 바깥 세계와 같은 좌표계라 실내에 있어도 바깥은 계속 돌아간다
+// ---------- 하나의 연속 세계 (대륙형 1,000,000 × 1,000,000) ----------
+// 월드 좌표 0~1,000,000. 2000 단위 영토 격자(500×500 = 250,000칸)는 전부 만들지 않는다:
+// 영토 데이터는 처음 필요해질 때 아틀라스(js/atlas.js)에서 결정적으로 만들어진다(지연 생성).
+// 이전 60000×60000 세계(30×30 영토, "레거시 블록")는 에스카르 남부 잿빛 해안 권역에 그대로 놓인다:
+//   이전 영토 (gx, gy) → 영토 (gx + LGX, gy + LGY), 이전 좌표 + (LOX, LOY)
+// 이전 15×15 세계는 그 안의 칸 7~21 에, 이전 5×5 세계(중앙 영역)는 그 안의 중앙 5×5 에 놓인다.
+const SECT = 2000, GW = 500, GH = 500, WORLD = SECT * GW;
+const LGN = 30, LGX = 100, LGY = 380, LOX = LGX * SECT, LOY = LGY * SECT, LEGW = LGN * SECT; // 레거시 블록: x 200000~260000, y 760000~820000
+const LI = (gx, gy) => (gy + LGY) * GW + gx + LGX;          // 레거시 지역 칸 → 전역 영토 번호
+const LIi = li => LI(li % LGN, (li / LGN) | 0);              // 레거시 지역 번호(0~899) → 전역 영토 번호
+const inLegacy = (x, y) => x >= LOX && x < LOX + LEGW && y >= LOY && y < LOY + LEGW;
+const W15 = 15, O15 = 7, O15X = O15 * SECT; // 이전 15×15 세계의 시작 칸 / 레거시 블록 안의 좌표 오프셋(14000)
+const O15XX = LOX + O15X, O15XY = LOY + O15X;                // 이전 15×15 세계의 전역 원점
+const S15L = j => (((j / W15) | 0) + O15) * LGN + (j % W15) + O15; // v4(30×30) 지역 번호
+const S15 = j => LIi(S15L(j));
+const CORE_N = 5, CORE_OFF = 5 + O15, CORE_OX = CORE_OFF * SECT; // 중앙 영역의 시작 칸 / 레거시 블록 안의 좌표 오프셋(24000)
+const CORE_OXX = LOX + CORE_OX, CORE_OXY = LOY + CORE_OX;
+// 건물 내부 공간: 세계(WORLD) 동쪽 바깥의 별도 띠(x WORLD~WORLD+2000). 바깥 세계와 같은 좌표계라 실내에 있어도 바깥은 계속 돌아간다
 const PHYS = WORLD + 2000, IPLANE_X = WORLD + 1000;
-const SI = k => (((k / CORE_N) | 0) + CORE_OFF) * GW + (k % CORE_N) + CORE_OFF;
+const SIL = k => (((k / CORE_N) | 0) + CORE_OFF) * LGN + (k % CORE_N) + CORE_OFF;
+const SI = k => LIi(SIL(k));
 const GRID = GW; // 이전 코드 호환
-const SAVE_KEY = 'bastion_zero_save_v1'; // 키는 유지: 기존 저장을 그대로 읽고 v2 로 변환
-const SAVE_VERSION = 4;
+const SAVE_KEY = 'bastion_zero_save_v1'; // 키는 유지: 기존 저장을 그대로 읽고 새 버전으로 변환
+const SAVE_VERSION = 5;
+// ---------- 성긴 영토 저장소 ----------
+// 길이 250000 의 성긴 배열. forEach/map/filter/some/find/findIndex/indexOf/reduce/for-of 는 실제로 만들어진 칸만
+// 번호 순서대로 돈다(이전 코드가 그대로 동작하면서 25만 칸을 매번 훑지 않는다). 새 칸은 put(i, v) 로 넣는다.
+function makeSecStore() {
+  const a = []; a.length = GW * GH;
+  const keys = []; let sorted = true;
+  const def = (n, f) => Object.defineProperty(a, n, { value: f, enumerable: false, writable: true, configurable: true });
+  const K = () => { if (!sorted) { keys.sort((x, y) => x - y); sorted = true; } return keys.slice(); };
+  def('_keys', () => K());
+  def('put', (i, v) => { if (a[i] === undefined) { if (keys.length && i < keys[keys.length - 1]) sorted = false; keys.push(i); } a[i] = v; return v; });
+  def('drop', i => { if (a[i] === undefined) return; delete a[i]; const k = keys.indexOf(i); if (k >= 0) keys.splice(k, 1); });
+  def('count', () => keys.length);
+  def('forEach', function (fn, th) { for (const i of K()) if (a[i] !== undefined) fn.call(th, a[i], i, a); });
+  def('map', function (fn, th) { const o = makeSecStore(); for (const i of K()) if (a[i] !== undefined) o.put(i, fn.call(th, a[i], i, a)); return o; });
+  def('filter', function (fn, th) { const o = []; for (const i of K()) if (a[i] !== undefined && fn.call(th, a[i], i, a)) o.push(a[i]); return o; });
+  def('some', function (fn, th) { for (const i of K()) if (a[i] !== undefined && fn.call(th, a[i], i, a)) return true; return false; });
+  def('every', function (fn, th) { for (const i of K()) if (a[i] !== undefined && !fn.call(th, a[i], i, a)) return false; return true; });
+  def('find', function (fn, th) { for (const i of K()) if (a[i] !== undefined && fn.call(th, a[i], i, a)) return a[i]; return undefined; });
+  def('findIndex', function (fn, th) { for (const i of K()) if (a[i] !== undefined && fn.call(th, a[i], i, a)) return i; return -1; });
+  def('indexOf', function (v) { for (const i of K()) if (a[i] === v) return i; return -1; });
+  def('includes', function (v) { return a.indexOf(v) >= 0; });
+  def('reduce', function (fn, init) { let acc = init; for (const i of K()) if (a[i] !== undefined) acc = fn(acc, a[i], i, a); return acc; });
+  def(Symbol.iterator, function* () { for (const i of K()) if (a[i] !== undefined) yield a[i]; });
+  def('toJSON', function () { const o = {}; for (const i of K()) if (a[i] !== undefined) o[i] = a[i]; return o; });
+  return a;
+}
+function secStoreFrom(obj) { const st = makeSecStore(); if (Array.isArray(obj)) obj.forEach((v, i) => { if (v) st.put(i, v); }); else if (obj) for (const k in obj) if (obj[k]) st.put(+k, obj[k]); return st; }
 const SETTINGS_KEY = 'bastion_zero_settings';
 
 const ELEM = {
@@ -165,31 +202,34 @@ function outerSector(i, gx, gy, C) {
   return { name: nm, biome, terr, region: ring >= 6 ? 'frontier' : ring >= 4 ? 'far' : 'outer', owner: 'enemy', threat, nests: 1 + ((sectorHash(i, 16) * (ring >= 3 ? 3 : 2)) | 0) + (ring >= 5 ? 1 : 0), landmark: lm2, ring, outer: true };
 }
 const SECTORS = (() => {
-  const a = new Array(GW * GH);
-  CORE25.forEach((m, k) => { a[SI(k)] = Object.assign({ c25: k, ring: 0, terr: TERR_DEFAULT[m.biome] }, m); });
+  // 레거시 블록 900칸을 지역 번호(li)로 만든 뒤 전역 번호로 옮긴다 (이름·생물군계·지형·해시는 이전과 같다)
+  const a = new Array(LGN * LGN);
+  CORE25.forEach((m, k) => { a[SIL(k)] = Object.assign({ c25: k, ring: 0, terr: TERR_DEFAULT[m.biome] }, m); });
   const used = new Set(CORE25.map(m => m.name));
   const name = (m, gx, gy, C) => { if (used.has(m.name)) { m.name += ' ' + (gy < C ? '북' : gy > C ? '남' : '') + (gx < C ? '서' : gx > C ? '동' : '') + '부'; let n = 2; const b = m.name; while (used.has(m.name)) m.name = b + ' ' + n++; } used.add(m.name); };
   // 1) 이전 15×15 세계 (이전 번호 순서로 — 이름이 그대로 유지된다)
   for (let j = 0; j < W15 * W15; j++) {
-    const i = S15(j); if (a[i]) { a[i].k15 = j; continue; }
+    const i = S15L(j); if (a[i]) { a[i].k15 = j; continue; }
     const gx = j % W15, gy = (j / W15) | 0, m = outerSector(j, gx, gy, 7);
     name(m, gx, gy, 7); m.k15 = j; a[i] = m;
   }
   // 2) 개척지 (30×30 의 바깥 675칸)
   for (let i = 0; i < a.length; i++) if (!a[i]) {
-    const gx = i % GW, gy = (i / GW) | 0, m = outerSector(1000 + i, gx, gy, 14);
+    const gx = i % LGN, gy = (i / LGN) | 0, m = outerSector(1000 + i, gx, gy, 14);
     // 개척지: 이름이 겹치면 같은 지형 어휘의 다른 조합을 먼저 시도한다
     const P = TERR_NAMES[m.terr] || OUTER_NAMES[m.biome], PA = P.a.concat(FRONT_A);
     for (let t = 1; t < 60 && used.has(m.name); t++) m.name = PA[(sectorHash(1000 + i, 40 + t * 2) * PA.length) | 0] + ' ' + P.b[(sectorHash(1000 + i, 41 + t * 2) * P.b.length) | 0];
     name(m, gx, gy, 14); m.frontier = true; a[i] = m;
   }
-  return a;
+  const st = makeSecStore();
+  a.forEach((m, li) => { m.li = li; m.legacy = true; st.put(LIi(li), m); });
+  return st;
 })();
-// 영토의 고정 키: 이전 15×15 영토는 이전 번호(시드·건물 번호가 그대로 유지된다), 개척지는 1000 + 번호
-// 생성 순서: 이전 15×15 영토를 이전 번호 순서로 먼저, 그다음 개척지 (이전 영토의 배치 충돌 판정이 그대로 유지된다)
-const SECT_ORDER = (() => { const o = []; for (let j = 0; j < 225; j++) o.push(S15(j)); for (let i = 0; i < GW * GH; i++) if (SECTORS[i].k15 === undefined) o.push(i); return o; })();
-function forSectors(fn) { for (const i of SECT_ORDER) fn(SECTORS[i], i); }
-function SKEY(i) { const k = SECTORS[i].k15; return k !== undefined ? k : 1000 + i; }
+// 영토의 고정 키: 이전 15×15 영토는 이전 번호(시드·건물 번호가 그대로 유지된다), 레거시 개척지는 1000 + 지역 번호, 새 세계는 100000 + 전역 번호
+// 생성 순서: 이전 15×15 영토를 이전 번호 순서로 먼저, 그다음 레거시 개척지 (이전 영토의 배치 충돌 판정이 그대로 유지된다)
+const SECT_ORDER = (() => { const o = []; for (let j = 0; j < 225; j++) o.push(S15(j)); for (let li = 0; li < LGN * LGN; li++) if (SECTORS[LIi(li)].k15 === undefined) o.push(LIi(li)); return o; })();
+function forSectors(fn) { for (const i of SECT_ORDER) fn(SECTORS[i], i); } // 레거시 블록만
+function SKEY(i) { const m = SECTORS[i]; if (!m) return 100000 + i; if (m.k15 !== undefined) return m.k15; return m.li !== undefined ? 1000 + m.li : 100000 + i; }
 const CORE_IDX = CORE25.map((m, k) => SI(k)); // 이전 세계 영토 순서(지형 생성 순서 보존용)
 const START_SECTOR = SI(22), CORE_SECTOR = SI(12), SIGNAL_SECTOR = SI(17);
 const LAIR_SECTOR = SECTORS.findIndex(s => s.lair);

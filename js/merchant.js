@@ -32,7 +32,7 @@ function genStock(visit) {
 }
 function merchantSpot() {
   const P = S.player;
-  const cand = S.sectors.map((s, i) => i).filter(i => S.sectors[i].seen && S.sectors[i].owner !== 'enemy' && i !== CORE_SECTOR);
+  const cand = S.sectors.map((s, i) => i).filter(i => S.sectors[i].seen && S.sectors[i].owner !== 'enemy' && S.sectors[i].owner !== 'sea' && i !== CORE_SECTOR);
   if (!cand.length) return null;
   cand.sort((a, b) => { const ca = sectorCenter(a), cb = sectorCenter(b); return d2(ca.x, ca.y, P.x, P.y) - d2(cb.x, cb.y, P.x, P.y); });
   const pool = cand.slice(0, 4), sec = pool[Math.floor(Math.random() * pool.length)], c = sectorCenter(sec);
@@ -88,7 +88,7 @@ function shopBuyItem(id) {
   if (it.kind === 'map') {
     const d = DUNGEONS.find(x => !S.dungeon.found[x.id] && dungeonPoi(x.id));
     if (d) { const p = dungeonPoi(d.id); S.dungeon.found[d.id] = true; revealCircle(p.x, p.y, 500); trackTarget(p.x, p.y, d.name, false); logEvent(`지도 조각 해독: 숨겨진 던전 「${d.name}」 위치 확인 (${SECTORS[p.sec].name})`, 'good'); radio('mura', `그 표시 말이오? ${SECTORS[p.sec].name}의 땅 밑에 뭔가 있다더군. 살아서 나오면 이야기나 들려주시오.`); }
-    else { const un = S.sectors.map((s, i) => i).filter(i => !S.sectors[i].seen); if (un.length) { const i = pick(un); revealSector(i); logEvent(`지도 조각: ${SECTORS[i].name}의 지형을 알아냈다.`, 'good'); } else return notify('더 알아낼 것이 없다.', 'info'); }
+    else { const P0 = pWorld(), un = S.sectors.map((s, i) => i).filter(i => !S.sectors[i].seen && S.sectors[i].owner !== 'sea' && Math.abs(sectorCenter(i).x - P0.x) < 40 * SECT && Math.abs(sectorCenter(i).y - P0.y) < 40 * SECT); if (un.length) { const i = pick(un); revealSector(i); logEvent(`지도 조각: ${SECTORS[i].name}의 지형을 알아냈다.`, 'good'); } else return notify('더 알아낼 것이 없다.', 'info'); }
   }
   pay(it.cost); it.n--; SFX.play('level'); notify(`구매: ${it.name}`, 'good'); saveGame(true);
 }

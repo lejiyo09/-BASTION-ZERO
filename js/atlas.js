@@ -1,0 +1,283 @@
+'use strict';
+// ============================================================
+// WORLD ATLAS — 대륙 · 해양 · 해안선 · 권역 · 도시 · 교통망의 고정 지도 데이터
+// 실제 월드 생성(영토 상세 · 장애물 · 적)과 분리되어 있다. 같은 입력이면 항상 같은 결과(시드 무관 정본 지도).
+//   · 대륙/섬 형상: 손으로 배치한 타원 덩어리(blob) 합집합 + 다중 스케일 노이즈 → 반도 · 만 · 곶 · 협만
+//   · 고도장 E(x, y) > 0 이 육지, 그 아래는 바다 (수심은 E 와 해구 지형으로 결정)
+//   · 500×500(2000 단위) 래스터를 한 번 굽고, 질의 때는 쌍선형 보간 + 고주파 해안 노이즈를 더한다
+// 좌표 범위는 세계관 설정집 Ⅳ장의 개략 범위를 따른다 (에스카르 X 70k~450k, 바르카 X 550k~950k, 중앙해 X 390k~640k).
+// ============================================================
+const ATLAS = (() => {
+  const R = 2000, N = WORLD / R; // 래스터 칸 = 영토 칸
+  // ---------- 노이즈 ----------
+  const ah = (x, y, s) => { let h = (x * 374761393 + y * 668265263 + s * 2246822519) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+  const an = (x, y, s) => {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    const a = ah(ix, iy, s), b = ah(ix + 1, iy, s), c = ah(ix, iy + 1, s), d = ah(ix + 1, iy + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v - 0.5;
+  };
+  const fbm = (x, y, s, o) => { let t = 0, a = 1, f = 1, n = 0; for (let k = 0; k < o; k++) { t += an(x * f, y * f, s + k * 17) * a; n += a; a *= 0.5; f *= 2.03; } return t / n * 2; };
+  // ---------- 대륙 · 섬 덩어리 [cx, cy, rx, ry, 회전(rad), 세기] ----------
+  const BLOBS = {
+    escar: [ // 서대륙 에스카르
+      [250e3, 190e3, 150e3, 95e3, 0.15, 1], [165e3, 310e3, 95e3, 105e3, -0.3, 1], [300e3, 300e3, 90e3, 80e3, 0.5, 0.9],
+      [265e3, 440e3, 150e3, 120e3, 0.1, 1], [140e3, 560e3, 85e3, 115e3, 0.2, 1], [365e3, 530e3, 80e3, 120e3, -0.15, 1],
+      [255e3, 640e3, 140e3, 110e3, 0, 1], [235e3, 770e3, 150e3, 95e3, 0.05, 1], [120e3, 790e3, 55e3, 85e3, -0.5, 0.95],
+      [410e3, 380e3, 45e3, 70e3, 0.3, 0.85], [90e3, 430e3, 45e3, 70e3, 0.2, 0.9], [330e3, 830e3, 70e3, 45e3, 0.3, 0.9],
+    ],
+    varka: [ // 동대륙 바르카
+      [830e3, 190e3, 120e3, 95e3, -0.1, 1], [700e3, 290e3, 120e3, 95e3, 0.2, 1], [640e3, 470e3, 95e3, 140e3, 0, 1],
+      [775e3, 490e3, 140e3, 140e3, 0.1, 1], [860e3, 360e3, 90e3, 100e3, 0, 0.95], [820e3, 750e3, 125e3, 140e3, 0.2, 1],
+      [660e3, 730e3, 90e3, 110e3, -0.2, 0.95], [750e3, 870e3, 90e3, 55e3, 0.1, 0.9], [905e3, 600e3, 50e3, 90e3, 0, 0.85],
+      [905e3, 110e3, 60e3, 55e3, 0, 0.95],
+    ],
+    sea: [ // 중앙해 · 군도 · 북극 군도
+      [555e3, 500e3, 30e3, 22e3, 0.4, 1],   // 중앙 자유항 섬
+      [470e3, 330e3, 19e3, 13e3, -0.2, 1],  // 유리섬
+      [500e3, 175e3, 16e3, 11e3, 0.1, 1],   // 북부 해협 섬
+      [510e3, 860e3, 17e3, 13e3, 0.3, 1], [455e3, 905e3, 11e3, 8e3, 0, 0.95], [565e3, 895e3, 12e3, 9e3, 0.7, 0.95],
+      [480e3, 945e3, 8e3, 6e3, 0, 0.9], [605e3, 845e3, 9e3, 7e3, 0, 0.9], [420e3, 860e3, 8e3, 6e3, 0.4, 0.9], // 남부 군도
+      [440e3, 620e3, 9e3, 7e3, 0.2, 0.9], [600e3, 640e3, 8e3, 6e3, 0, 0.9], [520e3, 400e3, 7e3, 5e3, 0, 0.9], // 중앙해 작은 섬
+      [190e3, 55e3, 30e3, 18e3, 0.2, 0.95], [340e3, 45e3, 24e3, 14e3, -0.3, 0.95], [520e3, 50e3, 20e3, 12e3, 0, 0.9],
+      [660e3, 55e3, 26e3, 15e3, 0.4, 0.95], [790e3, 40e3, 22e3, 12e3, 0, 0.9], [420e3, 90e3, 14e3, 9e3, 0, 0.9], // 북극 군도
+    ],
+  };
+  // 만(灣) · 협만: 해안선을 깊게 파고드는 음의 덩어리 [cx, cy, rx, ry, 회전]
+  const BAYS = [[55e3, 660e3, 40e3, 22e3, 0.4], [440e3, 650e3, 45e3, 28e3, -0.5], [445e3, 230e3, 40e3, 25e3, 0.3], [60e3, 300e3, 35e3, 20e3, -0.2],
+    [180e3, 880e3, 26e3, 30e3, 0], [575e3, 380e3, 30e3, 45e3, 0.2], [585e3, 640e3, 30e3, 40e3, -0.3], [960e3, 470e3, 35e3, 50e3, 0],
+    [720e3, 160e3, 30e3, 22e3, 0.5], [700e3, 900e3, 30e3, 26e3, 0.2], [940e3, 800e3, 30e3, 40e3, 0.3], [330e3, 120e3, 35e3, 22e3, -0.2]];
+  const LAKES = [[275e3, 455e3, 9e3, 6e3], [195e3, 640e3, 7e3, 5e3], [760e3, 330e3, 8e3, 5e3], [700e3, 600e3, 6e3, 4e3]];
+  // 해구 · 심해 [cx, cy, rx, ry, 회전, 깊이 가중]
+  const TRENCH = [[600e3, 950e3, 120e3, 22e3, 0.15, 1.6, 'black'], [610e3, 600e3, 26e3, 90e3, 0.1, 0.9, 'east']];
+  // 강제 육지: 레거시 블록(기존 세계) + 자유항 해상 둑길(철교) — 기존 저장 좌표가 바다에 빠지지 않게
+  const FORCE = { rect: [LOX - 6000, LOY - 6000, LOX + LEGW + 6000, LOY + LEGW + 6000], cause: [[574e3, 505e3, 612e3, 500e3, 1300]] };
+  const blobV = (b, x, y) => { const dx = x - b[0], dy = y - b[1], c = b[7] ?? Math.cos(b[4]), s = b[8] ?? Math.sin(b[4]); const u = (dx * c + dy * s) / b[2], v = (-dx * s + dy * c) / b[3]; return (1 - (u * u + v * v)) * b[5]; };
+  const ALLB = []; for (const k in BLOBS) for (const b of BLOBS[k]) { b[6] = k; b[7] = Math.cos(b[4]); b[8] = Math.sin(b[4]); ALLB.push(b); }
+  for (const b of BAYS) { b[5] = 1; b[7] = Math.cos(b[4]); b[8] = Math.sin(b[4]); }
+  const segD = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)); return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
+  // 거친 고도 (래스터용): 대륙 형상 + 큰 스케일 노이즈
+  let lastCont = 'sea';
+  function coarseE(x, y) {
+    let base = -1, cont = 'sea';
+    for (let k = 0; k < ALLB.length; k++) { const b = ALLB[k], dx = x - b[0], dy = y - b[1]; if (Math.abs(dx) > b[2] * 2.2 + 60e3 || Math.abs(dy) > b[3] * 2.2 + 60e3) continue; const v = blobV(b, x, y); if (v > base) { base = v; cont = b[6]; } }
+    const isl = cont === 'sea';
+    let e = (isl ? base * 1.3 : base) * 0.95 + fbm(x / 120e3, y / 120e3, 3, 3) * (isl ? 0.1 : 0.46) + fbm(x / 38e3, y / 38e3, 7, 2) * (isl ? 0.16 : 0.3) + an(x / 13e3, y / 13e3, 9) * (isl ? 0.14 : 0.16) - 0.25;
+    for (const b of BAYS) { const dx = x - b[0], dy = y - b[1]; if (Math.abs(dx) > b[2] * 1.2 && Math.abs(dy) > b[3] * 1.2) continue; const v = blobV(b, x, y); if (v > 0) e -= v * 0.9; }
+    for (const l of LAKES) { const dx = (x - l[0]) / l[2], dy = (y - l[1]) / l[3], q = dx * dx + dy * dy; if (q < 1) e = Math.min(e, -0.05 - (1 - q) * 0.2); }
+    // 레거시 블록은 육지 (가장자리는 부드럽게 섞는다)
+    const F = FORCE.rect, mx = Math.max(F[0] - x, x - F[2], 0), my = Math.max(F[1] - y, y - F[3], 0), fd = Math.hypot(mx, my);
+    if (fd < 30000) { e = Math.max(e, 0.35 * (1 - fd / 30000) - (fd > 0 ? 0.02 : 0)); cont = 'escar'; }
+    for (const c of FORCE.cause) { const d = segD(x, y, c[0], c[1], c[2], c[3]); if (d < c[4] * 3) e = Math.max(e, 0.16 * (1 - d / (c[4] * 3)) + (d < c[4] ? 0.04 : -0.02)); }
+    lastCont = cont;
+    return e;
+  }
+  const E = new Float32Array((N + 1) * (N + 1)), CONTK = new Uint8Array((N + 1) * (N + 1)), CK = { escar: 1, varka: 2, sea: 3 };
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) { E[j * (N + 1) + i] = coarseE(i * R, j * R); CONTK[j * (N + 1) + i] = CK[lastCont]; }
+  const rawE = (x, y) => {
+    const fx = Math.max(0, Math.min(N - 1e-6, x / R)), fy = Math.max(0, Math.min(N - 1e-6, y / R)), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, W = N + 1;
+    const a = E[j * W + i], b = E[j * W + i + 1], c = E[(j + 1) * W + i], d = E[(j + 1) * W + i + 1];
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  // 정밀 고도: 해안 근처에서만 고주파 노이즈를 더해 들쭉날쭉한 해안선 · 작은 만과 곶
+  function elev(x, y) {
+    const e = rawE(x, y);
+    if (e > 0.16 || e < -0.16) return e;
+    let d = e + an(x / 5200, y / 5200, 41) * 0.09 + an(x / 1500, y / 1500, 43) * 0.035 + an(x / 420, y / 420, 47) * 0.012;
+    if (inLegacy(x, y)) d = Math.max(d, 0.05); // 레거시 블록 내부는 항상 육지
+    return d;
+  }
+  const water = (x, y) => x < 0 || y < 0 || x >= WORLD || y >= WORLD || elev(x, y) <= 0;
+  // 수심(m): 해안에서 멀어질수록 깊어진다. 해구는 3000m 이상
+  function depth(x, y) {
+    const e = elev(x, y); if (e > 0) return 0;
+    let d = Math.pow(-e, 1.25) * 2600 + Math.max(0, -e - 0.05) * 1200;
+    for (const t of TRENCH) { const v = blobV([t[0], t[1], t[2], t[3], t[4], 1], x, y); if (v > 0) d += v * 4200 * t[5]; }
+    return Math.max(1, d);
+  }
+  const ZONES = [{ id: 'coast', name: '연안', max: 30 }, { id: 'shelf', name: '대륙붕', max: 150 }, { id: 'deep', name: '심해', max: 800 }, { id: 'abyssal', name: '심연', max: 3000 }, { id: 'trench', name: '미지의 해구', max: 1e9 }];
+  const zoneOf = d => ZONES.find(z => d <= z.max) || ZONES[4];
+  // ---------- 권역 (설정집 Ⅳ장) ----------
+  // terr: [지형, 가중]… · th: 기본 위협 · fam 은 TERRAINS 의 계열을 따른다
+  const REGIONS = [
+    { id: 'ashcoast', cont: 'escar', name: '남부 잿빛 해안', x: 230e3, y: 820e3, terr: [['volcanic', 3], ['desert', 1]], th: 22, desc: '최초 착륙지 · 잿불 평원 · 현무암 절벽 · 제련소 · 열수 발전시설' },
+    { id: 'basin', cont: 'escar', name: '중앙 화산 분지', x: 260e3, y: 660e3, terr: [['volcanic', 2], ['canyon', 2]], th: 34, desc: '유황 협곡 · 붕괴 제련소 · 광산 · 터널 · 용암 지대 · 광물 수송로' },
+    { id: 'westcity', cont: 'escar', name: '서부 도시권', x: 135e3, y: 540e3, terr: [['metro', 3], ['industrial', 1]], th: 30, desc: '잔향시 · 아르카 항 · 고층 폐허 · 방어구역 · 항만 크레인 · 조선소' },
+    { id: 'ecoforest', cont: 'escar', name: '동부 생태권', x: 370e3, y: 520e3, terr: [['blight', 3], ['flooded', 1]], th: 36, desc: '포자 숲 · 에코 관측도시 · 오염 삼림 · 연구동 · 온실 · 균사 군락' },
+    { id: 'highland', cont: 'escar', name: '중부 고원', x: 250e3, y: 410e3, terr: [['canyon', 2], ['snowpeak', 1], ['blight', 1]], th: 40, desc: '고립된 산악 지역과 군소 정착지' },
+    { id: 'oblivion', cont: 'escar', name: '북부 빙하권', x: 240e3, y: 210e3, terr: [['snowpeak', 3], ['crystal', 1]], th: 42, desc: '망각의 설원 · 백야 관측시 · 빙하 협곡 · 쇄빙 부두 · 산악 철도' },
+    { id: 'golddune', cont: 'varka', name: '서부 사막권', x: 640e3, y: 540e3, terr: [['desert', 4], ['canyon', 1]], th: 34, desc: '황금 사구 · 오아시스 · 매몰된 물류창고 · 화물철도' },
+    { id: 'redcanyon', cont: 'varka', name: '붉은 협곡', x: 665e3, y: 390e3, terr: [['canyon', 4], ['desert', 1]], th: 44, desc: '절벽 · 좁은 통로 · 고가 철도 · 플랫폼 0' },
+    { id: 'ironcorridor', cont: 'varka', name: '중앙 산업권', x: 780e3, y: 500e3, terr: [['industrial', 4], ['metro', 1]], th: 40, desc: '철혈 회랑 · 철혈시 · 공장 · 탱크 · 철도 야드 · 발전소' },
+    { id: 'frostridge', cont: 'varka', name: '북부 산악권', x: 720e3, y: 270e3, terr: [['canyon', 2], ['snowpeak', 2]], th: 46, desc: '서리 능선 · 고원 관측소 · 산악 터널 · 절벽 정착지' },
+    { id: 'sunken', cont: 'varka', name: '남부 침수권', x: 810e3, y: 760e3, terr: [['flooded', 4], ['blight', 1]], th: 44, desc: '잠긴 도시 · 수문시 · 수문 · 펌프 · 수상 주택 · 생체 네스트' },
+    { id: 'polar', cont: 'varka', name: '북동부 극지권', x: 850e3, y: 190e3, terr: [['snowpeak', 2], ['crystal', 2]], th: 50, desc: '극광시 · 빙하 · 수정 지맥 · 레이더' },
+    { id: 'zeroobs', cont: 'varka', name: '영점 관측권', x: 905e3, y: 105e3, terr: [['crystal', 2], ['ancient', 2]], th: 70, desc: '관측 돔 · 최종 연구단지 · ZERO' },
+    { id: 'isles', cont: 'sea', name: '남부 군도', x: 510e3, y: 880e3, terr: [['blight', 2], ['volcanic', 1]], th: 26, desc: '도서 공동체 · 등대 · 폭풍 해역' },
+    { id: 'midsea', cont: 'sea', name: '중앙해 제도', x: 520e3, y: 480e3, terr: [['metro', 1], ['desert', 1]], th: 18, desc: '중앙 자유항 · 유리섬 · 무역 항로' },
+    { id: 'arctic', cont: 'sea', name: '북극 군도', x: 450e3, y: 60e3, terr: [['snowpeak', 3], ['crystal', 1]], th: 48, desc: '빙하 · 쇄빙 항로 · 고립된 연구시설' },
+  ];
+  const RG = {}; REGIONS.forEach((r, k) => { r.k = k; RG[r.id] = r; });
+  const CONT_NAME = { escar: '에스카르', varka: '바르카', sea: '중앙해' };
+  // 육지 칸의 권역: 같은 대륙 권역 중 가장 가까운 것 (노이즈로 경계를 휘게)
+  const CKN = ['', 'escar', 'varka', 'sea'];
+  const contAt = (x, y) => CKN[CONTK[Math.max(0, Math.min(N, Math.round(y / R))) * (N + 1) + Math.max(0, Math.min(N, Math.round(x / R)))]] || 'sea';
+  const REGK = new Uint8Array(N * N);
+  const RBY = { escar: [], varka: [], sea: [] }; REGIONS.forEach(r => RBY[r.cont].push(r));
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = i * R + R / 2, y = j * R + R / 2, c = contAt(x, y);
+    const wx = x + fbm(x / 90e3, y / 90e3, 61, 2) * 55e3, wy = y + fbm(x / 90e3, y / 90e3, 67, 2) * 55e3;
+    let bd = Infinity, bk = 0;
+    for (const r of RBY[c]) { const d = (wx - r.x) ** 2 + (wy - r.y) ** 2; if (d < bd) { bd = d; bk = r.k; } }
+    REGK[j * N + i] = bk;
+  }
+  const regionAt = (x, y) => REGIONS[REGK[Math.max(0, Math.min(N - 1, (y / R) | 0)) * N + Math.max(0, Math.min(N - 1, (x / R) | 0))]];
+  // ---------- 도시 (설정집 Ⅴ장) ----------
+  // pop: 설정 인구(기준치) · port: 항구 여부 · dockB: 바스티온 전용 강화 부두 · res: 특화 자원 · relay: 1장 중계기
+  const CITIES = [
+    { id: 'zanhyang', name: '잔향시', reg: 'westcity', x: 150e3, y: 560e3, pop: 18000, r: 5200, kind: 'metro', res: { parts: 0.5, scrap: 2 }, spec: '기계 부품 · 재활용 자재', fac: ['market', 'hospital', 'hq', 'station', 'power', 'factory', 'lab', 'wall'], relay: 'city', desc: '대형 도시. 잔향탑 · 시장 · 병원 · 방위사령부.' },
+    { id: 'arka', name: '아르카 항', reg: 'westcity', x: 0, y: 0, coast: [55e3, 545e3], pop: 9000, r: 4200, kind: 'port', port: true, dockB: true, res: { scrap: 1.5, alloy: 0.2 }, spec: '해양 물자 · 선박 정비', fac: ['market', 'hospital', 'station', 'shipyard', 'dock', 'warehouse', 'wall'], desc: '대륙 간 항만 · 조선소 · 바스티온 전용 부두.' },
+    { id: 'eco', name: '에코 관측도시', reg: 'ecoforest', x: 375e3, y: 515e3, pop: 4000, r: 3400, kind: 'eco', res: { bio: 0.6 }, spec: '의약품 · 생체 연구', fac: ['hospital', 'lab', 'greenhouse', 'station', 'market', 'wall'], relay: 'forest', desc: '생태 관측 · 의학 · 식물 연구 · 온실.' },
+    { id: 'baekya', name: '백야 관측시', reg: 'oblivion', x: 0, y: 0, coast: [245e3, 98e3], pop: 5000, r: 3600, kind: 'polar', port: true, res: { crystal: 0.4 }, spec: '냉각 설비 · 공명 수정', fac: ['lab', 'station', 'power', 'market', 'dock', 'wall'], relay: 'snow', desc: '극지 관측 · 냉각 설비 · 산악 철도 · 쇄빙 부두.' },
+    { id: 'sahar', name: '사하르', reg: 'golddune', x: 650e3, y: 520e3, pop: 8000, r: 4200, kind: 'oasis', res: { alloy: 0.4, scrap: 1 }, spec: '연료 · 광물', fac: ['market', 'station', 'warehouse', 'hospital', 'power', 'wall'], desc: '오아시스 교역 · 광물 · 연료 · 사막 횡단선.' },
+    { id: 'cheolhyeol', name: '철혈시', reg: 'ironcorridor', x: 785e3, y: 495e3, pop: 25000, r: 6200, kind: 'industry', res: { alloy: 0.7, parts: 0.4 }, spec: '합금 · 산업 부품', fac: ['factory', 'station', 'power', 'hq', 'market', 'hospital', 'warehouse', 'lab', 'wall'], desc: '산업 수도 · 대형 공장 · 철도 관제 · 물류.' },
+    { id: 'sumun', name: '수문시', reg: 'sunken', x: 0, y: 0, coast: [800e3, 885e3], pop: 7000, r: 4000, kind: 'flood', port: true, res: { bio: 0.6, scrap: 0.8 }, spec: '수산물 · 생체 재료', fac: ['market', 'hospital', 'lab', 'pump', 'dock', 'wall'], desc: '수상 도시 · 수문 · 배수 · 생태 연구.' },
+    { id: 'geukgwang', name: '극광시', reg: 'polar', x: 0, y: 0, coast: [800e3, 100e3], pop: 5500, r: 3800, kind: 'polar', port: true, dockB: true, res: { crystal: 0.5 }, spec: '극지 장비 · 연구 재료', fac: ['station', 'dock', 'lab', 'market', 'power', 'wall'], desc: '극지 관문 · 쇄빙항 · 최종 관측권 보급.' },
+    { id: 'freeport', name: '중앙 자유항', reg: 'midsea', x: 0, y: 0, coast: [548e3, 488e3], pop: 6000, r: 4200, kind: 'port', port: true, dockB: true, res: { scrap: 1.5 }, spec: '중립 교역', fac: ['market', 'dock', 'warehouse', 'hospital', 'lighthouse', 'station', 'wall'], desc: '두 대륙의 선박이 드나드는 중립 항구 · 등대.' },
+    { id: 'glass', name: '유리섬 항구', reg: 'midsea', x: 0, y: 0, coast: [470e3, 320e3], pop: 1200, r: 2400, kind: 'port', port: true, res: { crystal: 0.3 }, spec: '유리 · 결정 가공', fac: ['market', 'dock', 'lab'], desc: '독립 정착지와 버려진 연구시설.' },
+    { id: 'strait', name: '북부 해협항', reg: 'arctic', x: 0, y: 0, coast: [500e3, 168e3], pop: 900, r: 2200, kind: 'port', port: true, res: { scrap: 0.8 }, spec: '쇄빙 · 구조', fac: ['dock', 'market', 'lighthouse'], desc: '빙산과 해류의 좁은 수로 · 쇄빙선 기지.' },
+    { id: 'isleport', name: '남부 군도 연합항', reg: 'isles', x: 0, y: 0, coast: [510e3, 852e3], pop: 2400, r: 2600, kind: 'port', port: true, res: { bio: 0.3 }, spec: '해산물 · 항해 지식', fac: ['dock', 'market', 'lighthouse', 'hospital'], desc: '독립 항만 공동체 · 등대 · 폭풍 해역.' },
+  ];
+  const CT = {}; CITIES.forEach((c, k) => { c.k = k; CT[c.id] = c; });
+  // 항구 도시: coast 기준점에서 가장 가까운 해안을 찾아, 육지 쪽으로 물러난 곳에 도시 중심 · 바다 쪽에 부두를 둔다
+  function settlePort(c) {
+    const [px, py] = c.coast; let best = null;
+    for (let r = 0; r <= 40e3 && !best; r += 1500) for (let a = 0; a < 24; a++) {
+      const x = px + Math.cos(a / 24 * Math.PI * 2) * r, y = py + Math.sin(a / 24 * Math.PI * 2) * r;
+      if (rawE(x, y) > 0.06) { // 육지 칸 → 바다 방향 찾기
+        let wd = null; for (let b = 0; b < 16 && !wd; b++) { const ang = b / 16 * Math.PI * 2; for (let t = 1500; t <= 12e3; t += 750) if (rawE(x + Math.cos(ang) * t, y + Math.sin(ang) * t) < -0.08) { wd = { ang, t }; break; } }
+        if (wd) { best = { x, y, wd }; break; }
+      }
+    }
+    if (!best) { c.x = px; c.y = py; c.dock = { x: px, y: py + 3000 }; return; }
+    const back = Math.max(0, c.r * 0.55 - best.wd.t * 0.3);
+    c.x = best.x - Math.cos(best.wd.ang) * back; c.y = best.y - Math.sin(best.wd.ang) * back;
+    // 부두: 바다 방향으로 처음 깊은 물이 나오는 곳
+    let t = 500; while (t < 14e3 && rawE(best.x + Math.cos(best.wd.ang) * t, best.y + Math.sin(best.wd.ang) * t) > -0.12) t += 400;
+    c.dock = { x: best.x + Math.cos(best.wd.ang) * t, y: best.y + Math.sin(best.wd.ang) * t, ang: best.wd.ang };
+    c.pier = { x: best.x + Math.cos(best.wd.ang) * Math.max(0, t - 2500), y: best.y + Math.sin(best.wd.ang) * Math.max(0, t - 2500) };
+  }
+  for (const c of CITIES) if (c.coast) settlePort(c);
+  // ---------- 특수 지점 (스토리 · 탐험) ----------
+  const SITES = {
+    platform0: { name: '플랫폼 0', x: 700e3, y: 425e3, reg: 'redcanyon', desc: '공식 노선도에서 삭제된 미등록 역 · 고가 철도 아래' },
+    freight1: { name: '사하르 화물역', x: 668e3, y: 505e3, reg: 'golddune' },
+    freight2: { name: '협곡 화물역', x: 715e3, y: 455e3, reg: 'redcanyon' },
+    freight3: { name: '철혈 화물 야드', x: 765e3, y: 470e3, reg: 'ironcorridor' },
+    control: { name: '철혈 중앙 관제소', x: 795e3, y: 480e3, reg: 'ironcorridor' },
+    factory: { name: '폐쇄된 공장 단지', x: 810e3, y: 520e3, reg: 'ironcorridor' },
+    pump1: { name: '제1 배수 펌프', x: 795e3, y: 790e3, reg: 'sunken' }, pump2: { name: '제2 배수 펌프', x: 840e3, y: 800e3, reg: 'sunken' },
+    pump3: { name: '제3 배수 펌프 (저지대)', x: 860e3, y: 745e3, reg: 'sunken' },
+    heart: { name: '군락의 심장 (배수 관제실)', x: 835e3, y: 770e3, reg: 'sunken' },
+    finallab: { name: '최종 연구소 · ZERO', x: 905e3, y: 105e3, reg: 'zeroobs' },
+    corechasm: { name: '중앙 공명핵', x: 0, y: 0, reg: 'basin' }, // 레거시 블록의 심연의 핵 (아래에서 채움)
+    sunkcity: { name: '침수된 구도시', x: 585e3, y: 560e3, sea: true, dz: 'shelf' },
+    deepobs: { name: '심해 관측소', x: 612e3, y: 610e3, sea: true, dz: 'deep' },
+    convoy: { name: '침몰한 수송선단', x: 540e3, y: 700e3, sea: true, dz: 'deep' },
+    vents: { name: '해저 열수 분출공', x: 575e3, y: 930e3, sea: true, dz: 'abyssal' },
+    blacktrench: { name: '검은 해구', x: 610e3, y: 955e3, sea: true, dz: 'trench' },
+  };
+  // ---------- 교통망 (고정 인프라) ----------
+  // 철도: 도시 · 역 사이를 육지 래스터 위 최단 경로로 놓는다 (산악 · 해안 회피). st: 운행 상태 ok/damaged/halted
+  const RAIL_DEF = [
+    { id: 'esW', name: '에스카르 서부선', stops: ['arka', 'zanhyang'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'esS', name: '잿빛 해안선', stops: ['zanhyang', '@ashstation'], st: 'damaged', kinds: ['cargo', 'maint'], dmg: 0.62, why: '군락 습격으로 교량 파손' },
+    { id: 'esF', name: '숲 관측선', stops: ['zanhyang', 'eco'], st: 'damaged', kinds: ['pax'], dmg: 0.5, why: '나무뿌리에 들린 선로' },
+    { id: 'esN', name: '백야 산악 철도', stops: ['zanhyang', '@highstation', 'baekya'], st: 'ok', kinds: ['pax', 'cargo', 'mil'] },
+    { id: 'vaD', name: '사막 횡단선', stops: ['freeport', 'sahar'], st: 'ok', kinds: ['pax', 'cargo'] },
+    { id: 'vaI', name: '철혈 회랑 간선', stops: ['sahar', '@freight2', 'cheolhyeol'], st: 'ok', kinds: ['pax', 'cargo', 'mil'] },
+    { id: 'vaS', name: '남동 침수선', stops: ['cheolhyeol', 'sumun'], st: 'halted', kinds: ['cargo'], dmg: 0.55, why: '침수로 운행 중단' },
+    { id: 'vaN', name: '극지 북부선', stops: ['cheolhyeol', '@frostst', 'geukgwang'], st: 'ok', kinds: ['pax', 'cargo', 'maint'] },
+  ];
+  const STOP_PT = { ashstation: { name: '잿빛 해안역', x: LOX + LEGW / 2, y: LOY - 9000 }, highstation: { name: '중부 고원역', x: 230e3, y: 400e3 }, frostst: { name: '서리 능선역', x: 800e3, y: 300e3 } };
+  // 해상 항로 (항구 부두 사이를 바다 래스터 위 최단 경로로)
+  const SEA_DEF = [
+    { id: 'west', name: '서부 횡단항로', stops: ['arka', 'isleport', 'freeport'], kinds: ['pax', 'cargo'] },
+    { id: 'east', name: '동부 횡단항로', stops: ['freeport', 'sumun'], kinds: ['pax', 'cargo'] },
+    { id: 'north', name: '북부 해협항로', stops: ['baekya', 'strait', 'geukgwang'], kinds: ['pax', 'ice'] },
+    { id: 'south', name: '남부 군도항로', stops: ['isleport', 'freeport', 'glass'], kinds: ['pax'] },
+    { id: 'cargo', name: '산업 화물항로', stops: ['freeport', 'glass', 'strait'], kinds: ['cargo'] },
+  ];
+  // 격자 경로 탐색 (4000 단위, 8방향). land: 육지 위 / 바다 위
+  const PR = 4000, PN = WORLD / PR;
+  function gridPath(ax, ay, bx, by, land) {
+    const cost = (i, j) => {
+      const e = rawE(i * PR + PR / 2, j * PR + PR / 2);
+      if (land) { if (e <= 0.02) return Infinity; return 1 + Math.max(0, e - 0.55) * 8; }
+      if (e > -0.02) return Infinity; return 1 + Math.max(0, e + 0.12) * 20; // 해안에서 조금 떨어진 바다를 선호
+    };
+    const s = [Math.max(0, Math.min(PN - 1, (ax / PR) | 0)), Math.max(0, Math.min(PN - 1, (ay / PR) | 0))], t = [Math.max(0, Math.min(PN - 1, (bx / PR) | 0)), Math.max(0, Math.min(PN - 1, (by / PR) | 0))];
+    const g = new Float32Array(PN * PN).fill(Infinity), from = new Int32Array(PN * PN).fill(-1), closed = new Uint8Array(PN * PN);
+    const si = s[1] * PN + s[0], ti = t[1] * PN + t[0]; g[si] = 0;
+    const heap = [[0, si]]; const push = (f, i) => { heap.push([f, i]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+    const pop = () => { const top = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let k = 0; for (;;) { const a = 2 * k + 1, b = a + 1; let m = k; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    const h = i => Math.hypot(i % PN - t[0], ((i / PN) | 0) - t[1]);
+    while (heap.length) {
+      const [, u] = pop(); if (closed[u]) continue; closed[u] = 1; if (u === ti) break;
+      const ux = u % PN, uy = (u / PN) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue; const nx = ux + dx, ny = uy + dy; if (nx < 0 || ny < 0 || nx >= PN || ny >= PN) continue;
+        const ni = ny * PN + nx; if (closed[ni]) continue;
+        let c = cost(nx, ny); if (ni === ti) c = 1; if (!isFinite(c)) continue;
+        const ng = g[u] + c * (dx && dy ? 1.414 : 1);
+        if (ng < g[ni]) { g[ni] = ng; from[ni] = u; push(ng + h(ni), ni); }
+      }
+    }
+    if (from[ti] < 0 && si !== ti) return [[ax, ay], [bx, by]];
+    const cells = []; for (let i = ti; i >= 0 && i !== si; i = from[i]) cells.push(i); cells.reverse();
+    // 단순화: 일정 간격 표본 + 평활
+    let pts = [[ax, ay]]; for (let k = 3; k < cells.length - 2; k += 4) pts.push([(cells[k] % PN) * PR + PR / 2, ((cells[k] / PN) | 0) * PR + PR / 2]); pts.push([bx, by]);
+    for (let it = 0; it < 2; it++) pts = pts.map((p, k) => k === 0 || k === pts.length - 1 ? p : [(pts[k - 1][0] + p[0] * 2 + pts[k + 1][0]) / 4, (pts[k - 1][1] + p[1] * 2 + pts[k + 1][1]) / 4]);
+    return pts;
+  }
+  const stopPt = id => id[0] === '@' ? (STOP_PT[id.slice(1)] || SITES[id.slice(1)]) : CT[id];
+  const polyLen = pts => { let L = 0; for (let k = 1; k < pts.length; k++) L += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); return L; };
+  let RAILS = null, SEAWAYS = null;
+  function buildNet() {
+    if (RAILS) return;
+    RAILS = RAIL_DEF.map(d => {
+      const legs = [], stops = d.stops.map(id => { const p = stopPt(id); return { id, name: p.name, x: p.x, y: p.y }; });
+      for (let k = 1; k < stops.length; k++) legs.push(gridPath(stops[k - 1].x, stops[k - 1].y, stops[k].x, stops[k].y, true));
+      const pts = []; legs.forEach((l, k) => { for (let q = k ? 1 : 0; q < l.length; q++) pts.push(l[q]); });
+      // 역의 경로상 위치
+      let acc = 0; const at = [0]; legs.forEach(l => { acc += polyLen(l); at.push(acc); });
+      return Object.assign({}, d, { stops, pts, len: acc, at });
+    });
+    SEAWAYS = SEA_DEF.map(d => {
+      const stops = d.stops.map(id => { const c = CT[id]; return { id, name: c.name, x: c.dock.x, y: c.dock.y }; });
+      const legs = []; for (let k = 1; k < stops.length; k++) legs.push(gridPath(stops[k - 1].x, stops[k - 1].y, stops[k].x, stops[k].y, false));
+      const pts = []; legs.forEach((l, k) => { for (let q = k ? 1 : 0; q < l.length; q++) pts.push(l[q]); });
+      let acc = 0; const at = [0]; legs.forEach(l => { acc += polyLen(l); at.push(acc); });
+      return Object.assign({}, d, { stops, pts, len: acc, at });
+    });
+  }
+  // 경로 위 거리 s 의 점과 방향
+  function pointAt(line, s) {
+    const P = line.pts; s = Math.max(0, Math.min(line.len, s));
+    for (let k = 1; k < P.length; k++) { const L = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (s <= L || k === P.length - 1) { const t = L ? Math.min(1, s / L) : 0; return { x: P[k - 1][0] + (P[k][0] - P[k - 1][0]) * t, y: P[k - 1][1] + (P[k][1] - P[k - 1][1]) * t, a: Math.atan2(P[k][1] - P[k - 1][1], P[k][0] - P[k - 1][0]) }; } s -= L; }
+    return { x: P[P.length - 1][0], y: P[P.length - 1][1], a: 0 };
+  }
+  function nearestOn(line, x, y) { // 경로에서 가장 가까운 점까지 거리와 그 경로 위치
+    const P = line.pts; let best = Infinity, bs = 0, acc = 0;
+    for (let k = 1; k < P.length; k++) {
+      const ax = P[k - 1][0], ay = P[k - 1][1], dx = P[k][0] - ax, dy = P[k][1] - ay, L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
+      const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = Math.hypot(x - ax - dx * t, y - ay - dy * t);
+      if (d < best) { best = d; bs = acc + L * t; } acc += L;
+    }
+    return { d: best, s: bs };
+  }
+  return {
+    R, N, E, elev, rawE, water, depth, zoneOf, ZONES, REGIONS, RG, regionAt, CONT_NAME, contAt, CITIES, CT, SITES, STOP_PT, gridPath,
+    get RAILS() { buildNet(); return RAILS; }, get SEAWAYS() { buildNet(); return SEAWAYS; }, pointAt, nearestOn, polyLen, an, fbm, ah, FORCE,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = { ATLAS };

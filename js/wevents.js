@@ -38,7 +38,7 @@ function wevNew(k) {
     S.sectors.forEach((s, i) => {
       if (i === CORE_SECTOR || s.owner !== 'enemy' || s.threat < 40) return;
       const c = sectorCenter(i); if (d2(c.x, c.y, pc.x, pc.y) > 6500 * 6500) return;
-      for (const e of SGRAPH[i]) { const o = S.sectors[e.to]; if (e.to !== CORE_SECTOR && o.owner !== 'enemy') cand.push([i, e.to]); }
+      for (const e of SGRAPH[i]) { const o = secS(e.to); if (e.to !== CORE_SECTOR && o.owner !== 'enemy' && o.owner !== 'sea') cand.push([i, e.to]); }
     });
     if (!cand.length) return null;
     const [from, to] = pick(cand), a = sectorCenter(from), b = sectorCenter(to);

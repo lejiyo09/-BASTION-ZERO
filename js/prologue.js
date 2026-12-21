@@ -111,7 +111,7 @@ function proWallStat(o) {
   const cells = new Map(); let gate = 0;
   for (const s of S.structs) {
     const d = STRUCTS[s.type]; if (s.wreck || !d || d.cat !== 'wall' || !d.grid || !proNear(s, o)) continue;
-    cells.set(cellX(s.y) * NAVN + cellX(s.x), !!d.gate); if (d.gate) gate++;
+    cells.set(cellY(s.y) * NAVC + cellX(s.x), !!d.gate); if (d.gate) gate++;
   }
   let best = 0; const seen = new Set();
   for (const c of cells.keys()) {
@@ -119,8 +119,8 @@ function proWallStat(o) {
     let n = 0; const q = [c]; seen.add(c);
     while (q.length) {
       const k = q.pop(); if (!cells.get(k)) n++;
-      const x = k % NAVN, y = (k / NAVN) | 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const kk = (y + dy) * NAVN + x + dx; if (cells.has(kk) && !seen.has(kk)) { seen.add(kk); q.push(kk); } }
+      const x = k % NAVC, y = (k / NAVC) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const kk = (y + dy) * NAVC + x + dx; if (cells.has(kk) && !seen.has(kk)) { seen.add(kk); q.push(kk); } }
     }
     best = Math.max(best, n);
   }

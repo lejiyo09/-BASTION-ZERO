@@ -85,7 +85,7 @@ const ROOMS = {
   security: { name: '보안실', floor: 'metal', furn: ['console', 'locker', 'rack'], cont: ['locker', 'rack', 'safe'], w: { wpn: 2, bp: 1.5, arm: 1 }, sec: true },
 };
 const IB_FLOOR_NAME = f => f < 0 ? `지하 ${-f}층` : `${f + 1}층`;
-const IB_OX = WORLD + 200, IB_CELL = 50, IB_FY = f => 1200 + (f + 1) * 2700; // 층마다 세로로 다른 영역
+const IB_OX = WORLD + 200, IB_CELL = 50, IB_FY = f => NWY + 1200 + (f + 1) * 2700; // 층마다 세로로 다른 영역
 
 // ---------- 바깥 세계: 건물 배치 (genTerrain 에서 호출) ----------
 function bldRng(id) { let h = 2166136261; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return mulberry32((h ^ S.seed) >>> 0); }
@@ -353,7 +353,7 @@ function ibBuildGeometry() {
   G.navDirty = true;
 }
 function ibStampDoor(r, block) {
-  for (let cy = cellX(r.y - r.h / 2 + 2); cy <= cellX(r.y + r.h / 2 - 2); cy++) for (let cx = cellX(r.x - r.w / 2 + 2); cx <= cellX(r.x + r.w / 2 - 2); cx++) NAVS[cy * NAVN + cx] = block ? 1 : 0;
+  for (let cy = cellY(r.y - r.h / 2 + 2); cy <= cellY(r.y + r.h / 2 - 2); cy++) for (let cx = cellX(r.x - r.w / 2 + 2); cx <= cellX(r.x + r.w / 2 - 2); cx++) NAVS[cy * NAVC + cx] = block ? 1 : 0;
   G.navDirty = true;
 }
 function ibSetFloor(f, x, y) {

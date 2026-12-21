@@ -13,7 +13,7 @@ function basesNormalize() {
 function allBases(all) {
   if (!S.bases) basesNormalize();
   const a = [];
-  for (let i = 0; i < S.sectors.length; i++) { const o = S.sectors[i].outpost; if (o && (all || o.state === 'active')) { if (o.sec === undefined) { o.sec = i; o.id = o.id || 'O' + i; } a.push(o); } }
+  S.sectors.forEach((s, i) => { const o = s.outpost; if (o && (all || o.state === 'active')) { if (o.sec === undefined) { o.sec = i; o.id = o.id || 'O' + i; } a.push(o); } });
   if (S.bases) for (const b of S.bases) if (all || b.state === 'active') a.push(b);
   return a;
 }

@@ -33,26 +33,24 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 
 // ---------- 공간 분할 그리드 (다수 몬스터 처리용) ----------
 class Grid {
-  constructor(size, cell) {
-    this.cell = cell; this.n = Math.ceil(size / cell);
-    this.cells = new Array(this.n * this.n); // 셀 배열은 처음 쓸 때 만든다 (60000px 세계에서 메모리 절약)
-    this.used = [];
-  }
-  clear() { for (const i of this.used) this.cells[i].length = 0; this.used.length = 0; }
+  // 공간 해시 격자. 1,000,000 세계에서도 쓰도록 칸은 Map 에 처음 쓸 때 만든다.
+  constructor(size, cell) { this.cell = cell; this.n = Math.ceil(size / cell); this.cells = new Map(); this.used = []; }
+  key(x, y) { const n = this.n; return clamp((y / this.cell) | 0, 0, n - 1) * n + clamp((x / this.cell) | 0, 0, n - 1); }
+  clear() { for (const c of this.used) c.length = 0; this.used.length = 0; if (this.cells.size > 40000) this.cells.clear(); }
   add(o) {
-    const n = this.n, cx = clamp((o.x / this.cell) | 0, 0, n - 1), cy = clamp((o.y / this.cell) | 0, 0, n - 1);
-    const i = cy * n + cx; let c = this.cells[i];
-    if (!c) c = this.cells[i] = [];
-    if (c.length === 0) this.used.push(i);
+    const i = this.key(o.x, o.y); let c = this.cells.get(i);
+    if (!c) { c = []; this.cells.set(i, c); }
+    if (c.length === 0) this.used.push(c);
     c.push(o);
   }
+  remove(o) { const c = this.cells.get(this.key(o.x, o.y)); if (!c) return; const k = c.indexOf(o); if (k >= 0) c.splice(k, 1); }
   query(x, y, r, out) {
     out.length = 0;
     const n = this.n, cs = this.cell;
     const x0 = clamp(((x - r) / cs) | 0, 0, n - 1), x1 = clamp(((x + r) / cs) | 0, 0, n - 1);
     const y0 = clamp(((y - r) / cs) | 0, 0, n - 1), y1 = clamp(((y + r) / cs) | 0, 0, n - 1);
     for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
-      const c = this.cells[cy * n + cx]; if (!c) continue;
+      const c = this.cells.get(cy * n + cx); if (!c) continue;
       for (let k = 0; k < c.length; k++) out.push(c[k]);
     }
     return out;

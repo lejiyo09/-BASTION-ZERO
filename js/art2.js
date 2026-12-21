@@ -222,8 +222,8 @@ function buildWallSprites() {
     if (lv === 2) { g.fillStyle = 'rgba(255,110,40,0.5)'; g.beginPath(); g.arc((rng() - 0.5) * 16, (rng() - 0.5) * 16, 3, 0, TAU); g.fill(); } }));
 }
 function wallMask(s) {
-  const cx = cellX(s.x), cy = cellX(s.y); let m = 0;
-  const has = (x, y) => { const w = WALLMAP.get(y * NAVN + x); return w && !w.wreck; };
+  const cx = cellX(s.x), cy = cellY(s.y); let m = 0;
+  const has = (x, y) => { const w = WALLMAP.get(y * NAVC + x); return w && !w.wreck; };
   if (has(cx, cy - 1)) m |= 1; if (has(cx + 1, cy)) m |= 2; if (has(cx, cy + 1)) m |= 4; if (has(cx - 1, cy)) m |= 8;
   return m;
 }

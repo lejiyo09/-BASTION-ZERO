@@ -19,10 +19,10 @@ function vnoise(x, y, s) {
 }
 // 시각용 생물군계: 영토 경계를 큰 굴곡(±230) + 잔물결(±28)로 휘게 한다
 function groundBiome(x0, y0) {
-  const x = x0 - CORE_OX, y = y0 - CORE_OX; // 중앙(이전 세계) 원점 기준 노이즈 — 이전 버전과 같은 경계
+  const x = x0 - CORE_OXX, y = y0 - CORE_OXY; // 중앙(이전 세계) 원점 기준 노이즈 — 이전 버전과 같은 경계
   const wx = x0 + (vnoise(x / 760, y / 760, 1) - 0.5) * 300 + (vnoise(x / 230, y / 230, 3) - 0.5) * 130 + (vnoise(x / 46, y / 46, 5) - 0.5) * 34;
   const wy = y0 + (vnoise(x / 760, y / 760, 2) - 0.5) * 300 + (vnoise(x / 230, y / 230, 4) - 0.5) * 130 + (vnoise(x / 46, y / 46, 6) - 0.5) * 34;
-  return SECTOR_GK[sectorAt(clamp(wx, 0, WORLD - 1), clamp(wy, 0, WORLD - 1))];
+  return secGk(sectorAt(clamp(wx, 0, WORLD - 1), clamp(wy, 0, WORLD - 1)));
 }
 
 // ---------- 512 무이음 텍스처 ----------
@@ -349,10 +349,11 @@ function buildBiomeDecor() {
 // 영토 색조: 영토당 4×4 픽셀 저해상도 캔버스를 확대해 그려 경계가 넓게 번지게 한다 (1초마다 갱신)
 function drawTerritoryTint(c) {
   const R = 4;
-  if (!G.tintCv) { G.tintCv = document.createElement('canvas'); G.tintCv.width = GW * R; G.tintCv.height = GH * R; G.tintT = 0; }
-  if (G.t >= G.tintT) {
-    G.tintT = G.t + 1; const g = G.tintCv.getContext('2d'); g.clearRect(0, 0, GW * R, GH * R);
-    S.sectors.forEach((s, i) => { const o = sectorOrigin(i), x = o.x / SECT * R, y = o.y / SECT * R; g.fillStyle = s.owner === 'player' ? 'rgba(80,150,230,0.07)' : s.owner === 'enemy' ? `rgba(120,10,0,${0.025 + s.threat / 1400})` : 'rgba(0,0,0,0)'; g.fillRect(x, y, R, R); });
+  const N = NAVWIN / SECT; // 길찾기 창 안만 (32×32 영토)
+  if (!G.tintCv) { G.tintCv = document.createElement('canvas'); G.tintCv.width = G.tintCv.height = N * R; G.tintT = 0; }
+  if (G.t >= G.tintT || G.tintW !== NWX + ',' + NWY) {
+    G.tintT = G.t + 1; G.tintW = NWX + ',' + NWY; const g = G.tintCv.getContext('2d'); g.clearRect(0, 0, N * R, N * R);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const wx = NWX + x * SECT, wy = NWY + y * SECT; if (wx < 0 || wy < 0 || wx >= WORLD || wy >= WORLD) continue; const s = S.sectors[sectorIdx(wx, wy)]; if (!s || s.owner === 'sea' || s.owner === 'neutral') continue; g.fillStyle = s.owner === 'player' ? 'rgba(80,150,230,0.07)' : `rgba(120,10,0,${0.025 + s.threat / 1400})`; g.fillRect(x * R, y * R, R, R); }
   }
-  c.imageSmoothingEnabled = true; c.drawImage(G.tintCv, 0, 0, WORLD, WORLD);
+  c.imageSmoothingEnabled = true; c.drawImage(G.tintCv, NWX, NWY, NAVWIN, NAVWIN);
 }

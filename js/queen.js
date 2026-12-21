@@ -23,7 +23,7 @@ let QUEEN_SEC = null;
 function queenSector() {
   if (QUEEN_SEC !== null) return QUEEN_SEC;
   let best = -1, bt = -1;
-  SECTORS.forEach((m, i) => { if (!m.frontier) return; const gx = i % GW, gy = i / GW | 0; if (gx < 23 || gx > 27 || gy < 2 || gy > 6) return; if (m.threat > bt) { bt = m.threat; best = i; } });
+  SECTORS.forEach((m, i) => { if (!m.frontier) return; const gx = m.li % LGN, gy = m.li / LGN | 0; if (gx < 23 || gx > 27 || gy < 2 || gy > 6) return; if (m.threat > bt) { bt = m.threat; best = i; } });
   return (QUEEN_SEC = best);
 }
 function queenNormalize() { S.queen = S.queen || { dead: false, hp: QUEEN.hp, parts: null }; }

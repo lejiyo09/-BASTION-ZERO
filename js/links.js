@@ -13,11 +13,12 @@ TUNNEL_NAME.f = '심연 균열 통로'; TUNNEL_NAME.g = '폐쇄된 지하철 본
 // 이전 15×15 세계의 영토 번호 (행 * 15 + 열) → S15: 북서 ↔ 남동, 북동 ↔ 남서, 북쪽 끝 ↔ 남쪽 끝
 // f, g: 30×30 개척지의 바깥 모서리끼리 잇는 긴 통로
 const OUTER_TUNNELS = [['c', S15(1 * 15 + 1), S15(13 * 15 + 13)], ['d', S15(1 * 15 + 13), S15(13 * 15 + 1)], ['e', S15(0 * 15 + 4), S15(14 * 15 + 10)],
-                       ['f', 2 * GW + 2, 27 * GW + 27], ['g', 2 * GW + 27, 27 * GW + 2]];
-const RAIL_LINES = { n: { name: '북부 궤도선', y: O15X + 3000, st: [O15X + 2600, O15X + 15000, O15X + 27400], nm: ['서쪽 종착역', '북부 중앙역', '동쪽 종착역'] },
-                     s: { name: '남부 궤도선', y: O15X + 27000, st: [O15X + 2600, O15X + 15000, O15X + 27400], nm: ['서쪽 종착역', '남부 중앙역', '동쪽 종착역'] },
-                     fn: { name: '극북 화물선', y: 3000, st: [5000, 30000, 55000], nm: ['북서 화물역', '극북 중계역', '북동 화물역'] },
-                     fs: { name: '극남 화물선', y: 57000, st: [5000, 30000, 55000], nm: ['남서 화물역', '극남 중계역', '남동 화물역'] } };
+                       ['f', LI(2, 2), LI(27, 27)], ['g', LI(27, 2), LI(2, 27)]];
+// 레거시 블록 안의 지역 궤도선 (좌표는 레거시 원점 LOX/LOY 기준으로 옮겨진 전역 좌표)
+const RAIL_LINES = { n: { name: '북부 궤도선', y: LOY + O15X + 3000, st: [LOX + O15X + 2600, LOX + O15X + 15000, LOX + O15X + 27400], nm: ['서쪽 종착역', '북부 중앙역', '동쪽 종착역'] },
+                     s: { name: '남부 궤도선', y: LOY + O15X + 27000, st: [LOX + O15X + 2600, LOX + O15X + 15000, LOX + O15X + 27400], nm: ['서쪽 종착역', '남부 중앙역', '동쪽 종착역'] },
+                     fn: { name: '극북 화물선', y: LOY + 3000, st: [LOX + 5000, LOX + 30000, LOX + 55000], nm: ['북서 화물역', '극북 중계역', '북동 화물역'] },
+                     fs: { name: '극남 화물선', y: LOY + 57000, st: [LOX + 5000, LOX + 30000, LOX + 55000], nm: ['남서 화물역', '극남 중계역', '남동 화물역'] } };
 
 // 굽은 선: 직선 구간을 잘게 나누고 시드 기반으로 옆으로 흔든다 (양 끝은 고정)
 function wobbleLine(pts, step, amp, seed) {
@@ -50,7 +51,7 @@ function genLinkPOI(poi) {
   const s = S.seed % 1000;
   // 이전 15×15 세계의 도로는 그 좌표 그대로 (+14000). 간선 끝도 이전 세계 가장자리에 고정 → 협곡 다리 위치 유지
   const A = O15X + 9000, B = O15X + 21000, M = O15X + 15000, E0 = O15X + 260, E1 = O15X + W15 * SECT - 260;
-  const FA = 4000, FB = WORLD - 4000; // 개척지 외곽 순환 도로
+  const FA = 4000, FB = LEGW - 4000; // 개척지 외곽 순환 도로 (레거시 블록 지역 좌표 — 아래에서 전역으로 옮긴다)
   G.roads = [
     wobbleLine([[A, A], [B, A], [B, B], [A, B], [A, A]], 500, 220, s * 0.01),
     wobbleLine([[M, A], [M, E0]], 500, 260, s * 0.02 + 1), wobbleLine([[B, M], [E1, M]], 500, 260, s * 0.02 + 2),
@@ -60,6 +61,7 @@ function genLinkPOI(poi) {
     wobbleLine([[M, E1], [M, FB]], 500, 260, s * 0.02 + 7), wobbleLine([[E0, M], [FA, M]], 500, 260, s * 0.02 + 8),
     wobbleLine([[FA, FA], [FB, FA], [FB, FB], [FA, FB], [FA, FA]], 700, 320, s * 0.01 + 9),
   ];
+  for (const r of G.roads) for (const q of r) { q.x += LOX; q.y += LOY; }
   G.rails = Object.keys(RAIL_LINES).map(L => ({ line: L, pts: wobbleLine([[RAIL_LINES[L].st[0] - 300, RAIL_LINES[L].y], [RAIL_LINES[L].st[2] + 300, RAIL_LINES[L].y]], 700, 120, s * 0.03 + ({ n: 5, s: 6, fn: 7, fs: 8 }[L])) }));
   // 협곡 다리: 각 간선 도로의 중간 지점
   G.bridges = [];
@@ -89,7 +91,7 @@ function genLinksTerrain(ctx) {
     const nx = -Math.sin(br.a), ny = Math.cos(br.a);
     for (let t = -1000; t <= 1000; t += 90) {
       if (Math.abs(t) < 170) continue;
-      const x = br.x + nx * t + Math.cos(br.a) * Math.sin(t * 0.004) * 60, y = br.y + ny * t + Math.sin(br.a) * Math.sin(t * 0.004) * 60, r = 66 + hash2(t, br.x - O15X) * 26;
+      const x = br.x + nx * t + Math.cos(br.a) * Math.sin(t * 0.004) * 60, y = br.y + ny * t + Math.sin(br.a) * Math.sin(t * 0.004) * 60, r = 66 + hash2(t, br.x - O15XX) * 26;
       if (ctx.blocked(x, y, r)) continue;
       if (bp.some(b => Math.abs(b.x - x) < 360 && Math.abs(b.y - y) < 330)) continue;
       ctx.circ(x, y, r, 'chasm');

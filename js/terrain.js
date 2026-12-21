@@ -5,12 +5,13 @@
 //  · 계열 기본 지형(화산 황무지·설산·오염된 삼림·대도시 폐허)은 기존 생성 규칙을 그대로 쓴다
 // ============================================================
 const NEW_GK = ['desert', 'canyon', 'crystal', 'flooded', 'industrial', 'ancient'];
-const SECTOR_TERR = SECTORS.map(m => TERRAINS[m.terr] ? m.terr : TERR_DEFAULT[m.biome] || 'volcanic');
-const SECTOR_GK = SECTOR_TERR.map(k => TERRAINS[k].gk);
-function terrOf(i) { return TERRAINS[SECTOR_TERR[i]] || TERRAINS.volcanic; }
+// 영토 지형 키 · 바닥 텍스처 키 (영토 메타에 캐시 — 새 세계 영토는 처음 물을 때 만들어진다)
+function secTerrKey(i) { let m = SECTORS[i]; if (!m) { ensureSector(i); m = SECTORS[i]; } return m._tk || (m._tk = TERRAINS[m.terr] ? m.terr : TERR_DEFAULT[m.biome] || 'volcanic'); }
+function secGk(i) { let m = SECTORS[i]; if (!m) { ensureSector(i); m = SECTORS[i]; } return m._gk || (m._gk = TERRAINS[secTerrKey(i)].gk); }
+function terrOf(i) { return TERRAINS[secTerrKey(i)] || TERRAINS.volcanic; }
 function terrAt(x, y) { return terrOf(sectorAt(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1))); }
-function terrKeyAt(x, y) { return SECTOR_TERR[sectorAt(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1))]; }
-function isNewTerr(i) { const m = SECTORS[i]; return !!m.outer && SECTOR_TERR[i] !== TERR_DEFAULT[m.biome]; }
+function terrKeyAt(x, y) { return secTerrKey(sectorAt(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1))); }
+function isNewTerr(i) { const m = SECTORS[i]; return !!m.outer && secTerrKey(i) !== TERR_DEFAULT[m.biome]; }
 
 // ---------- 바닥 텍스처 · 디테일 · 장식 ----------
 function buildTerrainGround() {
@@ -236,8 +237,8 @@ function drawTerrObs(c, o) {
 
 // ---------- 생성: 새 지형 영토 (world.js biomeSector 에서 호출) ----------
 function genTerrSector(m, i, rng, place, hz, circ) {
-  const T = TERRAINS[SECTOR_TERR[i]], o = sectorOrigin(i), far = m.ring >= 3 ? 1 : 0;
-  if (SECTOR_TERR[i] === 'canyon') {
+  const T = TERRAINS[secTerrKey(i)], o = sectorOrigin(i), far = m.ring >= 3 ? 1 : 0;
+  if (secTerrKey(i) === 'canyon') {
     // 협곡: 영토를 가로지르는 절벽 두 줄 (가운데 고개)
     for (let L = 0; L < 2; L++) {
       const horiz = rng() < 0.5, base = 520 + L * 900 + (rng() - 0.5) * 200, gap = 400 + rng() * 1200;
@@ -249,11 +250,11 @@ function genTerrSector(m, i, rng, place, hz, circ) {
       }
     }
   }
-  if (SECTOR_TERR[i] === 'flooded') {
+  if (secTerrKey(i) === 'flooded') {
     // 깊은 물: 중심은 통과 불가(보이지 않는 장애물) · 가장자리 얕은 물(둔화)
     place(4 + far, 140, 230, 60, (x, y, r) => { hz('water')(x, y, r); circ(x, y, r * 0.62, 'pond'); });
   }
-  for (const [k, n, r0, r1] of T.haz) if (!(k === 'water' && SECTOR_TERR[i] === 'flooded')) place(n + far, r0, r1, 50, hz(k));
+  for (const [k, n, r0, r1] of T.haz) if (!(k === 'water' && secTerrKey(i) === 'flooded')) place(n + far, r0, r1, 50, hz(k));
   for (const [k, n, r0, r1] of T.obs) {
     if (k === 'bldg') continue;
     if (k === 'cliff') { place(Math.max(2, n - 6), r0, r1, 60, (x, y, r) => circ(x, y, r, 'cliff')); continue; }

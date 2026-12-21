@@ -11,10 +11,12 @@ const G = {      // 실행 중에만 존재하는 상태
   boss: null, guardian: null, msgs: [], intel: [], flash: 0, events: [], navDirty: true,
 };
 
-const sectorAt = (x, y) => clamp((y / SECT) | 0, 0, GH - 1) * GW + clamp((x / SECT) | 0, 0, GW - 1);
+// 영토 번호. 처음 닿는 영토는 이 자리에서 아틀라스로 만들어진다 (지연 생성 — js/openworld.js)
+const sectorAt = (x, y) => { const i = clamp((y / SECT) | 0, 0, GH - 1) * GW + clamp((x / SECT) | 0, 0, GW - 1); if (SECTORS[i] === undefined || (S && S.sectors && S.sectors[i] === undefined)) ensureSector(i); return i; };
+const sectorIdx = (x, y) => clamp((y / SECT) | 0, 0, GH - 1) * GW + clamp((x / SECT) | 0, 0, GW - 1); // 만들지 않고 번호만
 const sectorCenter = i => ({ x: (i % GW) * SECT + SECT / 2, y: ((i / GW) | 0) * SECT + SECT / 2 });
 const sectorOrigin = i => ({ x: (i % GW) * SECT, y: ((i / GW) | 0) * SECT });
-const neighbors = i => { const gx = i % GW, gy = (i / GW) | 0, r = []; if (gx > 0) r.push(i - 1); if (gx < GW - 1) r.push(i + 1); if (gy > 0) r.push(i - GW); if (gy < GH - 1) r.push(i + GW); return r; };
+const neighbors = i => { const gx = i % GW, gy = (i / GW) | 0, r = []; if (gx > 0) r.push(i - 1); if (gx < GW - 1) r.push(i + 1); if (gy > 0) r.push(i - GW); if (gy < GH - 1) r.push(i + GW); for (const j of r) if (SECTORS[j] === undefined || (S && S.sectors && S.sectors[j] === undefined)) ensureSector(j); return r; };
 const minutes = () => S.time / 60;
 // 플레이어의 '세계 위치' — 건물 안에 있으면 들어간 입구
 const pWorld = () => (G.ib ? G.ib.back : S.player);
@@ -68,7 +70,7 @@ function genSector(i, rng, m) {
 // ---------- 새 세계 ----------
 function newWorld(startWeapon) {
   const seed = (Math.random() * 1e9) | 0, rng = mulberry32(seed);
-  const sectors = SECTORS.map((m, i) => genSector(i, rng, m));
+  const sectors = makeSecStore(); for (let li = 0; li < LGN * LGN; li++) { const i = LIi(li); sectors.put(i, genSector(i, rng, SECTORS[i])); } // 레거시 블록 (이전과 같은 난수열)
   const c = sectorCenter(START_SECTOR);
   S = {
     v: SAVE_VERSION, seed, time: 0, scrap: 140,
@@ -151,6 +153,7 @@ function genTerrain() {
   const av = (x, y, r, core) => { const o = { x, y, r }; AV.add(o); if (core) AVC.add(o); };
   for (const p of G.poi) av(p.x, p.y, p.r + 60, isCore(p.sec) && p.k !== 'bldg');
   S.sectors.forEach((s, i) => {
+    if (!SECTORS[i].legacy) return; // 레거시 블록만 (새 세계 영토는 openworld.js 가 따로 만든다)
     const k = isCore(i);
     av(s.site.x, s.site.y, 280, k);
     s.nests.forEach(n => av(n.x, n.y, 200, k));
@@ -253,15 +256,17 @@ function genTerrain() {
   for (const p of G.poi) if (p.k === 'landmark') { G.landmarks.push(p); circ(p.x, p.y, 70, 'landmark'); }
   // 5) 비충돌 장식 (중앙 영역 원점 기준 210 격자 — 이전 버전과 같은 배치)
   const D0 = -Math.ceil(CORE_OX / 210) * 210;
-  for (let gx = D0; gx < WORLD - CORE_OX; gx += 210) for (let gy = D0; gy < WORLD - CORE_OX; gy += 210) {
+  for (let gx = D0; gx < LEGW - CORE_OX; gx += 210) for (let gy = D0; gy < LEGW - CORE_OX; gy += 210) {
     if (hash2(gx * 7 + S.seed % 1000, gy * 13) > 0.3) continue;
-    const x = CORE_OX + gx + hash2(gx, gy + 1) * 190, y = CORE_OX + gy + hash2(gx + 1, gy) * 190;
-    if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) continue;
+    const x = CORE_OXX + gx + hash2(gx, gy + 1) * 190, y = CORE_OXY + gy + hash2(gx + 1, gy) * 190;
+    if (x < LOX || y < LOY || x >= LOX + LEGW || y >= LOY + LEGW) continue;
     if (blocked(x, y, -40)) continue;
     const d = { x, y, b: biomeAt(x, y), k: Math.floor(hash2(gx + 3, gy + 5) * 4), rot: hash2(gx, gy) * TAU };
     G.decor.push(d); G.decorGrid.add(d);
   }
   for (const c of OBST.circles) c.seed = (hash2(c.x | 0, c.y | 0) * 1e9) | 0;
+  if (typeof owReset === 'function') owReset(); // 새 세계 영토 지형은 플레이어 주변만 스트리밍
+  { const [ox, oy] = navWinFor(pWorld().x, pWorld().y); NWX = ox; NWY = oy; }
   bakeStatic();
   buildSectorGraph();
   G.mapBase = null; // 지도 지형층 다시 굽기
@@ -278,57 +283,81 @@ function openChasm() {
 }
 
 // ---------- 영토 연결 그래프 (고개 · 터널 · 균열 통로) ----------
-let SGRAPH = [];
+// 레거시 블록 안 연결은 산맥 · 고개 · 균열 · 터널 규칙(이전과 같음)으로 미리 만든다.
+// 새 세계 영토는 처음 물어볼 때 계산한다: 두 영토가 모두 바다가 아니고 경계 위에 육지 통로가 있으면 연결.
+const SGC = new Map(), LEGE = new Map();
+const SGRAPH = new Proxy({}, { get(t, k) { const i = +k; return Number.isInteger(i) ? sgEdges(i) : t[k]; } });
+function sgEdges(i) {
+  let e = SGC.get(i); if (e) return e;
+  ensureMeta(i); // 경로 계산은 메타만 쓴다 (영토 상태는 만들지 않는다)
+  const m = SECTORS[i]; e = m.legacy ? (LEGE.get(i) || []).slice() : [];
+  if (!m.sea) for (const j of metaNeighbors(i)) {
+    const mj = SECTORS[j]; if (mj.sea || (m.legacy && mj.legacy)) continue;
+    const ci = sectorCenter(i), cj = sectorCenter(j);
+    for (const off of [0, -500, 500, -850, 850]) { const p = boundaryPoint(i, j, off); if (!ATLAS.water(p.x, p.y) && !ATLAS.water(p.x + (ci.x - p.x) * 0.25, p.y + (ci.y - p.y) * 0.25) && !ATLAS.water(p.x + (cj.x - p.x) * 0.25, p.y + (cj.y - p.y) * 0.25)) { e.push({ to: j, p }); break; } }
+  }
+  SGC.set(i, e); return e;
+}
 function buildSectorGraph() {
-  SGRAPH = SECTORS.map(() => []);
+  SGC.clear(); LEGE.clear();
   const coreOpen = S.story && S.story.coreOpen;
-  for (let i = 0; i < SECTORS.length; i++) for (const j of neighbors(i)) {
-    if (j < i) continue;
-    if (i === CORE_SECTOR || j === CORE_SECTOR) {
-      const other = i === CORE_SECTOR ? j : i;
-      if (!coreOpen || other === START_SECTOR - GW /*SIGNAL: 균열 남쪽은 열리지 않음*/) continue;
+  for (let li = 0; li < LGN * LGN; li++) {
+    const i = LIi(li); if (!LEGE.has(i)) LEGE.set(i, []);
+    for (const j of neighbors(i)) {
+      if (j < i || !SECTORS[j].legacy) continue;
+      if (!LEGE.has(j)) LEGE.set(j, []);
+      if (i === CORE_SECTOR || j === CORE_SECTOR) {
+        const other = i === CORE_SECTOR ? j : i;
+        if (!coreOpen || other === START_SECTOR - GW /*SIGNAL: 균열 남쪽은 열리지 않음*/) continue;
+      }
+      const r = ridgeInfo(i, j);
+      let pts;
+      if (!r) pts = [boundaryPoint(i, j, 0)];
+      else if (!r[2]) continue;
+      else pts = r[2].map(off => boundaryPoint(i, j, off));
+      for (const p of pts) { LEGE.get(i).push({ to: j, p }); LEGE.get(j).push({ to: i, p }); }
     }
-    const r = ridgeInfo(i, j);
-    let pts;
-    if (!r) pts = [boundaryPoint(i, j, 0)];
-    else if (!r[2]) continue;
-    else pts = r[2].map(off => boundaryPoint(i, j, off));
-    for (const p of pts) { SGRAPH[i].push({ to: j, p }); SGRAPH[j].push({ to: i, p }); }
   }
   // 터널 (발견한 경우)
   for (const t in TUNNEL_NAME) {
     if (!S.tunnels[t]) continue;
     const ends = G.poi.filter(p => p.k === 'tunnel' && p.id === t);
     if (ends.length !== 2) continue;
-    SGRAPH[ends[0].sec].push({ to: ends[1].sec, p: ends[0], tunnel: ends[1] });
-    SGRAPH[ends[1].sec].push({ to: ends[0].sec, p: ends[1], tunnel: ends[0] });
+    LEGE.get(ends[0].sec).push({ to: ends[1].sec, p: ends[0], tunnel: ends[1] });
+    LEGE.get(ends[1].sec).push({ to: ends[0].sec, p: ends[1], tunnel: ends[0] });
   }
 }
 // 두 지점 사이의 영토 단위 경로(다익스트라). 경유점 배열을 돌려준다. noTunnel: 요새용
-function routeBetween(x0, y0, x1, y1, noTunnel) {
-  const s = sectorAt(x0, y0), t = sectorAt(x1, y1);
+// partial: 상한 안에 닿지 못하면 목표에 가장 가까이 간 곳까지의 경로 + 목표 (먼 목표 안내용)
+function routeBetween(x0, y0, x1, y1, noTunnel, maxN, partial) {
+  const s = sectorIdx(x0, y0), t = sectorIdx(x1, y1); ensureMeta(s); ensureMeta(t);
   if (s === t) return [{ x: x1, y: y1 }];
-  // 이진 힙 다익스트라 (900개 영토 전체 선형 탐색 대신 — 경로 안내가 자주 호출해도 끊기지 않게)
-  const N = SECTORS.length, dist_ = new Array(N).fill(Infinity), prev = new Array(N).fill(null), pos = new Array(N).fill(null), done = new Array(N).fill(false);
-  dist_[s] = 0; pos[s] = { x: x0, y: y0 };
-  const hp = [[0, s]], hpush = (d, i) => { hp.push([d, i]); let k = hp.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (hp[p][0] <= hp[k][0]) break; [hp[p], hp[k]] = [hp[k], hp[p]]; k = p; } };
+  // A* (영토 단위, 휴리스틱 = 직선 거리). 25만 칸 배열 대신 Map 을 쓴다 — 탐색한 칸만 만든다
+  const dist_ = new Map(), prev = new Map(), pos = new Map(), done = new Set();
+  dist_.set(s, 0); pos.set(s, { x: x0, y: y0 });
+  const H = (x, y) => Math.hypot(x - x1, y - y1);
+  const hp = [[H(x0, y0), s]], hpush = (d, i) => { hp.push([d, i]); let k = hp.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (hp[p][0] <= hp[k][0]) break; [hp[p], hp[k]] = [hp[k], hp[p]]; k = p; } };
   const hpop = () => { const top = hp[0], last = hp.pop(); if (hp.length) { hp[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < hp.length && hp[l][0] < hp[m][0]) m = l; if (r < hp.length && hp[r][0] < hp[m][0]) m = r; if (m === k) break; [hp[m], hp[k]] = [hp[k], hp[m]]; k = m; } } return top; };
+  let n = 0, best = s, bestH = H(x0, y0); const cap = maxN || 60000;
   for (;;) {
-    if (!hp.length) break;
+    if (!hp.length || n++ > cap) break;
     const u = hpop()[1];
-    if (done[u]) continue;
+    if (done.has(u)) continue;
     if (u === t) break;
-    done[u] = true;
+    done.add(u);
+    if (partial) { const q = pos.get(u), h = H(q.x, q.y); if (h < bestH) { bestH = h; best = u; } }
+    const pu = pos.get(u), du = dist_.get(u);
     for (const e of SGRAPH[u]) {
       if (noTunnel && e.tunnel) continue;
       const exit = e.tunnel ? e.tunnel : e.p;
-      const c = dist_[u] + dist(pos[u].x, pos[u].y, e.p.x, e.p.y) + (e.tunnel ? 200 : 0);
-      if (c < dist_[e.to]) { dist_[e.to] = c; prev[e.to] = { from: u, e }; pos[e.to] = { x: exit.x, y: exit.y }; hpush(c, e.to); }
+      const c = du + dist(pu.x, pu.y, e.p.x, e.p.y) + (e.tunnel ? 200 : 0);
+      if (c < (dist_.has(e.to) ? dist_.get(e.to) : Infinity)) { dist_.set(e.to, c); prev.set(e.to, { from: u, e }); pos.set(e.to, { x: exit.x, y: exit.y }); hpush(c + H(exit.x, exit.y), e.to); }
     }
   }
-  if (!prev[t]) return null;
+  let end = t;
+  if (!prev.has(t)) { if (!partial || best === s) return null; end = best; }
   const pts = [{ x: x1, y: y1 }];
-  for (let v = t; prev[v]; v = prev[v].from) { const e = prev[v].e; if (e.tunnel) pts.push({ x: e.tunnel.x, y: e.tunnel.y, tunnelExit: true }); pts.push({ x: e.p.x, y: e.p.y, tunnel: !!e.tunnel }); }
+  for (let v = end; prev.has(v); v = prev.get(v).from) { const e = prev.get(v).e; if (e.tunnel) pts.push({ x: e.tunnel.x, y: e.tunnel.y, tunnelExit: true }); pts.push({ x: e.p.x, y: e.p.y, tunnel: !!e.tunnel }); }
   return pts.reverse();
 }
 // ---------- 경로 안내 (내비게이션) ----------
@@ -339,7 +368,7 @@ function guideUpdate(tr, rdt) {
   if (!tr || tr.x === undefined) { G.guide = null; G.trRoute = null; return null; }
   const ps = sectorAt(P.x, P.y), key = Math.round(tr.x) + ',' + Math.round(tr.y);
   g.t = (g.t || 0) - rdt; g.lt = (g.lt || 0) - rdt;
-  if (g.key !== key || g.ps !== ps || g.t <= 0 || !g.far) { g.key = key; g.ps = ps; g.t = 3; g.far = routeBetween(P.x, P.y, tr.x, tr.y) || [{ x: tr.x, y: tr.y }]; g.lt = 0; }
+  if (g.key !== key || g.ps !== ps || g.t <= 0 || !g.far) { g.key = key; g.ps = ps; const fr = Math.max(Math.abs(tr.x - P.x), Math.abs(tr.y - P.y)) > 60 * SECT; g.t = fr ? 6 : 3; g.far = (fr ? routeBetween(P.x, P.y, tr.x, tr.y, false, 3000, true) : routeBetween(P.x, P.y, tr.x, tr.y)) || [{ x: tr.x, y: tr.y }]; g.lt = 0; }
   // 다음 경유점까지 지형 경로 (0.5초마다 또는 많이 움직였을 때)
   const wp = g.far[0], moved = !g.lp || d2(P.x, P.y, g.lx, g.ly) > 120 * 120;
   if ((g.lt <= 0 || moved) && wp) {
@@ -380,22 +409,59 @@ function drawGuideArrow(c) {
 function routeLength(pts, x0, y0) { let L = 0, px = x0, py = y0; for (const p of pts) { if (!p.tunnelExit) L += dist(px, py, p.x, p.y); px = p.x; py = p.y; } return L; }
 
 // ---------- 전장의 안개 ----------
-const FOGC = 250, FOGN = WORLD / FOGC; // 120×120
-G.fog = new Uint8Array(FOGN * FOGN);
-function fogLoad() { G.fog.fill(0); const s = S.fog || ''; for (let i = 0; i < s.length && i < G.fog.length; i++) G.fog[i] = s.charCodeAt(i) === 49 ? 1 : 0; G.fogDirty = true; }
-function fogSave() { let s = ''; for (let i = 0; i < G.fog.length; i++) s += G.fog[i] ? '1' : '0'; S.fog = s; }
+// 영토마다 8×8 칸(250 단위) 비트로 기억한다 (1,000,000 세계 전체 격자를 들고 있지 않는다).
+// 다 밝혀진 영토는 FOG_FULL. 화면용 안개 그림은 길찾기 창(64000²)만큼만 256×256 캔버스로 유지한다.
+const FOGC = 250, FOGK = SECT / FOGC, FOG_FULL = 1, FOGWN = NAVWIN / FOGC;
+G.fogS = new Map();
+function fogLoad() {
+  G.fogS.clear(); const f = S.fog;
+  if (f && typeof f === 'object') for (const k in f) { const v = f[k]; if (v === 'F') G.fogS.set(+k, FOG_FULL); else if (typeof v === 'string' && v.length === 16) { const b = new Uint8Array(64); for (let q = 0; q < 16; q++) { const h = parseInt(v[q], 16); for (let t = 0; t < 4; t++) b[q * 4 + t] = (h >> t) & 1; } G.fogS.set(+k, b); } }
+  G.fogDirty = true; G.fogWDirty = true; if (typeof fogWinRedraw === 'function') fogWinRedraw();
+}
+function fogSave() {
+  const o = {};
+  for (const [k, v] of G.fogS) { if (v === FOG_FULL) { o[k] = 'F'; continue; } let s = ''; for (let q = 0; q < 16; q++) s += ((v[q * 4] | v[q * 4 + 1] << 1 | v[q * 4 + 2] << 2 | v[q * 4 + 3] << 3)).toString(16); o[k] = s; }
+  S.fog = o;
+}
+const fogBit = (x, y) => (((y % SECT) / FOGC) | 0) * FOGK + (((x % SECT) / FOGC) | 0);
+function fogSetCell(x, y) { // 칸 하나 밝히기. 바뀌면 true
+  const i = sectorIdx(x, y); let v = G.fogS.get(i);
+  if (v === FOG_FULL) return false;
+  if (!v) { v = new Uint8Array(64); G.fogS.set(i, v); G.fogWDirty = true; }
+  const b = fogBit(x, y); if (v[b]) return false;
+  v[b] = 1; let all = true; for (let q = 0; q < 64; q++) if (!v[q]) { all = false; break; }
+  if (all) G.fogS.set(i, FOG_FULL);
+  if (S.sectors[i] === undefined) ensureSector(i); S.sectors[i].seen = true;
+  if (G.fogWin && x >= NWX && y >= NWY && x < NWX + NAVWIN && y < NWY + NAVWIN) G.fogWinX.clearRect(((x - NWX) / FOGC) | 0, ((y - NWY) / FOGC) | 0, 1, 1);
+  return true;
+}
 function revealCircle(x, y, r) {
   let ch = false;
-  const x0 = clamp(((x - r) / FOGC) | 0, 0, FOGN - 1), x1 = clamp(((x + r) / FOGC) | 0, 0, FOGN - 1), y0 = clamp(((y - r) / FOGC) | 0, 0, FOGN - 1), y1 = clamp(((y + r) / FOGC) | 0, 0, FOGN - 1);
+  const x0 = Math.max(0, Math.floor((x - r) / FOGC)), x1 = Math.min(WORLD / FOGC - 1, Math.floor((x + r) / FOGC)), y0 = Math.max(0, Math.floor((y - r) / FOGC)), y1 = Math.min(WORLD / FOGC - 1, Math.floor((y + r) / FOGC));
   for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) {
-    const i = cy * FOGN + cx; if (G.fog[i]) continue;
-    if (d2((cx + 0.5) * FOGC, (cy + 0.5) * FOGC, x, y) < (r + FOGC * 0.5) ** 2) { G.fog[i] = 1; ch = true; S.sectors[sectorAt((cx + 0.5) * FOGC, (cy + 0.5) * FOGC)].seen = true; }
+    const px = (cx + 0.5) * FOGC, py = (cy + 0.5) * FOGC;
+    if (d2(px, py, x, y) < (r + FOGC * 0.5) ** 2 && fogSetCell(px, py)) ch = true;
   }
   if (ch) G.fogDirty = true;
   return ch;
 }
-function revealSector(i) { const o = sectorOrigin(i); for (let y = 0; y < SECT; y += FOGC) for (let x = 0; x < SECT; x += FOGC) revealCircle(o.x + x + FOGC / 2, o.y + y + FOGC / 2, 10); S.sectors[i].seen = true; }
-const fogged = (x, y) => !G.fog[clamp((y / FOGC) | 0, 0, FOGN - 1) * FOGN + clamp((x / FOGC) | 0, 0, FOGN - 1)];
+function revealSector(i) { if (S.sectors[i] === undefined) ensureSector(i); if (!G.fogS.has(i)) G.fogWDirty = true; G.fogS.set(i, FOG_FULL); S.sectors[i].seen = true; G.fogDirty = true; if (G.fogWin) { const o = sectorOrigin(i); if (o.x >= NWX && o.y >= NWY && o.x < NWX + NAVWIN && o.y < NWY + NAVWIN) G.fogWinX.clearRect((o.x - NWX) / FOGC, (o.y - NWY) / FOGC, FOGK, FOGK); } }
+const fogged = (x, y) => { if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return true; const v = G.fogS.get(sectorIdx(x, y)); if (!v) return true; if (v === FOG_FULL) return false; return !v[fogBit(x, y)]; };
+const sectorKnown = i => G.fogS.has(i);
+// 화면 안개: 창 크기 캔버스(1px = 250 단위)
+function fogWinRedraw() {
+  if (typeof document === 'undefined') return;
+  if (!G.fogWin) { G.fogWin = document.createElement('canvas'); G.fogWin.width = G.fogWin.height = FOGWN; G.fogWinX = G.fogWin.getContext('2d'); }
+  const g = G.fogWinX; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, FOGWN, FOGWN); g.fillStyle = 'rgba(8,6,10,0.92)'; g.fillRect(0, 0, FOGWN, FOGWN);
+  for (let sy = NWY; sy < NWY + NAVWIN; sy += SECT) for (let sx = NWX; sx < NWX + NAVWIN; sx += SECT) {
+    if (sx < 0 || sy < 0 || sx >= WORLD || sy >= WORLD) continue;
+    const v = G.fogS.get(sectorIdx(sx, sy)); if (!v) continue;
+    const px = (sx - NWX) / FOGC, py = (sy - NWY) / FOGC;
+    if (v === FOG_FULL) { g.clearRect(px, py, FOGK, FOGK); continue; }
+    for (let q = 0; q < 64; q++) if (v[q]) g.clearRect(px + q % FOGK, py + ((q / FOGK) | 0), 1, 1);
+  }
+}
+function fogCanvas() { if (!G.fogWin) fogWinRedraw(); return G.fogWin; }
 function scanRadius() { return (900 + 250 * ((S.story && S.story.scan) || 0)) * (RS('deepscan') ? 1.5 : 1); }
 function updateFog(dt) {
   G.fogT = (G.fogT || 0) - dt; if (G.fogT > 0) return; G.fogT = 0.3;
@@ -429,7 +495,7 @@ function saveGame(silent) {
   if (keep && G.dg) { const en = dungeonPoi(G.dg.id); P.x = en.x; P.y = en.y + 90; S.track = G.dgStash ? G.dgStash.track : null; }
   else if (keep) { P.x = G.ib.back.x; P.y = G.ib.back.y; }
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(S, (k, v) => (k[0] === '_' ? undefined : v)));
+    localStorage.setItem(SAVE_KEY, JSON.stringify(S, function (k, v) { if (k[0] === '_') return undefined; if (k === 'sectors' && this === S) return owSectorsForSave(); return v; }));
     if (keep) { P.x = keep[0]; P.y = keep[1]; S.track = keep[2]; }
     if (!silent) G.savedFlash = 2;
     return true;
@@ -451,7 +517,13 @@ function loadGame() {
       try { if (!localStorage.getItem(SAVE_KEY + '_v3_backup')) localStorage.setItem(SAVE_KEY + '_v3_backup', raw); } catch (e) { }
       d = migrateV3(d);
     }
+    if (d.v === 4) { // 30×30 → 1,000,000 세계: 백업 후 변환 (실패하면 원본 그대로 두고 불러오지 않는다)
+      try { if (!localStorage.getItem(SAVE_KEY + '_v4_backup')) localStorage.setItem(SAVE_KEY + '_v4_backup', raw); } catch (e) { }
+      d = migrateV4(d);
+    }
     if (d.v !== SAVE_VERSION) return false;
+    d.sectors = secStoreFrom(d.sectors);
+    d.sectors.forEach((s, i) => ensureMeta(i)); // 저장된 새 세계 영토의 메타
     S = d; normalizeSave(); return true;
   } catch (e) { console.error(e); return false; }
 }
@@ -472,7 +544,7 @@ function migrateV1(d) {
       return os;
     }
     // 새 영토는 v3 좌표로 만들어지므로 v2 좌표로 되돌려 둔다 (이어서 v2→v3 변환이 다시 옮긴다)
-    const ns = genSector(SI(k), rng, m), p = q => q && (q.x -= CORE_OX, q.y -= CORE_OX);
+    const ns = genSector(SI(k), rng, m), p = q => q && (q.x -= CORE_OXX, q.y -= CORE_OXY);
     p(ns.site); ns.nests.forEach(p); ns.caches.forEach(p); p(ns.survivor); p(ns.outpost);
     return ns;
   });
@@ -550,14 +622,15 @@ function migrateV3(d) {
     if (typeof o.tx === 'number' && typeof o.ty === 'number') { o.tx += OFF; o.ty += OFF; }
     for (const k in o) if (o[k] && typeof o[k] === 'object') deep(o[k], depth + 1);
   };
-  const remap = j => (typeof j === 'number' && j >= 0 && j < 225) ? S15(j) : j;
-  // 영토
+  const remap = j => (typeof j === 'number' && j >= 0 && j < 225) ? S15L(j) : j; // 결과는 v4 (30×30 지역 번호 · 지역 좌표) — 이어서 migrateV4 가 새 세계로 옮긴다
+  // 영토 (새로 만든 영토는 이미 전역 좌표라 _g 표시 — migrateV4 가 다시 옮기지 않는다)
   const rng = mulberry32(((d.seed || 1) ^ 0x3c6ef372) >>> 0), old = d.sectors || [];
-  d.sectors = SECTORS.map((m, i) => {
-    const s = m.k15 !== undefined ? old[m.k15] : null;
-    if (s) { deep(s); return s; }
-    return genSector(i, rng, m);
-  });
+  d.sectors = [];
+  for (let li = 0; li < LGN * LGN; li++) {
+    const i = LIi(li), m = SECTORS[i], s = m.k15 !== undefined ? old[m.k15] : null;
+    if (s) { deep(s); d.sectors.push(s); continue; }
+    const ns = genSector(i, rng, m); ns._g = true; d.sectors.push(ns);
+  }
   // 바깥 세계 좌표를 가진 모든 하위 트리
   deep(d.player); deep(d.fortress); deep(d.structs); deep(d.cmd); deep(d.merchant); deep(d.track);
   deep(d.ground); deep(d.lootBags); deep(d.story); deep(d.wev); deep(d.colony);
@@ -573,7 +646,7 @@ function migrateV3(d) {
   if (d.landmarksSeen) { const n = {}; for (const k in d.landmarksSeen) n[remap(+k)] = d.landmarksSeen[k]; d.landmarksSeen = n; }
   // 안개: 120×120 → 240×240 의 칸 56~175
   if (d.fog && d.fog.length === 14400) {
-    const N = WORLD / FOGC, a = new Array(N * N).fill('0'), o = OFF / FOGC;
+    const N = 240, a = new Array(N * N).fill('0'), o = OFF / FOGC;
     for (let y = 0; y < 120; y++) for (let x = 0; x < 120; x++) a[(y + o) * N + x + o] = d.fog[y * 120 + x];
     d.fog = a.join('');
   } else d.fog = '';
@@ -581,6 +654,59 @@ function migrateV3(d) {
   d._migrated = true;
   d.log = d.log || [];
   d.log.unshift({ t: Math.floor(d.time || 0), text: '세계가 확장되었다: 영토 225 → 900 (30×30). 기존 세계는 중앙에 그대로 보존되었고, 바깥으로 미개척 변경이 열렸다.', kind: 'good' });
+  return d;
+}
+// v4(30×30, 60000) → v5(500×500, 1,000,000): 이전 세계 전체를 에스카르 남부 착륙 개척지(LOX, LOY)에 그대로 옮긴다.
+//  · 좌표: 이전 세계 범위(0~60000)에 있는 모든 {x,y} · tx/ty · [x,y](linkPos) 에 +LOX/+LOY
+//  · 영토 번호: 지역 번호 li → 전역 번호 LIi(li) (값 · 객체 키 · 'id:번호' 키 모두)
+//  · 영토 상태 배열 → 희소 객체 { 전역 번호: 상태 } · 안개 240×240 문자열 → 영토별 8×8 비트
+//  · 장비 · 가방 · 연구 · 설계도 · 이야기 진행 · 1장 선택 · 설정은 좌표가 없으므로 손대지 않는다
+function migrateV4(d) {
+  const OLDW = LGN * SECT, seen = new Set();
+  const inOld = (x, y) => x >= -60 && x <= OLDW + 60 && y >= -60 && y <= OLDW + 60;
+  const mv = o => { if (o && typeof o.x === 'number' && typeof o.y === 'number' && !seen.has(o) && !o._g && inOld(o.x, o.y)) { seen.add(o); o.x += LOX; o.y += LOY; } };
+  const deep = (o, depth = 0) => {
+    if (!o || typeof o !== 'object' || depth > 7 || o._g) return;
+    if (Array.isArray(o)) { if (o.length === 2 && typeof o[0] === 'number' && typeof o[1] === 'number') return; for (const v of o) deep(v, depth + 1); return; }
+    mv(o);
+    if (typeof o.tx === 'number' && typeof o.ty === 'number' && inOld(o.tx, o.ty)) { o.tx += LOX; o.ty += LOY; }
+    for (const k in o) if (k !== 'item' && k !== 'inv' && o[k] && typeof o[k] === 'object') deep(o[k], depth + 1);
+  };
+  const N0 = LGN * LGN, remap = j => (typeof j === 'number' && j >= 0 && j < N0) ? LIi(j) : j;
+  const remapKeys = o => { if (!o || typeof o !== 'object') return o; const n = {}; for (const k in o) n[/^\d+$/.test(k) ? remap(+k) : k] = o[k]; return n; };
+  // 영토 상태
+  const old = Array.isArray(d.sectors) ? d.sectors : [], ns = {};
+  old.forEach((s, li) => { if (!s) return; deep(s); delete s._g; if (s.outpost) { if (typeof s.outpost.sec === 'number') s.outpost.sec = remap(s.outpost.sec); } ns[LIi(li)] = s; });
+  d.sectors = ns;
+  // 좌표를 가진 모든 하위 트리 (inv 의 아이템은 좌표가 없다)
+  deep(d.player); deep(d.fortress); deep(d.structs); deep(d.cmd); deep(d.merchant); deep(d.track);
+  deep(d.ground); deep(d.lootBags); deep(d.story); deep(d.wev); deep(d.colony); deep(d.dungeon); deep(d.bases); deep(d.recruit); deep(d.dd); deep(d.queen); deep(d.bldPos);
+  if (d.fortress && Array.isArray(d.fortress.route)) d.fortress.route = []; // 경로는 다시 계산
+  if (d.linkPos) { const n = {}; for (const k in d.linkPos) { const v = d.linkPos[k], m = /^(.*):(\d+)$/.exec(k); const nk = m ? m[1] + ':' + remap(+m[2]) : k; n[nk] = Array.isArray(v) && inOld(v[0], v[1]) ? [v[0] + LOX, v[1] + LOY] : v; } d.linkPos = n; }
+  // 영토 번호 참조
+  if (d.colony) { for (const r of d.colony.residents || []) if (r.home !== 'f') r.home = remap(r.home); for (const sc of d.colony.scouts || []) sc.sec = remap(sc.sec); }
+  if (d.merchant) d.merchant.sec = remap(d.merchant.sec);
+  if (d.wev) for (const e of d.wev.list || []) { e.sec = remap(e.sec); e.from = remap(e.from); e.to = remap(e.to); }
+  if (d.story && typeof d.story.baseSec === 'number') d.story.baseSec = remap(d.story.baseSec);
+  d.landmarksSeen = remapKeys(d.landmarksSeen);
+  if (d.dd) { d.dd.neg = remapKeys(d.dd.neg); d.dd.nc = remapKeys(d.dd.nc); if (d.dd.off) { d.dd.off.src = remap(d.dd.off.src); if (d.dd.off.tg) d.dd.off.tg.sec = remap(d.dd.off.tg.sec); } }
+  if (d.dungeon && d.dungeon.pos) for (const k in d.dungeon.pos) { const p = d.dungeon.pos[k]; if (p) p.sec = remap(p.sec); }
+  for (const b of d.bases || []) b.sec = remap(b.sec);
+  if (d.recruit) { for (const k of ['firstOutpostBuilt', 'recruitmentClaimed', 'recruitmentGenerated']) d.recruit[k] = remapKeys(d.recruit[k]); for (const w of d.recruit.walkers || []) w.sec = remap(w.sec); }
+  // 안개: 240×240 (1칸 250) → 영토별 8×8
+  const fo = {};
+  if (typeof d.fog === 'string' && d.fog.length === 240 * 240) {
+    for (let li = 0; li < N0; li++) {
+      const gx = li % LGN, gy = (li / LGN) | 0; let any = 0, all = 1, hex = '';
+      for (let q = 0; q < 16; q++) { let nib = 0; for (let t = 0; t < 4; t++) { const b = q * 4 + t, cx = b % 8, cy = (b / 8) | 0; const on = d.fog[(gy * 8 + cy) * 240 + gx * 8 + cx] === '1' ? 1 : 0; nib |= on << t; any |= on; if (!on) all = 0; } hex += nib.toString(16); }
+      if (any) fo[LIi(li)] = all ? 'F' : hex;
+    }
+  }
+  d.fog = fo;
+  d.v = 5;
+  d._migrated = true;
+  d.log = d.log || [];
+  d.log.unshift({ t: Math.floor(d.time || 0), text: '세계 재구축: 이전 세계(30×30)는 에스카르 대륙 남부의 착륙 개척지로 그대로 보존되었다. 그 바깥으로 두 대륙과 중앙해가 열렸다.', kind: 'good' });
   return d;
 }
 // 누락 필드 보정 (구버전·부분 저장 대비)
@@ -667,8 +793,8 @@ function worldTick() {
   S.sectors.forEach((s, i) => {
     if (i === CORE_SECTOR || s.owner !== 'enemy' || s.threat < 70 || Math.random() > 0.06 * growth) return;
     const cand = SGRAPH[i].map(e => e.to).filter(j => {
-      const o = S.sectors[j];
-      if (j === CORE_SECTOR || o.owner === 'enemy' || j === fs) return false;
+      const o = secS(j);
+      if (j === CORE_SECTOR || o.owner === 'enemy' || o.owner === 'sea' || SECTORS[j].city || j === fs) return false;
       if (o.outpost && o.outpost.state === 'active') return false;
       if (S.story.ending === 'C' && o.owner === 'player') return false;
       return true;
@@ -695,7 +821,7 @@ function raidTargets() {
   const t = [{ kind: 'fort', obj: S.fortress, w: 3, sec: fsec }];
   S.sectors.forEach((s, i) => {
     if (s.outpost && s.outpost.state === 'active') {
-      const th = Math.max(0, ...SGRAPH[i].map(e => S.sectors[e.to].owner === 'enemy' ? S.sectors[e.to].threat : 0));
+      const th = Math.max(0, ...SGRAPH[i].map(e => secS(e.to).owner === 'enemy' ? secS(e.to).threat : 0));
       if (th > 15) t.push({ kind: 'outpost', obj: s.outpost, w: th / 15, sec: i });
     }
   });
@@ -725,7 +851,7 @@ function updateRaids(dt) {
     if (S.raidT < 45) S.raidT = 45; // 불러온 직후 등: 최소 경고 시간
     const ts = raidTargets(); const ws = {}; ts.forEach((t, i) => ws[i] = t.w);
     const tg = ts[+wpick(ws)];
-    const nb = SGRAPH[tg.sec].map(e => e.to).filter(j => S.sectors[j].owner === 'enemy' && j !== CORE_SECTOR);
+    const nb = SGRAPH[tg.sec].map(e => e.to).filter(j => secS(j).owner === 'enemy' && j !== CORE_SECTOR);
     let ang, th, from = tg.sec;
     if (nb.length) { nb.sort((a, b) => S.sectors[b].threat - S.sectors[a].threat); from = nb[0]; const c = sectorCenter(nb[0]); ang = Math.atan2(c.y - tg.obj.y, c.x - tg.obj.x); th = S.sectors[nb[0]].threat; }
     else { ang = rand(0, TAU); th = 15 + minutes(); }
@@ -817,7 +943,7 @@ function safeNodes() {
 function nodesConnected(a, b) {
   if (S.story.ending === 'B') return true; // 재구축: 공명망으로 모든 거점 연결
   const fs = sectorAt(S.fortress.x, S.fortress.y);
-  const ok = i => S.sectors[i].owner === 'player' || i === fs;
+  const ok = i => (S.sectors[i] && S.sectors[i].owner === 'player') || i === fs;
   if (!ok(a.sec) || !ok(b.sec)) return false;
   const seen = new Set([a.sec]), q = [a.sec];
   while (q.length) { const u = q.shift(); if (u === b.sec) return true; for (const e of SGRAPH[u]) if (!seen.has(e.to) && ok(e.to)) { seen.add(e.to); q.push(e.to); } }

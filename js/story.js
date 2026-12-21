@@ -283,7 +283,7 @@ function relayDone(k) {
   jDoc(R.name + ' 로그', R.lore, '중계 장치');
   if (k === 'city') {
     st.flags.hiddenRuins = true;
-    const cand = S.sectors.map((s, i) => i).filter(i => i !== CORE_SECTOR && !SECTORS[i].start);
+    const cand = S.sectors.map((s, i) => i).filter(i => i !== CORE_SECTOR && SECTORS[i].legacy && !SECTORS[i].start);
     for (let n = 0; n < 4; n++) { const i = pick(cand), c = sectorCenter(i); for (let t = 0; t < 20; t++) { const x = c.x + rand(-700, 700), y = c.y + rand(-700, 700); if (navAt(x, y) === 0 && !hazAt(x, y, 40)) { S.sectors[i].caches.push({ x, y, done: false, hidden: true }); revealCircle(x, y, 200); break; } } }
     radio('lumen', '잔향탑 기록 재생 중… 지휘관, 이건… 파동의 첫 진원지는 우리 공명망의 제어 신호였습니다. 인간이 만든 시스템이 심연을 깨웠다는 뜻입니다.');
   }
@@ -402,7 +402,7 @@ function applyEnding(k) {
   st.journal.choices.push({ t: Math.floor(S.time), key: 'ending:' + k, text: `엔딩 ${k} · ${ENDINGS[k].name}을(를) 선택했다` });
   jMain(`엔딩 ${k} · ${ENDINGS[k].name}`, ENDINGS[k].desc + ' 세계는 계속된다.');
   if (k === 'A') { radio('ivel', '…끊었군. 고맙다. 이제 이 땅은 천천히 조용해질 거다.'); radio('lumen', '망이 끊어졌습니다. 저도 많은 것을 잊겠지만, 지휘관은 기억하겠습니다.'); st.scan = 0; }
-  if (k === 'B') { for (let i = 0; i < SECTORS.length; i++) revealSector(i); radio('ember', '망이 다시 살아났다! 모든 거점이 연결됐다!'); radio('lumen', '이제 이 망은 ORPHEUS 가 아니라 우리 것입니다. 책임도 함께.'); }
+  if (k === 'B') { forSectors(i => revealSector(i)); for (const c of ATLAS.CITIES) { S.atlasKnown = S.atlasKnown || {}; S.atlasKnown[c.id] = 1; } radio('ember', '망이 다시 살아났다! 모든 거점이 연결됐다!'); radio('lumen', '이제 이 망은 ORPHEUS 가 아니라 우리 것입니다. 책임도 함께.'); }
   if (k === 'C') { radio('lumen', '군락의 신호와 우리의 신호가 같은 망을 나눠 씁니다. 그들은 더 이상 우리 땅으로 번지지 않을 겁니다.'); radio('harin', '아버지가 원했던 게 이거였을지도 몰라요.'); }
   logEvent(`엔딩 「${ENDINGS[k].name}」 — 세계에 영구적인 변화가 적용되었다. 자유 플레이 계속.`, 'good');
   saveGame(true);

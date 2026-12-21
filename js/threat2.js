@@ -38,20 +38,19 @@ function ddEliteBonus() { return Math.min(0.05, (G.ddLv || 0) * 0.01); }
 function ddTick() {
   if (!S.dd) ddNormalize();
   const d = S.dd, fs = sectorAt(S.fortress.x, S.fortress.y);
-  const ours = i => i === fs || S.sectors[i].owner === 'player' || (S.sectors[i].outpost && S.sectors[i].outpost.state === 'active');
+  const ours = i => { const q = S.sectors[i]; return i === fs || (!!q && (q.owner === 'player' || (q.outpost && q.outpost.state === 'active'))); };
   // 아군 영토와 맞닿은 둥지를 방치하면 누적된다
   d.nc = d.nc || {};
-  for (let i = 0; i < S.sectors.length; i++) {
-    const s = S.sectors[i];
+  S.sectors.forEach((s, i) => {
     if (d.neg[i]) { // 둥지를 일부라도 부수면 그 비율만큼 누적이 줄어든다
       const n = s.nests.filter(q => q.alive).length, was = d.nc[i];
       if (was !== undefined && n < was) d.neg[i] = Math.max(0, d.neg[i] * n / was - 30);
       d.nc[i] = n;
     } else if (d.nc[i] !== undefined) delete d.nc[i];
-    if (i === CORE_SECTOR || s.owner !== 'enemy' || !s.nests.some(n => n.alive)) { if (d.neg[i]) { d.neg[i] -= 15; if (d.neg[i] <= 0) delete d.neg[i]; } continue; }
+    if (i === CORE_SECTOR || s.owner !== 'enemy' || !s.nests.some(n => n.alive)) { if (d.neg[i]) { d.neg[i] -= 15; if (d.neg[i] <= 0) delete d.neg[i]; } return; }
     if (s.threat >= 40 && SGRAPH[i].some(e => ours(e.to))) d.neg[i] = (d.neg[i] || 0) + 5;
     else if (d.neg[i]) { d.neg[i] -= 2.5; if (d.neg[i] <= 0) delete d.neg[i]; }
-  }
+  });
   const lv = ddLevel();
   if (G.ddLv !== undefined && lv > G.ddLv) notify(`군락 경계 등급 상승: ${DD_LVL_NAME[lv]} — 습격이 커지고 정예가 늘어난다`, 'warn');
   G.ddLv = lv;
