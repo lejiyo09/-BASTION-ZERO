@@ -1,0 +1,40 @@
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1366, height: 768 } });
+  const errs = []; p.on('pageerror', e => errs.push(e.message + ' ' + (e.stack || '').split('\n')[1])); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().split('\n').slice(0, 2).join(' ')); });
+  await p.goto((process.env.BZ_URL || 'http://localhost:8765') + '/index.html'); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(800);
+  await p.click('#newbtn'); await p.click('#wcards .card >> nth=0', { timeout: 800 }).catch(() => {}); await p.waitForTimeout(1200); await p.click('#helpclose').catch(() => {});
+  const E = (s, a) => p.evaluate(s, a);
+  await E(() => { S.story.ch = 1; S.player.hp = 1e6; G.ps.maxhp = 1e6; S.scrap = 9000; S.res.alloy = 80; S.res.crystal = 40; S.fortress.hp = 1e6; const t = document.querySelector('#tutor'); if (t) t.style.display = 'none'; });
+  // ---- vehicle ----
+  await E(() => { vehAct('vehOut'); S.player.x = S.veh.x; S.player.y = S.veh.y; }); await p.keyboard.press('k'); await p.waitForTimeout(200);
+  await E(() => { for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; spawnEnemy('swarm', S.player.x + 300 + Math.cos(a) * 200, S.player.y + Math.sin(a) * 200, 20, false); } spawnEnemy('flyer', S.player.x - 250, S.player.y, 20, false); S.veh.cargo = { alloy: 2, bio: 1, crystal: 1 }; });
+  const k0 = await E(() => S.codex.swarm ? S.codex.swarm.kills || 0 : 0);
+  await p.keyboard.down('d'); await p.waitForTimeout(1600); await p.keyboard.up('d');
+  await p.screenshot({ path: 'd2_drive.png' });
+  await p.waitForTimeout(2500);
+  console.log('veh', await E(k0 => JSON.stringify({ drive: G.drive, hp: Math.round(S.veh.hp), max: vehMaxHp(), kills: (S.codex.swarm.kills || 0) - k0, flyerKills: S.codex.flyer && S.codex.flyer.kills, alive: G.enemies.filter(e => !e.dead && (e.type === 'swarm' || e.type === 'flyer')).length }), k0));
+  await E(() => { S.veh.hp = 120; }); await p.waitForTimeout(600); await p.screenshot({ path: 'd2_damaged.png' });
+  await p.keyboard.press('k');
+  await E(() => { S.player.x = S.fortress.x; S.player.y = S.fortress.y; openPanel('fort'); }); await p.waitForTimeout(300);
+  console.log('panel', await E(() => /차량 개조/.test(document.getElementById('panel').innerText) && /지붕 기관총 Lv/.test(document.getElementById('panel').innerText)));
+  await E(() => { civAct('vehUp:armor'); civAct('vehUp:gun'); civAct('vehUp:gun'); }); console.log('up', await E(() => JSON.stringify({ up: S.veh.up, max: vehMaxHp(), gun: vehGunLv(), scrap: S.scrap })));
+  await E(() => closePanel());
+  // ---- deep ----
+  await E(() => { S.deep.gear = { kit: 1, suit: 1, sub: 1, abyss: 1 }; S.deep.hull = 520; const s = ATLAS.SITES.deepobs; civAct('deepDive', 'freeport|sub'); S.player.x = s.x - 500; S.player.y = s.y + 400; });
+  await p.waitForTimeout(800);
+  const zid = await E(() => G.dive && G.dive.z && G.dive.z.id);
+  await E(() => { const P = S.player; for (const z of ['shelf', 'deep', 'deep', 'abyssal', 'trench']) { const a = Math.random() * TAU, e = spawnEnemy('flyer', P.x + Math.cos(a) * 260, P.y + Math.sin(a) * 260, 40, false); deepFoeSkin(e, z); } });
+  await p.waitForTimeout(2500);
+  console.log('deep', zid, await E(() => JSON.stringify({ foes: G.enemies.filter(e => e.deepK && !e.dead).map(e => e.deepK), hp: Math.round(S.player.hp) })));
+  await p.screenshot({ path: 'd3_deep.png' });
+  await E(() => { const s = ATLAS.SITES.convoy; S.player.x = s.x; S.player.y = s.y + 300; }); await p.waitForTimeout(1200); await p.screenshot({ path: 'd3_convoy.png' });
+  await E(() => { const s = ATLAS.SITES.vents; S.player.x = s.x; S.player.y = s.y + 200; }); await p.waitForTimeout(1200); await p.screenshot({ path: 'd3_vents.png' });
+  await E(() => { const s = ATLAS.SITES.sunkcity; S.player.x = s.x + 200; S.player.y = s.y + 300; }); await p.waitForTimeout(1200); await p.screenshot({ path: 'd3_city.png' });
+  await E(() => diveBuildOut()); await p.waitForTimeout(300);
+  await E(() => { const o = S.deep.outs[0]; if (o) Object.assign(o.m, { o2: 1, sonar: 1, store: 1, buoy: 1 }); S.player.y += 260; }); await p.waitForTimeout(800); await p.screenshot({ path: 'd3_out.png' });
+  await E(() => diveEnd('dock', G.dive.from)); await p.waitForTimeout(600);
+  console.log('after end', await E(() => JSON.stringify({ dive: !!G.dive, foes: G.enemies.filter(e => e.deepK && !e.dead).length })));
+  console.log('errs', errs.length, errs.slice(0, 6).join('\n'));
+  await b.close();
+})();
