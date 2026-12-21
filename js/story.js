@@ -138,7 +138,7 @@ function regionalGoals() {
   const out = [], P = pWorld(), si = sectorAt(P.x, P.y), s = S.sectors[si];
   const alive = s.nests.filter(n => n.alive);
   if (alive.length && si !== CORE_SECTOR) { let n = alive[0]; for (const x of alive) if (d2(x.x, x.y, P.x, P.y) < d2(n.x, n.y, P.x, P.y)) n = x; out.push({ tag: 'REGION', text: `군락 제거: ${SECTORS[si].name} (${alive.length})`, x: n.x, y: n.y }); }
-  else if (s.owner === 'neutral' && !(s.outpost && s.outpost.state === 'active')) out.push({ tag: 'REGION', text: `거점 건설 가능: ${SECTORS[si].name}`, x: s.site.x, y: s.site.y });
+  else if (s.owner === 'neutral' && !SECTORS[si].city && !(s.outpost && s.outpost.state === 'active')) out.push({ tag: 'REGION', text: `거점 건설 가능: ${SECTORS[si].name}`, x: s.site.x, y: s.site.y });
   // 지역 이야기: 발견한 영토의 다음 기록
   let best = null, bd = Infinity;
   for (const ls of LOCAL_STORIES) {

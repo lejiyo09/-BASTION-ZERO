@@ -22,7 +22,8 @@ function groundBiome(x0, y0) {
   const x = x0 - CORE_OXX, y = y0 - CORE_OXY; // 중앙(이전 세계) 원점 기준 노이즈 — 이전 버전과 같은 경계
   const wx = x0 + (vnoise(x / 760, y / 760, 1) - 0.5) * 300 + (vnoise(x / 230, y / 230, 3) - 0.5) * 130 + (vnoise(x / 46, y / 46, 5) - 0.5) * 34;
   const wy = y0 + (vnoise(x / 760, y / 760, 2) - 0.5) * 300 + (vnoise(x / 230, y / 230, 4) - 0.5) * 130 + (vnoise(x / 46, y / 46, 6) - 0.5) * 34;
-  return secGk(sectorAt(clamp(wx, 0, WORLD - 1), clamp(wy, 0, WORLD - 1)));
+  const gk = secGk(sectorIdx(clamp(wx, 0, WORLD - 1), clamp(wy, 0, WORLD - 1)));
+  return gk === 'sea' ? GROUND_SEA_UNDER : gk;
 }
 
 // ---------- 512 무이음 텍스처 ----------
@@ -191,6 +192,7 @@ function bakeChunk(cx, cy) {
     }
   }
   // 월드 고정 디테일 (이웃 청크의 것도 경계를 넘어 그린다)
+  const wet = bakeWater(g, x0, y0);
   g.save(); g.translate(-x0, -y0); g.lineCap = 'round'; g.lineJoin = 'round';
   for (let pass = 0; pass < 2; pass++) for (let ny = cy - 1; ny <= cy + 1; ny++) for (let nx = cx - 1; nx <= cx + 1; nx++) {
     if (nx < 0 || ny < 0 || nx >= GCN || ny >= GCN) continue;
@@ -198,6 +200,7 @@ function bakeChunk(cx, cy) {
       if (!!it.tone !== (pass === 0)) continue;
       const R = it.tone ? it.R : 70;
       if (it.x + R < x0 || it.x - R > x0 + GCH || it.y + R < y0 || it.y - R > y0 + GCH) continue;
+      if (wet && ATLAS.elev(it.x, it.y) < 0.02) continue;
       const b = groundBiome(it.x, it.y);
       if (it.tone) { const col = GROUND_TONE[b][it.lt ? 0 : 1]; g.fillStyle = rg(g, it.x, it.y, 0, it.R, [[0, col], [1, 'rgba(0,0,0,0)']]); g.fillRect(it.x - it.R, it.y - it.R, it.R * 2, it.R * 2); continue; }
       const set = GROUND_DETAIL[b]; set[Math.floor(it.k * set.length)](g, it.x, it.y, mulberry32(it.s));
@@ -205,6 +208,37 @@ function bakeChunk(cx, cy) {
   }
   g.restore();
   return cv;
+}
+// ---------- 바다 · 해안 ----------
+// 청크에 물이 닿으면 4px 표본으로 물 마스크를 만들어 얕은 물(밝음) → 깊은 물(어두움) + 파도 거품 띠를 그린다.
+// 바다 영토만 있는 청크는 표본 없이 통째로 칠한다. 반환: 물이 있었는지
+const GROUND_SEA_UNDER = 'volcano';
+let wMask, wMaskX, wTmp, wTmpX;
+function bakeWater(g, x0, y0) {
+  const ms = [[x0, y0], [x0 + GCH, y0], [x0, y0 + GCH], [x0 + GCH, y0 + GCH]].map(([x, y]) => { const i = sectorIdx(Math.min(x, WORLD - 1), Math.min(y, WORLD - 1)); ensureMeta(i); return SECTORS[i]; });
+  if (ms.every(m => !m.sea && !m.coast)) return false;
+  const N = GMN, A = new Float32Array(N * N); let any = false, all = true;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const e = ATLAS.elev(x0 + i * GMS, y0 + j * GMS); A[j * N + i] = e; if (e <= 0.02) any = true; if (e > 0) all = false; }
+  if (!any) return false;
+  if (!wMask) { wMask = document.createElement('canvas'); wMask.width = wMask.height = N; wMaskX = wMask.getContext('2d'); wTmp = document.createElement('canvas'); wTmp.width = wTmp.height = GCH; wTmpX = wTmp.getContext('2d'); }
+  const layer = (thr, soft, fill) => {
+    const img = wMaskX.createImageData(N, N), d = img.data;
+    for (let k = 0; k < N * N; k++) d[k * 4 + 3] = Math.round(clamp((thr - A[k]) / soft + 0.5, 0, 1) * 255);
+    wMaskX.putImageData(img, 0, 0);
+    wTmpX.globalCompositeOperation = 'source-over'; wTmpX.clearRect(0, 0, GCH, GCH); fill(wTmpX);
+    wTmpX.globalCompositeOperation = 'destination-in'; wTmpX.imageSmoothingEnabled = true; wTmpX.drawImage(wMask, -GMS / 2, -GMS / 2, N * GMS, N * GMS);
+    g.drawImage(wTmp, 0, 0);
+  };
+  const flat = c => x => { x.fillStyle = c; x.fillRect(0, 0, GCH, GCH); };
+  if (!all) { layer(0.02, 0.006, flat('rgba(196,178,132,0.55)')); layer(0.008, 0.004, flat('rgba(235,240,235,0.55)')); } // 모래톱 · 거품
+  layer(0, 0.003, x => { // 물: 깊이에 따라 색
+    const img = x.createImageData(GCH / 8, GCH / 8), d = img.data, M = GCH / 8;
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const e = A[Math.min(N - 1, j * 2) * N + Math.min(N - 1, i * 2)], t = clamp(-e / 0.12, 0, 1), k = (j * M + i) * 4; d[k] = 58 - 44 * t; d[k + 1] = 120 - 78 * t; d[k + 2] = 140 - 60 * t; d[k + 3] = 255; }
+    x.putImageData(img, 0, 0); x.imageSmoothingEnabled = true; x.drawImage(x.canvas, 0, 0, M, M, 0, 0, GCH, GCH);
+    const r = mulberry32((x0 * 31 + y0 * 17) | 0); x.strokeStyle = 'rgba(200,230,255,0.10)'; x.lineWidth = 2; // 잔물결
+    for (let k = 0; k < 26; k++) { const px = r() * GCH, py = r() * GCH, L = 14 + r() * 26; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + L / 2, py - 4, px + L, py); x.stroke(); }
+  });
+  return true;
 }
 function chunkGet(cx, cy, allowBake) {
   const key = cy * GCN + cx; let c = GCACHE.get(key);
@@ -227,7 +261,7 @@ function drawGround(c, v) {
     const had = GCACHE.has(cy * GCN + cx), ch = chunkGet(cx, cy, budget > 0);
     if (!had && ch) budget--;
     if (ch) { c.drawImage(ch, cx * GCH, cy * GCH, GCH + 0.6, GCH + 0.6); }
-    else { c.fillStyle = GROUND_BASE[groundBiome((cx + 0.5) * GCH, (cy + 0.5) * GCH)]; c.fillRect(cx * GCH, cy * GCH, GCH + 0.6, GCH + 0.6); }
+    else { c.fillStyle = ATLAS.elev((cx + 0.5) * GCH, (cy + 0.5) * GCH) < 0 ? '#244e68' : GROUND_BASE[groundBiome((cx + 0.5) * GCH, (cy + 0.5) * GCH)]; c.fillRect(cx * GCH, cy * GCH, GCH + 0.6, GCH + 0.6); }
   }
   // 미리 굽기: 시야 바로 바깥 한 줄 (프레임당 최대 1개, 이번 프레임에 구운 게 없을 때만)
   if (!missing) {

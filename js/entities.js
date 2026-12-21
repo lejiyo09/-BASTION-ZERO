@@ -359,15 +359,16 @@ function updatePlayer(dt) {
   sp *= ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
   P._hasteT = Math.max(0, (P._hasteT || 0) - dt);
   if (P._dash > 0) { P._dash -= dt; sp = 820; mx = P._dx; my = P._dy; if (Math.random() < 0.8) addFx('smoke', P.x, P.y, 10, 'rgba(200,190,170,0.5)'); }
-  P.x = clamp(P.x + mx * sp * dt, 20, (G.ib ? PHYS : WORLD) - 20); P.y = clamp(P.y + my * sp * dt, 20, WORLD - 20);
+  if (G.ride) { const rp = civRidePos(); if (rp) { P.x = rp.x; P.y = rp.y; } P._moving = false; P._dash = 0; } // 탑승 중: 열차 · 배와 함께 이동
+  else { P.x = clamp(P.x + mx * sp * dt, 20, (G.ib ? PHYS : WORLD) - 20); P.y = clamp(P.y + my * sp * dt, 20, WORLD - 20); }
   if (P._moving) P._lastDir = Math.atan2(my, mx);
   // 조준
   const mw = screenToWorld(INPUT.mx, INPUT.my);
   P._aim = G.mouseAim ? Math.atan2(mw.y - P.y, mw.x - P.x) : (P._lastDir ?? -Math.PI / 2);
   // 충돌: 시설, 요새, 거점
-  collide(P, 14, 'player');
+  if (!G.ride) collide(P, 14, 'player');
   // 환경 피해: 용암 · 독성 늪 · 빙판
-  if (hz && !(P._dash > 0)) {
+  if (hz && !(P._dash > 0) && !G.ride) {
     P._lavaT = (P._lavaT || 0) - dt;
     if (P._lavaT <= 0) {
       if (hz.k === 'lava') { P._lavaT = 0.4; hurtPlayer(7, 'hazard'); notifyOnce('lava', '용암 위에 서 있다! 화상 피해', 'warn'); }
@@ -734,6 +735,13 @@ function collide(o, r, mode) {
     if (dd < rr * rr) { const dl = Math.sqrt(dd) || 1; o.x = s.x + dx / dl * rr; o.y = s.y + dy / dl * rr; touched = touched || s; }
   }
   if (G.dg) return touched;
+  // 물: 지상 개체는 들어갈 수 없다 — 마지막 마른 위치로 축별 되돌림(해안을 따라 미끄러짐). 비행체 · 배 · 잠수 중은 예외
+  if (!o.air && !o.boat && !o.swim && o.x < WORLD) {
+    if (waterAt(o.x, o.y) && !civOnPier(o.x, o.y)) {
+      if (o._lx !== undefined) { if (!waterAt(o.x, o._ly)) o.y = o._ly; else if (!waterAt(o._lx, o.y)) o.x = o._lx; else { o.x = o._lx; o.y = o._ly; } }
+      else { const p = nearestDry(o.x, o.y); if (p) { o.x = p.x; o.y = p.y; } }
+    } else { o._lx = o.x; o._ly = o.y; }
+  }
   const f = S.fortress, hw = FORT_HW + r * 0.8, hh = FORT_HH + r * 0.8, dx = o.x - f.x, dy = o.y - f.y;
   if (Math.abs(dx) < hw && Math.abs(dy) < hh) {
     const ox = hw - Math.abs(dx), oy = hh - Math.abs(dy);

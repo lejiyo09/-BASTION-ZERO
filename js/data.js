@@ -33,12 +33,13 @@ const SAVE_VERSION = 5;
 // 번호 순서대로 돈다(이전 코드가 그대로 동작하면서 25만 칸을 매번 훑지 않는다). 새 칸은 put(i, v) 로 넣는다.
 function makeSecStore() {
   const a = []; a.length = GW * GH;
-  const keys = []; let sorted = true;
+  const keys = []; let sorted = true, snap = null;
   const def = (n, f) => Object.defineProperty(a, n, { value: f, enumerable: false, writable: true, configurable: true });
-  const K = () => { if (!sorted) { keys.sort((x, y) => x - y); sorted = true; } return keys.slice(); };
-  def('_keys', () => K());
-  def('put', (i, v) => { if (a[i] === undefined) { if (keys.length && i < keys[keys.length - 1]) sorted = false; keys.push(i); } a[i] = v; return v; });
-  def('drop', i => { if (a[i] === undefined) return; delete a[i]; const k = keys.indexOf(i); if (k >= 0) keys.splice(k, 1); });
+  // 순회용 스냅숏: 바뀔 때만 새로 만든다 (순회 중 추가 · 삭제해도 진행 중인 순회는 이전 스냅숏을 그대로 쓴다)
+  const K = () => { if (snap) return snap; if (!sorted) { keys.sort((x, y) => x - y); sorted = true; } return (snap = keys.slice()); };
+  def('_keys', () => K().slice());
+  def('put', (i, v) => { if (a[i] === undefined) { if (keys.length && i < keys[keys.length - 1]) sorted = false; keys.push(i); snap = null; } a[i] = v; return v; });
+  def('drop', i => { if (a[i] === undefined) return; delete a[i]; const k = keys.indexOf(i); if (k >= 0) keys.splice(k, 1); snap = null; });
   def('count', () => keys.length);
   def('forEach', function (fn, th) { for (const i of K()) if (a[i] !== undefined) fn.call(th, a[i], i, a); });
   def('map', function (fn, th) { const o = makeSecStore(); for (const i of K()) if (a[i] !== undefined) o.put(i, fn.call(th, a[i], i, a)); return o; });

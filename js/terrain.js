@@ -6,8 +6,8 @@
 // ============================================================
 const NEW_GK = ['desert', 'canyon', 'crystal', 'flooded', 'industrial', 'ancient'];
 // 영토 지형 키 · 바닥 텍스처 키 (영토 메타에 캐시 — 새 세계 영토는 처음 물을 때 만들어진다)
-function secTerrKey(i) { let m = SECTORS[i]; if (!m) { ensureSector(i); m = SECTORS[i]; } return m._tk || (m._tk = TERRAINS[m.terr] ? m.terr : TERR_DEFAULT[m.biome] || 'volcanic'); }
-function secGk(i) { let m = SECTORS[i]; if (!m) { ensureSector(i); m = SECTORS[i]; } return m._gk || (m._gk = TERRAINS[secTerrKey(i)].gk); }
+function secTerrKey(i) { let m = SECTORS[i]; if (!m) { ensureMeta(i); m = SECTORS[i]; } return m._tk || (m._tk = TERRAINS[m.terr] ? m.terr : TERR_DEFAULT[m.biome] || 'volcanic'); }
+function secGk(i) { let m = SECTORS[i]; if (!m) { ensureMeta(i); m = SECTORS[i]; } return m._gk || (m._gk = TERRAINS[secTerrKey(i)].gk); }
 function terrOf(i) { return TERRAINS[secTerrKey(i)] || TERRAINS.volcanic; }
 function terrAt(x, y) { return terrOf(sectorAt(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1))); }
 function terrKeyAt(x, y) { return secTerrKey(sectorAt(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1))); }

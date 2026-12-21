@@ -89,6 +89,8 @@ function owSectorsForSave() {
   return o;
 }
 
+// 가장 가까운 마른 땅 (물에서 시작한 개체 · 이전된 세이브 보정용)
+function nearestDry(x, y, maxR) { for (let r = 60; r <= (maxR || 6000); r += 60) for (let k = 0; k < 16; k++) { const a = k / 16 * TAU, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (!ATLAS.water(px, py)) return { x: px, y: py }; } return null; }
 // ---------- 지형 스트리밍 (CHUNK LAYER) ----------
 const OW = { loaded: new Map(), t: 0, R_ON: 2, R_OFF: 4 };
 function owReset() { OW.loaded.clear(); OW.t = 0; }

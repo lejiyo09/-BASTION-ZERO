@@ -176,12 +176,13 @@ function newGameStart() {
 function update(dt, rdt) {
   G.t += dt; S.time += dt;
   const P = S.player;
-  if (!G.dg && !G.ib) { navCheckWindow(); owTick(dt); }
+  if (!G.dg && !G.ib && !G.ride) { navCheckWindow(); owTick(dt); }
   if (G.navDirty) rebuildNav();
   G.eGrid.clear(); for (const e of G.enemies) if (!e.dead) G.eGrid.add(e);
   G.sGrid.clear(); if (!G.dg) for (const s of S.structs) G.sGrid.add(s);
   const dg = !!G.dg; // 던전 안: 지상 세계(요새·시설·생산·습격·이야기·세계 시간)는 멈춘다
   if (!dg) updateFortress(dt);
+  if (!dg) civUpdate(dt);
   updatePlayer(dt);
   if (!dg) { updateFog(dt); updateStructs(dt); streamNests(dt); }
   updateEnemies(dt);
@@ -369,6 +370,7 @@ function render(rdt) {
   for (let i = Math.max(1, (Math.min(v.x0, v.y0) / SECT) | 0), i1 = Math.min(GW, ((Math.max(v.x1, v.y1) / SECT) | 0) + 2); i < i1; i++) { const p = i * SECT; if (p > v.x0 && p < v.x1) { c.beginPath(); c.moveTo(p, Math.max(0, v.y0)); c.lineTo(p, Math.min(WORLD, v.y1)); c.stroke(); } if (p > v.y0 && p < v.y1) { c.beginPath(); c.moveTo(Math.max(0, v.x0), p); c.lineTo(Math.min(WORLD, v.x1), p); c.stroke(); } }
   c.setLineDash([]);
   drawLinks(c, v);
+  civDrawGround(c, v);
   // 위험 지대 (스프라이트는 가까울 때만 만들고 멀어지면 버린다)
   for (const h of G.haz) {
     const far = h.x + h.r < v.x0 - 400 || h.x - h.r > v.x1 + 400 || h.y + h.r < v.y0 - 400 || h.y - h.r > v.y1 + 400;
@@ -395,16 +397,18 @@ function render(rdt) {
     c.drawImage(lo ? SPR.ob.bldg[o.v].lo : SPR.ob.bldg[o.v], o.x - o.w / 2, o.y - o.h / 2, o.w, o.h);
   }
   drawBridges(c, v);
+  civDraw(c, v);
   // 지역 오브젝트
   if (S.bases) drawExtraBases(c, v, rdt);
-  S.sectors.forEach((s, i) => {
+  for (let gy = Math.max(0, ((v.y0 - 300) / SECT) | 0); gy <= Math.min(GH - 1, ((v.y1 + 300) / SECT) | 0); gy++) for (let gx = Math.max(0, ((v.x0 - 300) / SECT) | 0); gx <= Math.min(GW - 1, ((v.x1 + 300) / SECT) | 0); gx++) { // 화면 안 영토만
+    const i = gy * GW + gx, s = S.sectors[i]; if (!s) continue;
     const o = s.outpost;
     if (o) { if (o.x < v.x0 - 150 || o.x > v.x1 + 150 || o.y < v.y0 - 150 || o.y > v.y1 + 150) { } else { spr(c, o.state === 'active' ? SPR.outpost : SPR.ruin, o.x, o.y); if (o.state === 'active') { if (o._hit > 0) { o._hit -= rdt; c.fillStyle = 'rgba(255,60,40,0.25)'; c.beginPath(); c.arc(o.x, o.y, 70, 0, TAU); c.fill(); } if (o.hp < OUTPOST_HP) hpBar(c, o.x, o.y - 86, 100, o.hp / OUTPOST_HP, '#7fd8ff'); } } }
     if ((!o || o.state === 'ruined') && (S.story.ch > 0 || (S.story.step === 'core' && i === proBase())) && i !== CORE_SECTOR && !s.nests.some(n => n.alive) && s.site.x > v.x0 - 100 && s.site.x < v.x1 + 100 && s.site.y > v.y0 - 100 && s.site.y < v.y1 + 100) spr(c, SPR.site, s.site.x, s.site.y, 0, 1 + Math.sin(G.t * 3) * 0.03);
     for (const ca of s.caches) if (!ca.done && ca.x > v.x0 - 60 && ca.x < v.x1 + 60 && ca.y > v.y0 - 60 && ca.y < v.y1 + 60) { spr(c, SPR.cache, ca.x, ca.y); c.globalCompositeOperation = 'lighter'; glow(c, ca.x, ca.y, 40, `rgba(255,200,90,${0.15 + Math.sin(G.t * 3) * 0.08})`); c.globalCompositeOperation = 'source-over'; }
     const sv = s.survivor;
     if (sv && sv.state === 'waiting') { spr(c, SPR.pod, sv.x, sv.y); drawResident(c, { id: i * 7 + 3 }, sv.x + 30, sv.y + 18, Math.atan2(P.y - sv.y, P.x - sv.x), false, sv.story === 'harin' ? 'engineer' : 'civ'); if ((G.t * 3 | 0) % 2) { c.strokeStyle = '#e8c4a0'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(sv.x + 30, sv.y + 12); c.lineTo(sv.x + 36 + Math.sin(G.t * 9) * 4, sv.y); c.stroke(); } if ((G.t * 2 | 0) % 2) { c.globalCompositeOperation = 'lighter'; glow(c, sv.x, sv.y - 6, 30, 'rgba(120,255,150,0.6)'); c.globalCompositeOperation = 'source-over'; } }
-  });
+  }
   // 스토리 지점
   for (const p of G.poi) {
     if (p.x < v.x0 - 200 || p.x > v.x1 + 200 || p.y < v.y0 - 260 || p.y > v.y1 + 200) continue;

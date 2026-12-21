@@ -6,7 +6,7 @@ const CORE = [
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
   './js/data.js', './js/util.js', './js/atlas.js', './js/nav.js', './js/art.js', './js/art2.js', './js/art3.js', './js/human.js',
   './js/world.js', './js/openworld.js', './js/ground.js', './js/story.js', './js/colony.js', './js/entities.js', './js/industry.js', './js/items.js', './js/equip.js', './js/loot.js', './js/craft.js', './js/lab.js', './js/turrets2.js', './js/art4.js', './js/invui.js', './js/tutor.js',
-  './js/command.js', './js/merchant.js', './js/dungeon.js', './js/dungeon2.js', './js/bldgart.js', './js/interior.js', './js/foes.js', './js/foes2.js', './js/bosses2.js', './js/threat2.js', './js/queen.js', './js/bases.js', './js/recruit.js', './js/tcmd.js', './js/beacons.js', './js/pace.js', './js/wevents.js', './js/links.js', './js/facilities.js', './js/prologue.js', './js/terrain.js', './js/ui.js', './js/main.js',
+  './js/command.js', './js/merchant.js', './js/dungeon.js', './js/dungeon2.js', './js/bldgart.js', './js/interior.js', './js/foes.js', './js/foes2.js', './js/bosses2.js', './js/threat2.js', './js/queen.js', './js/bases.js', './js/recruit.js', './js/tcmd.js', './js/beacons.js', './js/pace.js', './js/wevents.js', './js/links.js', './js/civ.js', './js/facilities.js', './js/prologue.js', './js/terrain.js', './js/ui.js', './js/main.js',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

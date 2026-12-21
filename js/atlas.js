@@ -165,6 +165,10 @@ const ATLAS = (() => {
     let t = 500; while (t < 14e3 && rawE(best.x + Math.cos(best.wd.ang) * t, best.y + Math.sin(best.wd.ang) * t) > -0.12) t += 400;
     c.dock = { x: best.x + Math.cos(best.wd.ang) * t, y: best.y + Math.sin(best.wd.ang) * t, ang: best.wd.ang };
     c.pier = { x: best.x + Math.cos(best.wd.ang) * Math.max(0, t - 2500), y: best.y + Math.sin(best.wd.ang) * Math.max(0, t - 2500) };
+    // 접안 지점(잔교 끝): 해안선에서 조금 나간 얕은 물. 배는 여기 대고 정박지(dock)를 거쳐 항로로 나간다
+    let u = 0; while (u < 20e3 && !water(c.x + Math.cos(best.wd.ang) * u, c.y + Math.sin(best.wd.ang) * u)) u += 50;
+    c.shore = { x: c.x + Math.cos(best.wd.ang) * u, y: c.y + Math.sin(best.wd.ang) * u };
+    c.berth = { x: c.x + Math.cos(best.wd.ang) * (u + 520), y: c.y + Math.sin(best.wd.ang) * (u + 520) };
   }
   for (const c of CITIES) if (c.coast) settlePort(c);
   // ---------- 특수 지점 (스토리 · 탐험) ----------
@@ -253,8 +257,8 @@ const ATLAS = (() => {
       return Object.assign({}, d, { stops, pts, len: acc, at });
     });
     SEAWAYS = SEA_DEF.map(d => {
-      const stops = d.stops.map(id => { const c = CT[id]; return { id, name: c.name, x: c.dock.x, y: c.dock.y }; });
-      const legs = []; for (let k = 1; k < stops.length; k++) legs.push(gridPath(stops[k - 1].x, stops[k - 1].y, stops[k].x, stops[k].y, false));
+      const stops = d.stops.map(id => { const c = CT[id], b = c.berth || c.dock; return { id, name: c.name, x: b.x, y: b.y }; });
+      const legs = []; for (let k = 1; k < stops.length; k++) { const a = CT[d.stops[k - 1]], b = CT[d.stops[k]], mid = gridPath(a.dock.x, a.dock.y, b.dock.x, b.dock.y, false); legs.push([[stops[k - 1].x, stops[k - 1].y]].concat(mid, [[stops[k].x, stops[k].y]])); }
       const pts = []; legs.forEach((l, k) => { for (let q = k ? 1 : 0; q < l.length; q++) pts.push(l[q]); });
       let acc = 0; const at = [0]; legs.forEach(l => { acc += polyLen(l); at.push(acc); });
       return Object.assign({}, d, { stops, pts, len: acc, at });

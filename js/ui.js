@@ -138,9 +138,10 @@ function updateHud(dt) {
   else {
   const si = sectorAt(P.x, P.y), sec = S.sectors[si];
   $('secname').textContent = SECTORS[si].name;
-  { const T = terrOf(si); $('secbio').textContent = T.name + ' — ' + T.fx; }
-  const ow = { player: '아군 영토', neutral: '확보 가능', enemy: '적 영역' }[sec.owner];
-  $('secown').textContent = ow; $('secown').className = 'own ' + sec.owner;
+  const cm = SECTORS[si].city && ATLAS.CITIES.find(c => c.id === SECTORS[si].city);
+  { const T = terrOf(si); $('secbio').textContent = cm ? `${cm.name} — 인구 ${cm.pop.toLocaleString()} · ${cm.spec}` : SECTORS[si].sea ? `${T.name} — 수심 약 ${SECTORS[si].depth}m` : T.name + ' — ' + T.fx; }
+  const ow = cm ? `도시 · ${CIV_ST_NAME[cityState(cm.id)] || ''}` : { player: '아군 영토', neutral: '확보 가능', enemy: '적 영역', sea: '해역' }[sec.owner];
+  $('secown').textContent = ow; $('secown').className = 'own ' + (cm ? 'neutral' : sec.owner);
   $('thfill').style.width = sec.threat + '%';
   $('thtxt').textContent = `위협 ${Math.round(sec.threat)}`;
   }
@@ -495,6 +496,7 @@ function renderPanel() {
   else if (p.kind === 'fort') body.innerHTML = fortPanelHtml();
   else if (p.kind === 'beacon') { const bc = beaconById(p.data); if (!bc) return closePanel(); body.innerHTML = beaconPanelHtml(bc); }
   else if (p.kind === 'base') { const b = baseById(p.data); if (!b || b.state !== 'active') return closePanel(); body.innerHTML = basePanelHtml(b); }
+  else if (p.kind === 'civ') body.innerHTML = civPanelHtml(p.data);
   else if (p.kind === 'outpost') { if (!S.sectors[p.data].outpost || S.sectors[p.data].outpost.state !== 'active') return closePanel(); body.innerHTML = outpostPanelHtml(p.data); }
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { panelAct(b.dataset.act, b.dataset.v); });
 }
@@ -627,6 +629,7 @@ function outpostPanelHtml(i) {
   ${travelHtml({ kind: 'outpost', i })}`;
 }
 function panelAct(act, v) {
+  if (act.startsWith('civ:')) return civAct(act.slice(4), v);
   const p = G.panel;
   if (beaconAct(act, v)) return;
   if (p && p.kind === 'struct' && tcmdAct(act, v)) { saveGame(true); renderPanel(); return; }
@@ -688,18 +691,21 @@ function findInteract() {
   if (G.ib) return interiorInteract();
   let best = null, bd = 1e12;
   const cand = (x, y, r, label, act, hold) => { const dd = d2(x, y, P.x, P.y); if (dd < r * r && dd < bd) { bd = dd; best = { x, y, label, act, hold }; } };
+  if (G.ride) { civRideInteract(cand); return best; }
   const f = S.fortress;
   if (Math.abs(P.x - f.x) < FORT_HW + 90 && Math.abs(P.y - f.y) < FORT_HH + 90) { best = { x: f.x, y: f.y, label: '[F] 요새 관리', act: () => openPanel('fort') }; bd = 90 * 90; }
-  S.sectors.forEach((s, i) => {
+  const ps0 = sectorIdx(P.x, P.y), pgx = ps0 % GW, pgy = (ps0 / GW) | 0; // 플레이어 주변 3×3 영토만
+  for (let gy = Math.max(0, pgy - 1); gy <= Math.min(GH - 1, pgy + 1); gy++) for (let gx = Math.max(0, pgx - 1); gx <= Math.min(GW - 1, pgx + 1); gx++) {
+    const i = gy * GW + gx, s = S.sectors[i]; if (!s || s.owner === 'sea') continue;
     const o = s.outpost;
     if (o && o.state === 'active') cand(o.x, o.y, 140, '[F] 거점 관리 · 빠른 이동', () => openPanel('outpost', i));
-    else if (!s.nests.some(n => n.alive) && i !== CORE_SECTOR && (S.story.ch > 0 || (S.story.step === 'core' && i === proBase()))) {
+    else if (!SECTORS[i].city && !s.nests.some(n => n.alive) && i !== CORE_SECTOR && (S.story.ch > 0 || (S.story.step === 'core' && i === proBase()))) {
       const c = o ? OUTPOST_REBUILD : OUTPOST_COST;
       cand(s.site.x, s.site.y, 120, `[F] ${o ? '거점 재건' : '고정 거점 건설'} (고철 ${c})`, () => buildOutpost(i));
     }
     for (const c of s.caches) if (!c.done) cand(c.x, c.y, 80, '[F] 폐허 탐색 (유지)', () => startChannel(1.3, '폐허 탐색 중…', () => lootCache(c, i)), true);
     if (s.survivor && s.survivor.state === 'waiting') cand(s.survivor.x, s.survivor.y, 80, '[F] 생존자 구조 (유지)', () => startChannel(2, '생존자 구조 중…', () => rescue(s, i)), true);
-  });
+  }
   if (S.bases) for (const b of S.bases) if (b.state === 'active') cand(b.x, b.y, 140, `[F] ${baseName(b)} 관리`, () => openPanel('base', b.id));
   storyInteracts(cand);
   tpoiInteracts(cand); terrWevInteracts(cand);
@@ -707,6 +713,7 @@ function findInteract() {
   buildingWorldInteracts(cand);
   wevInteracts(cand);
   linkInteracts(cand);
+  civInteracts(cand);
   if (S.merchant.state === 'here') cand(S.merchant.x, S.merchant.y, 130, '[F] 떠돌이 상단과 거래', openShop);
   for (const b of S.lootBags || []) cand(b.x, b.y, 90, `[F] 전리품 가방 회수 (${b.items.length}개)`, () => startChannel(1, '전리품 회수 중…', () => recoverBag(b)), true);
   for (const s of G.sGrid.query(P.x, P.y, 60, G.tmp2)) cand(s.x, s.y, 55, `[F] ${STRUCTS[s.type].name} ${CRAFT_ORDER.includes(s.type) && !s.wreck ? '제작 · 관리' : '관리'}${s.wreck ? ' (파괴됨)' : ''}`, () => CRAFT_ORDER.includes(s.type) && !s.wreck ? openCraft(s) : openPanel('struct', s));
@@ -760,7 +767,7 @@ function renderMap() {
   const proute = pfar || m.sea ? null : routeBetween(P.x, P.y, cc0.x, cc0.y);
   const areg = m.sea ? null : ATLAS.regionAt(cc0.x, cc0.y), acity = m.city ? ATLAS.CITIES.find(c => c.id === m.city) : null;
   const alive = s.nests.filter(n => n.alive).length;
-  const ow = { player: '아군 영토', neutral: '확보 가능', enemy: '적 영역' }[s.owner];
+  const ow = m.city ? '도시 (' + (CIV_ST_NAME[cityState(m.city)] || '') + ')' : { player: '아군 영토', neutral: '확보 가능', enemy: '적 영역', sea: '해역' }[s.owner];
   const relay = m.relay ? `<div class="row"><span>중계 장치</span><b>${RELAYS[m.relay].name} — ${{ unknown: '미발견', found: '발견', weak: '군락 약화', guardian: '수호자', ready: '가동 대기', done: '복구 완료' }[S.story.relays[m.relay].st]}</b></div>` : '';
   const pts = proute ? proute.filter(p => !p.tunnelExit) : null;
   $('mapside').innerHTML = `<h3>${m.name}</h3>

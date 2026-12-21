@@ -12,7 +12,9 @@ function basesNormalize() {
 // 모든 거점 (주 거점 + 추가 거점). active=false 면 폐허 포함.
 function allBases(all) {
   if (!S.bases) basesNormalize();
-  const a = [];
+  const ck = all ? '_abA' : '_abF'; // 같은 프레임 안에서는 다시 모으지 않는다 (충돌 검사가 개체마다 부른다)
+  if (G[ck] && G[ck].t === G.t && G[ck].n === S.bases.length) return G[ck].a;
+  const a = []; G[ck] = { t: G.t, n: S.bases.length, a };
   S.sectors.forEach((s, i) => { const o = s.outpost; if (o && (all || o.state === 'active')) { if (o.sec === undefined) { o.sec = i; o.id = o.id || 'O' + i; } a.push(o); } });
   if (S.bases) for (const b of S.bases) if (all || b.state === 'active') a.push(b);
   return a;
