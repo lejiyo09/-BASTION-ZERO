@@ -76,7 +76,7 @@ function bossLoot(e) {
   spill(items, e.x, e.y); for (let k = 0; k < 4; k++) dropAmmo(e.x + rand(-60, 60), e.y + rand(-60, 60), 'mil');
 }
 function guardianLoot(e) {
-  const gk = e.gk ? RELAYS[e.gk].guardian : 'iron', L = BOSS_LOOT[gk] || BOSS_LOOT.iron;
+  const gk = e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron'), L = BOSS_LOOT[gk] || BOSS_LOOT.iron;
   giveEss(4, e.x, e.y, '수호자 처치');
   const items = [lootItem(L.items[0][0], L.items[0][1], 3), lootItem(L.items[1][0], L.items[1][1], 2 + (Math.random() < 0.3 ? 1 : 0))];
   for (const b of L.bp) if (!bpKnown(b)) { items.push(newItem('bp', b)); break; }

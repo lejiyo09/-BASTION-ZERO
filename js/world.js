@@ -780,7 +780,7 @@ function worldTick() {
   S.sectors.forEach((s, i) => {
     if (i === CORE_SECTOR) return;
     const alive = s.nests.filter(n => n.alive).length;
-    if (alive > 0) s.threat = Math.min(S.story.ending === 'A' ? 60 : 100, s.threat + (0.12 * alive + 0.02) * growth);
+    if (alive > 0) s.threat = Math.min(S.story.ending === 'A' || S.story.final === 'A' ? 60 : S.story.final === 'D' ? 80 : 100, s.threat + (0.12 * alive + 0.02) * growth);
     else if (s.owner === 'player' && s.outpost && s.outpost.state === 'active') s.threat = Math.max(3, s.threat - 0.4);
     else s.threat = Math.max(2, s.threat - 0.1);
     // 생존자 상실은 이미 알려진(탐사한) 영토에서만 일어난다 — 모르는 사이에 사라지지 않는다
@@ -847,6 +847,7 @@ function updateRaids(dt) {
     if (pc.grace <= 0) { pc.grace = 0; S.raidT = Math.max(S.raidT, RAID_WARN + 10); logEvent('초반 유예가 끝났다. 이제 군락이 기지를 노리고 습격해 온다 — 습격 전에는 경고가 뜬다.', 'warn'); }
     return;
   }
+  if (S.shieldT > 0) { S.shieldT -= dt; if (!G.raid) { if (S.raidT < RAID_WARN + 30) S.raidT = RAID_WARN + 30; return; } } // 차폐 프로토콜: 새 습격 없음
   S.raidT -= dt;
   if (!G.raid && S.raidT <= RAID_WARN) {
     if (S.raidT < 45) S.raidT = 45; // 불러온 직후 등: 최소 경고 시간

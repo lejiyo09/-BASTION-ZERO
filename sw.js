@@ -1,12 +1,12 @@
 // BASTION ZERO 서비스 워커 — 오프라인 실행용 캐시
 // 배포할 때마다 VERSION 을 올리면 새 파일로 교체된다 (저장 데이터는 localStorage 라 영향 없음)
-const VERSION = 'bz-2026-12-21x';
+const VERSION = 'bz-2026-12-21y';
 const CORE = [
   './', './index.html', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png',
   './js/data.js', './js/util.js', './js/atlas.js', './js/nav.js', './js/art.js', './js/art2.js', './js/art3.js', './js/human.js',
   './js/world.js', './js/openworld.js', './js/ground.js', './js/story.js', './js/colony.js', './js/entities.js', './js/industry.js', './js/items.js', './js/equip.js', './js/loot.js', './js/craft.js', './js/lab.js', './js/turrets2.js', './js/art4.js', './js/invui.js', './js/tutor.js',
-  './js/command.js', './js/merchant.js', './js/dungeon.js', './js/dungeon2.js', './js/bldgart.js', './js/interior.js', './js/foes.js', './js/foes2.js', './js/bosses2.js', './js/threat2.js', './js/queen.js', './js/bases.js', './js/recruit.js', './js/tcmd.js', './js/beacons.js', './js/pace.js', './js/wevents.js', './js/links.js', './js/civ.js', './js/bastion.js', './js/deepsea.js', './js/facilities.js', './js/prologue.js', './js/terrain.js', './js/ui.js', './js/main.js',
+  './js/command.js', './js/merchant.js', './js/dungeon.js', './js/dungeon2.js', './js/bldgart.js', './js/interior.js', './js/foes.js', './js/foes2.js', './js/bosses2.js', './js/threat2.js', './js/queen.js', './js/bases.js', './js/recruit.js', './js/tcmd.js', './js/beacons.js', './js/pace.js', './js/wevents.js', './js/links.js', './js/civ.js', './js/bastion.js', './js/deepsea.js', './js/arcs.js', './js/facilities.js', './js/prologue.js', './js/terrain.js', './js/ui.js', './js/main.js',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));

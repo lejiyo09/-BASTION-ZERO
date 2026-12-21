@@ -126,7 +126,7 @@ function civTick(dt) {
   // 노선: 위험 권역 정상 노선이 드물게 손상, 손상 노선은 양끝 도시가 위기가 아니면 정비 열차가 천천히 복구
   for (const L of ATLAS.RAILS) {
     const q = S.civ.rail[L.id];
-    if (q.st === 'ok') { const mid = ATLAS.pointAt(L, L.len / 2), th = ATLAS.regionAt(mid.x, mid.y).th; if (Math.random() < th / 60000) { q.st = 'damaged'; q.dmg = 0.2 + Math.random() * 0.6; q.why = '군락 습격으로 선로 파손'; q.rep = 0; if (L.stops.some(s => s.id && civCity(s.id) && civCity(s.id).known)) logEvent(`${L.name} 선로 파손 — 운행 중단 (지도에서 파손 구간 확인)`, 'warn'); } }
+    if (q.st === 'ok' && !(S.story.final === 'B' || S.story.final === 'D')) { const mid = ATLAS.pointAt(L, L.len / 2), th = ATLAS.regionAt(mid.x, mid.y).th; if (Math.random() < th / 60000) { q.st = 'damaged'; q.dmg = 0.2 + Math.random() * 0.6; q.why = '군락 습격으로 선로 파손'; q.rep = 0; if (L.stops.some(s => s.id && civCity(s.id) && civCity(s.id).known)) logEvent(`${L.name} 선로 파손 — 운행 중단 (지도에서 파손 구간 확인)`, 'warn'); } }
     else if (q.st === 'damaged' && L.kinds.includes('maint') && L.stops.every(s => !civCity(s.id) || civCity(s.id).st !== 'crisis')) { q.rep += 0.35; if (q.rep >= 100) civRepairLine(L, true); }
   }
 }
@@ -289,12 +289,13 @@ function civCargoRew(a, b) { return Math.round(60 + Math.hypot(a.x - b.x, a.y - 
 function civAct(act, v) {
   if (act.startsWith('veh')) return vehAct(act);
   if (act.startsWith('deep')) return deepAct(act, v);
+  if (act === 'arcShield') return arcShieldUse();
   if (act === 'carrierGo') { const [a, b] = v.split('|'); carrierStart(ATLAS.CITIES.find(c => c.id === a), ATLAS.CITIES.find(c => c.id === b)); closePanel(); return; }
   if (act === 'carrierCall') { const sp = carrierSpot(ATLAS.CITIES.find(c => c.id === v)); if (orderFortress(sp.land.x, sp.land.y)) notify('요새가 전용 부두로 이동한다.', 'info'); closePanel(); return; }
   const [cid, arg] = String(v).split('|'), c = ATLAS.CITIES.find(q => q.id === cid), q = c && civCity(c.id);
   if (act === 'buy') { const p = civPrice(c, arg); if (S.scrap < p.buy) return; S.scrap -= p.buy; S.res[arg] = (S.res[arg] || 0) + 1; q.sup = Math.max(0, q.sup - 0.5); }
   else if (act === 'sell') { if ((S.res[arg] || 0) < 1) return; const p = civPrice(c, arg); S.res[arg] -= 1; S.scrap += p.sell; q.sup = Math.min(100, q.sup + 1); }
-  else if (act === 'req') { const r = civRequest(c); if (!r || (S.res[r.k] || 0) < r.n) return; S.res[r.k] -= r.n; S.scrap += r.rew; q.sup = Math.min(100, q.sup + r.sup); delete S.civ.req[c.id]; logEvent(`${c.name} 물자 요청 완료 — 고철 +${r.rew}`, 'good'); civUpdateState(c); }
+  else if (act === 'req') { const r = civRequest(c); if (!r || (S.res[r.k] || 0) < r.n) return; S.res[r.k] -= r.n; S.scrap += r.rew; q.sup = Math.min(100, q.sup + r.sup); delete S.civ.req[c.id]; arcHook('req'); logEvent(`${c.name} 물자 요청 완료 — 고철 +${r.rew}`, 'good'); civUpdateState(c); }
   else if (act === 'heal') {
     const P = S.player, crisis = q.st === 'crisis', cost = crisis ? 0 : q.st === 'stable' ? 0 : 25;
     if (crisis) { if ((S.res.bio || 0) < 1) return notify('생체 시료 1개가 필요하다.', 'warn'); S.res.bio -= 1; } else { if (S.scrap < cost) return notify('고철이 부족하다.', 'warn'); S.scrap -= cost; }

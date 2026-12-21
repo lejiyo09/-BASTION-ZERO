@@ -165,7 +165,7 @@ function showTitle() {
   $('contbtn').style.display = hasSave() ? '' : 'none';
   $('tmain').style.display = '';
   if (hasSave()) {
-    try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); $('contbtn').innerHTML = `세계 이어하기<small>${d.growthV ? `연구 ${Object.keys((d.research && d.research.done) || {}).length}개` : `레벨 ${d.player.lv || 1} 기록 → 연구소로 이관 예정`} · 영토 ${d.sectors.filter(s => s.owner === 'player').length}/${d.sectors.length} · ${Math.floor(d.time / 60)}분${d.v === 1 ? ' · 확장 세계로 변환됨' : ''}</small>`; } catch (e) { }
+    try { const d = JSON.parse(localStorage.getItem(SAVE_KEY)); $('contbtn').innerHTML = `세계 이어하기<small>${d.growthV ? `연구 ${Object.keys((d.research && d.research.done) || {}).length}개` : `레벨 ${d.player.lv || 1} 기록 → 연구소로 이관 예정`} · 영토 ${(Array.isArray(d.sectors) ? d.sectors : Object.values(d.sectors || {})).filter(s => s && s.owner === 'player').length} · ${Math.floor(d.time / 60)}분${d.v === 1 ? ' · 확장 세계로 변환됨' : ''}</small>`; } catch (e) { }
   }
 }
 // 새 게임: 시작 무기 선택 없음 — 증기 산탄총 고정 지급 (나머지 총은 건물 수색·제작으로)
@@ -305,7 +305,7 @@ function drawEnemy(c, e) {
   const sc = (e.elite ? 1.35 : 1) * (e.dsc || 1);
   if (e.warden && G.dg && e.dsc) drawDgBossFx(c, e);
   if (e.elite) { c.strokeStyle = `rgba(255,210,90,${0.5 + Math.sin(G.t * 6) * 0.3})`; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, e.r + 6, 0, TAU); c.stroke(); }
-  if (t === 'guardian') { spr(c, SPR.guard[e.gk ? RELAYS[e.gk].guardian : 'iron'], e.x, e.y, e.face); if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, SPR.guard[RELAYS[e.gk].guardian], e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; } drawBossParts(c, e); return; }
+  if (t === 'guardian') { spr(c, SPR.guard[e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron')], e.x, e.y, e.face); if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, SPR.guard[e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron')], e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; } drawBossParts(c, e); return; }
   if (t === 'pylon') { spr(c, SPR.pylon, e.x, e.y - 40); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y - 116 + 40, 34 + Math.sin(G.t * 4 + e.pi) * 6, 'rgba(194,122,255,0.6)'); c.globalCompositeOperation = 'source-over'; if (G.core && !G.core.dead) { c.strokeStyle = 'rgba(194,122,255,0.35)'; c.lineWidth = 3; c.beginPath(); c.moveTo(e.x, e.y - 76); c.lineTo(G.core.x, G.core.y); c.stroke(); } hpBar(c, e.x, e.y - 140, 80, e.hp / e.maxhp, '#c27aff'); return; }
   if (t === 'core') { spr(c, SPR.core, e.x, e.y, G.t * 0.2); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, 70 + Math.sin(G.t * 3) * 10, 'rgba(255,90,122,0.6)'); if (e.shielded) { c.strokeStyle = `rgba(194,122,255,${0.5 + Math.sin(G.t * 5) * 0.2})`; c.lineWidth = 6; c.beginPath(); c.arc(e.x, e.y, e.r + 30, 0, TAU); c.stroke(); } c.globalCompositeOperation = 'source-over'; return; }
   if (t === 'nest') {
@@ -402,7 +402,7 @@ function render(rdt) {
   }
   drawBridges(c, v);
   civDraw(c, v);
-  drawCarrier(c, v); drawVehicle(c, v); diveDraw(c, v);
+  drawCarrier(c, v); drawVehicle(c, v); diveDraw(c, v); arcDraw(c, v);
   // 지역 오브젝트
   if (S.bases) drawExtraBases(c, v, rdt);
   for (let gy = Math.max(0, ((v.y0 - 300) / SECT) | 0); gy <= Math.min(GH - 1, ((v.y1 + 300) / SECT) | 0); gy++) for (let gx = Math.max(0, ((v.x0 - 300) / SECT) | 0); gx <= Math.min(GW - 1, ((v.x1 + 300) / SECT) | 0); gx++) { // 화면 안 영토만

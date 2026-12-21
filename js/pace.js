@@ -34,6 +34,7 @@ function paceRaidSize(th) {
   let size = Math.round(lo + (hi - lo) * f);
   if (p >= 3) size += Math.round(Math.min(15, Math.max(0, minutes() - 60) / 6)); // 최종장 이후 장기전: 조금 더
   if (S.story.ending === 'C') size = Math.round(size * 0.7);
+  if (S.story.final === 'C') size = Math.round(size * 0.7); else if (S.story.final === 'D') size = Math.round(size * 0.85);
   return Math.max(4, size);
 }
 // 습격 간격: 초반 240~300 → 중반 180~240 → 후반 120~180 (진행 단계에 따라 완만하게)

@@ -40,7 +40,7 @@ const GUARD_PH_NAME = ['탐색', '구조물 공격', '폭주'];
 const BOSS_PH_NAME = ['장갑 단계', '장갑 파괴 · 공성', '격노'];
 
 function bossFam(e) { return { boss: 'mil', echo: 'lab', plague: 'bio', iron: 'mil', queen: 'bio' }[gKey(e)] || 'mil'; }
-function gKey(e) { return e.type === 'boss' ? 'boss' : e.type === 'queen' ? 'queen' : RELAYS[e.gk].guardian; }
+function gKey(e) { return e.type === 'boss' ? 'boss' : e.type === 'queen' ? 'queen' : e.arcG || RELAYS[e.gk].guardian; }
 function partMax(e, k) { const d = BOSS_PARTS[gKey(e)][k]; return d.hp < 1 ? d.hp * e.maxhp : d.hp; }
 function partBroken(e, k) { return !e.parts || !(e.parts[k] > 0); }
 // 부위 초기화 (저장된 상태가 있으면 이어서)
@@ -112,6 +112,7 @@ function bossPartWorld(e, k) {
 function bossSyncSave(e) {
   if (e.type === 'boss') S.boss.parts = Object.assign({}, e.parts);
   else if (e.type === 'queen') S.queen.parts = Object.assign({}, e.parts);
+  else if (e.arc) arcBossRec(e.arc).gparts = Object.assign({}, e.parts);
   else if (e.gk) S.story.relays[e.gk].gparts = Object.assign({}, e.parts);
 }
 function bossAllBroken(e) { return e.parts && Object.keys(e.parts).every(k => !(e.parts[k] > 0)); }
@@ -272,9 +273,10 @@ function bossFissure(e, a) {
 // ---------- 수호자 ----------
 function guardPhaseOf(e) { return e.hp > e.maxhp * 0.66 ? 0 : e.hp > e.maxhp * 0.33 ? 1 : 2; }
 function updateGuardian(e, dt) {
-  const P = S.player, gd = e.gd, p = poiOf('relay', e.gk), r = S.story.relays[e.gk];
+  const P = S.player, gd = e.gd, p = e.arc ? e.arcAt : poiOf('relay', e.gk), r = e.arc ? arcBossRec(e.arc) : S.story.relays[e.gk];
   if (!e.parts) { bossInitParts(e, r.gparts); e.bph = guardPhaseOf(e); }
   // 이탈: 플레이어가 멀어지면 체력 · 부위를 보존하고 물러난다
+  if (e.arc && (P._down || d2(P.x, P.y, p.x, p.y) > 2600 * 2600)) { arcBossLeft(e); return; }
   if (P._down || d2(P.x, P.y, p.x, p.y) > 2300 * 2300) { r.ghp = e.hp; r.st = 'weak'; bossSyncSave(e); e.dead = true; G.guardian = null; notify(`${gd.name}이(가) 중계 장치로 물러났다.`, 'info'); return; }
   e.phInv = Math.max(0, e.phInv - dt);
   const ph = guardPhaseOf(e);

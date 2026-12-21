@@ -38,7 +38,7 @@ function makeSecStore() {
   // 순회용 스냅숏: 바뀔 때만 새로 만든다 (순회 중 추가 · 삭제해도 진행 중인 순회는 이전 스냅숏을 그대로 쓴다)
   const K = () => { if (snap) return snap; if (!sorted) { keys.sort((x, y) => x - y); sorted = true; } return (snap = keys.slice()); };
   def('_keys', () => K().slice());
-  def('put', (i, v) => { if (a[i] === undefined) { if (keys.length && i < keys[keys.length - 1]) sorted = false; keys.push(i); snap = null; } a[i] = v; return v; });
+  def('put', (i, v) => { if (!Number.isInteger(i) || i < 0 || i >= GW * GH) { if (!makeSecStore.warned) { makeSecStore.warned = 1; console.warn('sector store: invalid key ' + String(i).slice(0, 40) + ' ' + new Error().stack); } return v; } if (a[i] === undefined) { if (keys.length && i < keys[keys.length - 1]) sorted = false; keys.push(i); snap = null; } a[i] = v; return v; });
   def('drop', i => { if (a[i] === undefined) return; delete a[i]; const k = keys.indexOf(i); if (k >= 0) keys.splice(k, 1); snap = null; });
   def('count', () => keys.length);
   def('forEach', function (fn, th) { for (const i of K()) if (a[i] !== undefined) fn.call(th, a[i], i, a); });
@@ -55,7 +55,7 @@ function makeSecStore() {
   def('toJSON', function () { const o = {}; for (const i of K()) if (a[i] !== undefined) o[i] = a[i]; return o; });
   return a;
 }
-function secStoreFrom(obj) { const st = makeSecStore(); if (Array.isArray(obj)) obj.forEach((v, i) => { if (v) st.put(i, v); }); else if (obj) for (const k in obj) if (obj[k]) st.put(+k, obj[k]); return st; }
+function secStoreFrom(obj) { const st = makeSecStore(); if (Array.isArray(obj)) obj.forEach((v, i) => { if (v) st.put(i, v); }); else if (obj) for (const k in obj) if (obj[k] && Number.isInteger(+k)) st.put(+k, obj[k]); return st; }
 const SETTINGS_KEY = 'bastion_zero_settings';
 
 const ELEM = {

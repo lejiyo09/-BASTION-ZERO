@@ -75,6 +75,7 @@ function storyNormalize() {
   st.journal = st.journal || { main: [], docs: [], chars: { cmd: true }, choices: [] };
   st.pylons = st.pylons || [PYLON_HP, PYLON_HP, PYLON_HP];
   for (const k of RELAY_ORDER) st.relays[k] = st.relays[k] || { st: 'unknown' };
+  arcCatchUp();
 }
 function syncStoryForSave() {
   if (G.guardian && !G.guardian.dead) S.story.relays[G.guardian.gk].ghp = G.guardian.hp;
@@ -131,7 +132,8 @@ function mainGoal() {
     const sub = { unknown: '위치 탐색', found: `군락 약화 (네스트 ${alive}개 → 1개 이하)`, weak: `수호자 「${GUARDIANS[R.guardian].name}」 처치`, guardian: `수호자 「${GUARDIANS[R.guardian].name}」 처치`, ready: '중계 장치 가동 [F] 유지' }[r.st];
     return { text: `중계 장치 복구 ${done}/3 — ${R.name}: ${sub}`, x: p.x, y: p.y };
   }
-  if (st.ch === 2) return { text: 'ORPHEUS 방어기 파괴 — 심연의 핵', x: CORE_C.x, y: CORE_C.y };
+  if (st.ch === 2) return { text: '1장 · ORPHEUS 방어핵 파괴 — 심연의 핵', x: CORE_C.x, y: CORE_C.y };
+  if (st.ch >= 3) return arcGoal();
   return null;
 }
 function regionalGoals() {
@@ -226,6 +228,7 @@ function updateStory(dt) {
     if (!G.coreSpawned && !P._down && d2(P.x, P.y, CORE_C.x, CORE_C.y) < 1400 * 1400) spawnCore();
     if (G.coreSpawned && d2(P.x, P.y, CORE_C.x, CORE_C.y) > 2600 * 2600) despawnCore();
   }
+  if (st.ch >= 3) arcUpdate(dt);
   st.leapT = Math.max(0, (st.leapT || 0) - dt);
   updateRadio(dt);
 }
@@ -236,6 +239,7 @@ function storyInteracts(cand) {
   if (st.ch === 0 && st.step === 'power') cand(f.x - FORT_HW - 30, f.y + 40, 90, '[F] 동력실 복구 (유지)', () => startChannel(2.5, '동력실 복구 중…', () => { st.flags.power = true; SFX.play('level'); advancePrologue('arm'); }), true);
   if (st.ch === 0 && st.step === 'scanner') { const p = poiOf('scanner'); cand(p.x, p.y, 90, '[F] 스캐너 부품 회수 (유지)', () => startChannel(2, '스캐너 부품 분리 중…', () => { st.flags.scanner = true; SFX.play('level'); advancePrologue('signal'); }), true); }
   proInteracts(cand);
+  if (st.ch >= 3) arcInteracts(cand);
   if (st.ch === 1) for (const k of RELAY_ORDER) {
     const r = st.relays[k], p = poiOf('relay', k);
     if (r.st === 'ready') cand(p.x, p.y, 130, `[F] ${RELAYS[k].name} 가동 (유지)`, () => startChannel(4, `${RELAYS[k].name} 공명 동기화 중…`, () => relayDone(k)), true);
@@ -395,16 +399,17 @@ function coreKilled(e) {
 }
 function endingChoice() {
   const opts = ['A', 'B', 'C'].map(k => ({ label: `${k}. ${ENDINGS[k].name}`, desc: ENDINGS[k].desc, disabled: k === 'C' && !S.story.flags.ecoTruth, fn: () => applyEnding(k) }));
-  openChoice('공명핵의 운명', '이 선택은 세계에 영구히 남는다. 어떤 선택을 해도 세계는 계속되고, 탐험과 건설은 이어진다.', opts, true);
+  openChoice('1장 정책 — 공명핵의 처리', '1장의 임시 정책이다 (최종 결말이 아니다). 정책 효과는 세계에 남고, 어느 쪽을 골라도 2장이 열린다. 최종 결말은 4장에서 정한다.', opts, true);
 }
 function applyEnding(k) {
   const st = S.story; st.ending = k; st.ch = 3; st.step = 'free';
-  st.journal.choices.push({ t: Math.floor(S.time), key: 'ending:' + k, text: `엔딩 ${k} · ${ENDINGS[k].name}을(를) 선택했다` });
-  jMain(`엔딩 ${k} · ${ENDINGS[k].name}`, ENDINGS[k].desc + ' 세계는 계속된다.');
+  st.journal.choices.push({ t: Math.floor(S.time), key: 'ending:' + k, text: `1장 정책 ${k} · ${ENDINGS[k].name}을(를) 선택했다` });
+  jMain(`1장 정책 ${k} · ${ENDINGS[k].name}`, ENDINGS[k].desc + ' (임시 정책 — 최종 결말은 4장에서 결정된다)');
   if (k === 'A') { radio('ivel', '…끊었군. 고맙다. 이제 이 땅은 천천히 조용해질 거다.'); radio('lumen', '망이 끊어졌습니다. 저도 많은 것을 잊겠지만, 지휘관은 기억하겠습니다.'); st.scan = 0; }
-  if (k === 'B') { forSectors(i => revealSector(i)); for (const c of ATLAS.CITIES) { S.atlasKnown = S.atlasKnown || {}; S.atlasKnown[c.id] = 1; } radio('ember', '망이 다시 살아났다! 모든 거점이 연결됐다!'); radio('lumen', '이제 이 망은 ORPHEUS 가 아니라 우리 것입니다. 책임도 함께.'); }
+  if (k === 'B') { forSectors((m, i) => revealSector(i)); for (const c of ATLAS.CITIES) { S.atlasKnown = S.atlasKnown || {}; S.atlasKnown[c.id] = 1; } radio('ember', '망이 다시 살아났다! 모든 거점이 연결됐다!'); radio('lumen', '이제 이 망은 ORPHEUS 가 아니라 우리 것입니다. 책임도 함께.'); }
   if (k === 'C') { radio('lumen', '군락의 신호와 우리의 신호가 같은 망을 나눠 씁니다. 그들은 더 이상 우리 땅으로 번지지 않을 겁니다.'); radio('harin', '아버지가 원했던 게 이거였을지도 몰라요.'); }
-  logEvent(`엔딩 「${ENDINGS[k].name}」 — 세계에 영구적인 변화가 적용되었다. 자유 플레이 계속.`, 'good');
+  logEvent(`1장 정책 「${ENDINGS[k].name}」 적용 — 2장으로 이어진다.`, 'good');
+  setTimeout(() => arcStart(2), 2500);
   saveGame(true);
 }
 
@@ -417,6 +422,7 @@ function spawnGuardian(k) {
   notify(`⚠ 수호자 출현: ${gd.name} — 붉은 경고 구역을 피하라!`, 'warn'); SFX.play('roar'); G.shake = 12;
 }
 function guardianKilled(e) {
+  if (e.arc) return arcBossKilled(e);
   const r = S.story.relays[e.gk]; r.st = 'ready'; r.ghp = 0; G.guardian = null;
   for (let i = 0; i < 20; i++) dropPickup('scrap', e.x + rand(-80, 80), e.y + rand(-80, 80), 6);
   G.shake = 18; SFX.play('roar'); bossKillBonus(e);

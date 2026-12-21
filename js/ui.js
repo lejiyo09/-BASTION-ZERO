@@ -313,6 +313,7 @@ function drawWorldMapTo(g, W, opt) {
   if (tier >= 3) { g.fillStyle = 'rgba(255,90,60,0.8)'; for (const e of G.enemies) if (!e.still && e.type !== 'boss' && !fogged(e.x, e.y)) g.fillRect(e.x * sc - 0.5, e.y * sc - 0.5, 1.2, 1.2); }
   if (typeof drawTransitOnMap === 'function') drawTransitOnMap(g, sc, tier, big, R);
   if (typeof deepDrawOnMap === 'function') deepDrawOnMap(g, sc, tier, big, R);
+  if (typeof arcDrawOnMap === 'function') arcDrawOnMap(g, sc, tier, big, R);
   const f = S.fortress; { g.fillStyle = f.carrier ? '#7fd8ff' : '#ffd36a'; g.fillRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); g.strokeStyle = '#000'; g.strokeRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); }
   if (f.route.length) { g.strokeStyle = '#ffd36a'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(f.x * sc, f.y * sc); for (const p of f.route) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]); }
   if (tier >= 3) for (const r of S.colony.residents) if (r._x !== undefined && r.state !== 'expedition') { g.fillStyle = JOBS[r.job].col; g.fillRect(r._x * sc - 1, r._y * sc - 1, 2, 2); }
@@ -603,7 +604,7 @@ function fortPanelHtml() {
     const c = u.cost(lv), usePart = u.part && S.parts > 0;
     h += `<button data-act="fup" data-v="${k}" class="up" ${!usePart && S.scrap < c ? 'disabled' : ''}>${u.name} ${u.max > 1 ? `${lv + 1}/${u.max}` : ''} <i>${usePart ? '부품 1' : c}</i><em>${u.desc}</em></button>`;
   }
-  return h + '</div>' + vehFortHtml();
+  return h + '</div>' + vehFortHtml() + arcFortHtml();
 }
 function nodeKey(n) { return n.kind === 'fort' ? 'f' : n.kind === 'base' ? 'b:' + n.id : String(n.i); }
 function travelHtml(from) {

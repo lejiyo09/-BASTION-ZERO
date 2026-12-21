@@ -174,6 +174,7 @@ function killEnemy(e, elem, src, o) {
   if (typeof enemyLoot === 'function' && S.inv && !(e.type === 'swarm' && e.minion)) enemyLoot(e, src);
 }
 function nestKilled(e) {
+  arcHook('nest');
   e.ref.alive = false; e.ref.hp = 0;
   SFX.play('boom'); addFx('boom', e.x, e.y, 150, '#ff6a2a'); G.shake = Math.max(G.shake, 10);
   const s = S.sectors[e.sec]; s.threat = Math.max(0, s.threat - 12);
