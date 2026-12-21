@@ -170,6 +170,13 @@ function vehTick(dt) {
   G.vehScanT = (G.vehScanT || 0) - dt;
 }
 function vehAbsorb(d) { const V = S.veh; if (!G.drive || !V) return d; const a = d * 0.6; V.hp -= a; if (V.hp <= 0) { V.hp = 0; G.drive = false; V.out = false; notify('정찰 차량 대파 — 요새에서 수리해야 한다', 'warn'); logEvent('정찰 차량 대파', 'warn'); } return d - a; }
+// 운전 중 폐허 탐색: 지형 특화 자원 1개를 화물칸에 (최대 6개 — 요새에서 내린다)
+function vehCargoAdd(i) {
+  const V = S.veh; if (!G.drive || !V) return;
+  const n = Object.values(V.cargo).reduce((a, b) => a + b, 0); if (n >= 6) return notifyOnce('vcargo', '정찰 차량 화물칸이 가득 찼다 — 요새에서 내려라', 'info');
+  const r = terrOf(i).res || {}, ks = RES_ORDER.filter(k => r[k]), k = ks.length ? ks[(Math.random() * ks.length) | 0] : RES_ORDER[(Math.random() * RES_ORDER.length) | 0];
+  V.cargo[k] = (V.cargo[k] || 0) + 1; notify(`차량 화물칸: ${RES[k].name} +1 (${n + 1}/6)`, 'good');
+}
 // 정박지 탐색: 반경 안에서 요새가 설 수 있는 평지를 찾아 표시
 function vehScanDock() {
   const P = S.player, R = vehTaeo() ? 2400 : 1200, found = [];

@@ -312,6 +312,7 @@ function drawWorldMapTo(g, W, opt) {
   if (!S.boss.dead && S.sectors[LAIR_SECTOR].seen && tier >= 1) { const c2 = sectorCenter(LAIR_SECTOR); g.fillStyle = '#ff7a2a'; g.fillText('☠', c2.x * sc, c2.y * sc + 4); }
   if (tier >= 3) { g.fillStyle = 'rgba(255,90,60,0.8)'; for (const e of G.enemies) if (!e.still && e.type !== 'boss' && !fogged(e.x, e.y)) g.fillRect(e.x * sc - 0.5, e.y * sc - 0.5, 1.2, 1.2); }
   if (typeof drawTransitOnMap === 'function') drawTransitOnMap(g, sc, tier, big, R);
+  if (typeof deepDrawOnMap === 'function') deepDrawOnMap(g, sc, tier, big, R);
   const f = S.fortress; { g.fillStyle = f.carrier ? '#7fd8ff' : '#ffd36a'; g.fillRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); g.strokeStyle = '#000'; g.strokeRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); }
   if (f.route.length) { g.strokeStyle = '#ffd36a'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(f.x * sc, f.y * sc); for (const p of f.route) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]); }
   if (tier >= 3) for (const r of S.colony.residents) if (r._x !== undefined && r.state !== 'expedition') { g.fillStyle = JOBS[r.job].col; g.fillRect(r._x * sc - 1, r._y * sc - 1, 2, 2); }
@@ -497,6 +498,7 @@ function renderPanel() {
   else if (p.kind === 'beacon') { const bc = beaconById(p.data); if (!bc) return closePanel(); body.innerHTML = beaconPanelHtml(bc); }
   else if (p.kind === 'base') { const b = baseById(p.data); if (!b || b.state !== 'active') return closePanel(); body.innerHTML = basePanelHtml(b); }
   else if (p.kind === 'civ') body.innerHTML = civPanelHtml(p.data);
+  else if (p.kind === 'deep') body.innerHTML = deepPanelHtml(p.data);
   else if (p.kind === 'outpost') { if (!S.sectors[p.data].outpost || S.sectors[p.data].outpost.state !== 'active') return closePanel(); body.innerHTML = outpostPanelHtml(p.data); }
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { panelAct(b.dataset.act, b.dataset.v); });
 }
@@ -630,6 +632,7 @@ function outpostPanelHtml(i) {
 }
 function panelAct(act, v) {
   if (act.startsWith('civ:')) return civAct(act.slice(4), v);
+  if (act.startsWith('deep:')) return deepAct(act.slice(5), v);
   const p = G.panel;
   if (beaconAct(act, v)) return;
   if (p && p.kind === 'struct' && tcmdAct(act, v)) { saveGame(true); renderPanel(); return; }
@@ -694,6 +697,7 @@ function findInteract() {
   const cand = (x, y, r, label, act, hold) => { const dd = d2(x, y, P.x, P.y); if (dd < r * r && dd < bd) { bd = dd; best = { x, y, label, act, hold }; } };
   if (G.ride) { civRideInteract(cand); return best; }
   if (G.carrierRide) { carrierInteractRide(cand); return best; }
+  if (G.dive) { diveInteracts(cand); return best; }
   const f = S.fortress;
   if (Math.abs(P.x - f.x) < FORT_HW + 90 && Math.abs(P.y - f.y) < FORT_HH + 90) { best = { x: f.x, y: f.y, label: '[F] 요새 관리', act: () => openPanel('fort') }; bd = 90 * 90; }
   const ps0 = sectorIdx(P.x, P.y), pgx = ps0 % GW, pgy = (ps0 / GW) | 0; // 플레이어 주변 3×3 영토만
@@ -715,7 +719,7 @@ function findInteract() {
   buildingWorldInteracts(cand);
   wevInteracts(cand);
   linkInteracts(cand);
-  civInteracts(cand); carrierInteracts(cand); vehInteracts(cand);
+  civInteracts(cand); carrierInteracts(cand); vehInteracts(cand); diveInteracts(cand);
   if (S.merchant.state === 'here') cand(S.merchant.x, S.merchant.y, 130, '[F] 떠돌이 상단과 거래', openShop);
   for (const b of S.lootBags || []) cand(b.x, b.y, 90, `[F] 전리품 가방 회수 (${b.items.length}개)`, () => startChannel(1, '전리품 회수 중…', () => recoverBag(b)), true);
   for (const s of G.sGrid.query(P.x, P.y, 60, G.tmp2)) cand(s.x, s.y, 55, `[F] ${STRUCTS[s.type].name} ${CRAFT_ORDER.includes(s.type) && !s.wreck ? '제작 · 관리' : '관리'}${s.wreck ? ' (파괴됨)' : ''}`, () => CRAFT_ORDER.includes(s.type) && !s.wreck ? openCraft(s) : openPanel('struct', s));
@@ -730,6 +734,7 @@ function updateChannel(dt) {
 }
 function lootCache(c, i) {
   c.done = true;
+  if (typeof vehCargoAdd === 'function') vehCargoAdd(i);
   const sc = randi(40, 90) * (c.hidden ? 2 : 1); S.scrap += sc * G.ps.scrapMul;
   let extra = '';
   const relics = Object.keys(RELICS).filter(r => !S.relics.includes(r));

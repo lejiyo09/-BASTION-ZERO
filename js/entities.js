@@ -353,11 +353,11 @@ function updatePlayer(dt) {
   if (K.KeyW || K.ArrowUp) my -= 1; if (K.KeyS || K.ArrowDown) my += 1; if (K.KeyA || K.ArrowLeft) mx -= 1; if (K.KeyD || K.ArrowRight) mx += 1;
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   P._moving = l > 0.1;
-  const hz = G.drive ? null : hazAt(P.x, P.y); // 정찰 차량: 험지 둔화 · 피해 없음
+  const hz = G.drive || G.dive ? null : hazAt(P.x, P.y); // 정찰 차량: 험지 둔화 · 피해 없음
   const bogFree = ps.fx && ps.fx.bio;
   let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P) * (G.dg ? dgSlowMul(P) : 1) * ((P._chillT || 0) > 0 ? 0.7 : 1);
   if (P._chillT > 0) P._chillT -= dt;
-  sp *= vehSpeedMul() * ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
+  sp *= vehSpeedMul() * diveSpeedMul() * ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
   P._hasteT = Math.max(0, (P._hasteT || 0) - dt);
   if (P._dash > 0) { P._dash -= dt; sp = 820; mx = P._dx; my = P._dy; if (Math.random() < 0.8) addFx('smoke', P.x, P.y, 10, 'rgba(200,190,170,0.5)'); }
   if (G.ride || G.carrierRide) { const rp = G.ride ? civRidePos() : { x: S.fortress.x, y: S.fortress.y + FORT_HH * 0.3 }; if (rp) { P.x = rp.x; P.y = rp.y; } P._moving = false; P._dash = 0; } // 탑승 중: 열차 · 배와 함께 이동
@@ -742,7 +742,7 @@ function collide(o, r, mode) {
       if (o._lx !== undefined) { if (!waterAt(o.x, o._ly)) o.y = o._ly; else if (!waterAt(o._lx, o.y)) o.x = o._lx; else { o.x = o._lx; o.y = o._ly; } }
       else { const p = nearestDry(o.x, o.y); if (p) { o.x = p.x; o.y = p.y; } }
     } else { o._lx = o.x; o._ly = o.y; }
-  }
+  } else if (o.swim && o === S.player) diveCollide(o); // 잠수: 육지 · 내압 한계 밖으로 못 나간다
   const f = S.fortress, hw = FORT_HW + r * 0.8, hh = FORT_HH + r * 0.8, dx = o.x - f.x, dy = o.y - f.y;
   if (Math.abs(dx) < hw && Math.abs(dy) < hh) {
     const ox = hw - Math.abs(dx), oy = hh - Math.abs(dy);

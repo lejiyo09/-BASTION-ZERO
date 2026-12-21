@@ -64,12 +64,12 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyF') { if (G.panel) closePanel(); else if (G.interact && !G.channel) G.interact.act(); }
   if (e.code === 'KeyB') doRecall();
   if (e.code === 'KeyV') skipRadio();
-  if (e.code === 'KeyK') vehToggle();
-  if (e.code === 'KeyL' && G.drive) vehScanDock();
+  if (e.code === 'KeyK') { if (G.dive) diveEmergency(); else vehToggle(); }
+  if (e.code === 'KeyL') { if (G.dive) diveSonarPing(); else if (G.drive) vehScanDock(); }
   if (e.code === 'KeyX') { G.build = null; closePanel(); }
   if (e.code === 'KeyZ') cycleWall();
   if (e.code === 'KeyU') selectBuild('gate');
-  if (e.code === 'KeyN') startBasePlace();
+  if (e.code === 'KeyN') { if (G.dive) diveBuildOut(); else startBasePlace(); }
   if (e.code === 'KeyO') cycleAdv();
   if (BUILD_KEYS[e.code]) selectBuild(BUILD_KEYS[e.code]);
 });
@@ -123,6 +123,7 @@ function doRecall() {
   const P = S.player;
   if (P._down || G.channel) return;
   if (G.ride || G.carrierRide) return notify('탑승 중에는 귀환할 수 없다.', 'warn');
+  if (G.dive) return notify('잠수 중에는 귀환 신호를 쓸 수 없다 — [K] 비상 귀환 장치를 쓰자.', 'warn');
   if (G.dg) { notify('지하에서는 귀환 신호가 닿지 않는다 — 입구 포털을 이용하라.', 'warn'); return; }
   if (S.recallT > 0) { notify(`귀환 신호 재충전 중 (${Math.ceil(S.recallT)}초)`, 'warn'); return; }
   startChannel(3, '귀환 신호 송신 중… (이동하면 취소)', () => { S.recallT = RS('recall2') ? 45 : 90; travelTo(safeNodes()[0]); });
@@ -179,13 +180,13 @@ function newGameStart() {
 function update(dt, rdt) {
   G.t += dt; S.time += dt;
   const P = S.player;
-  if (!G.dg && !G.ib && !G.ride && !G.carrierRide) { navCheckWindow(); owTick(dt); }
+  if (!G.dg && !G.ib && !G.ride && !G.carrierRide && !(G.dive && G.dive.mode === 'sub')) { navCheckWindow(); owTick(dt); }
   if (G.navDirty) rebuildNav();
   G.eGrid.clear(); for (const e of G.enemies) if (!e.dead) G.eGrid.add(e);
   G.sGrid.clear(); if (!G.dg) for (const s of S.structs) G.sGrid.add(s);
   const dg = !!G.dg; // 던전 안: 지상 세계(요새·시설·생산·습격·이야기·세계 시간)는 멈춘다
   if (!dg) updateFortress(dt);
-  if (!dg) { civUpdate(dt); bastionUpdate(dt); }
+  if (!dg) { civUpdate(dt); bastionUpdate(dt); deepUpdate(dt); }
   updatePlayer(dt);
   if (!dg) { updateFog(dt); updateStructs(dt); streamNests(dt); }
   updateEnemies(dt);
@@ -401,7 +402,7 @@ function render(rdt) {
   }
   drawBridges(c, v);
   civDraw(c, v);
-  drawCarrier(c, v); drawVehicle(c, v);
+  drawCarrier(c, v); drawVehicle(c, v); diveDraw(c, v);
   // 지역 오브젝트
   if (S.bases) drawExtraBases(c, v, rdt);
   for (let gy = Math.max(0, ((v.y0 - 300) / SECT) | 0); gy <= Math.min(GH - 1, ((v.y1 + 300) / SECT) | 0); gy++) for (let gx = Math.max(0, ((v.x0 - 300) / SECT) | 0); gx <= Math.min(GW - 1, ((v.x1 + 300) / SECT) | 0); gx++) { // 화면 안 영토만
@@ -465,7 +466,7 @@ function render(rdt) {
   // 플레이어
   if (!(P._down > 0)) {
     if (P._iframe > 0 && (G.t * 20 | 0) % 2) c.globalAlpha = 0.5;
-    drawPlayer(c, P, G.t, P._aim ?? 0);
+    if (G.dive && G.dive.mode === 'sub') diveDrawSub(c); else drawPlayer(c, P, G.t, P._aim ?? 0);
     c.globalAlpha = 1;
     const csIt = S.inv && S.inv.eq.w.find(w => w && w.b === 'censer'), cs = csIt ? G.wrt[csIt.uid] : P.weapons.find(w => w.id === 'censer');
     if (cs && cs._orbs) { c.globalCompositeOperation = 'lighter'; const R = Math.hypot(cs._orbs[0][0] - P.x, cs._orbs[0][1] - P.y);
@@ -542,6 +543,7 @@ function render(rdt) {
   }
   c.drawImage(G.vig.c, 0, 0, VW, VH);
   if (G.dg) drawDungeonDark(c);
+  if (G.dive) diveDrawScreen(c);
   drawGuideArrow(c);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }
   if (G.flash > 0) { G.flash -= rdt; c.fillStyle = `rgba(0,0,0,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, VW, VH); }

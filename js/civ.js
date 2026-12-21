@@ -174,6 +174,7 @@ function civShips() {
   return out;
 }
 // ---------- 가까운 도시 · 주민 (LOCAL SIM) ----------
+function civPierCity(x, y) { for (const c of ATLAS.CITIES) { if (!c.port || Math.abs(c.x - x) > 15000 || Math.abs(c.y - y) > 15000) continue; const L = civLayout(c); if (L.pierEnd && d2(x, y, L.pierEnd.x, L.pierEnd.y) < 500 * 500) return c; } return null; }
 function civNearCity(x, y, pad) { for (const c of ATLAS.CITIES) if (d2(x, y, c.x, c.y) < (c.r + (pad || 0)) ** 2) return c; return null; }
 function civLocal(dt) {
   if (G.dg || G.ib) return;
@@ -204,7 +205,7 @@ function civLocal(dt) {
 // ---------- 상호작용 ----------
 function civInteracts(cand) {
   if (G.ride) { civRideInteract(cand); return; }
-  const P = S.player, c = civNearCity(P.x, P.y, 1500);
+  const P = S.player, c = civNearCity(P.x, P.y, 1500) || civPierCity(P.x, P.y);
   // 손상 구간 수리 (어느 도시 밖이든)
   for (const L of ATLAS.RAILS) { const q = S.civ.rail[L.id]; if (q.st !== 'damaged') continue; const p = ATLAS.pointAt(L, q.dmg * L.len); if (d2(p.x, p.y, P.x, P.y) < 300 * 300) cand(p.x, p.y, 260, `[F] ${L.name} 파손 구간 복구 (유지 · 고철 120 · 합금 2)`, () => { if (S.scrap < 120 || (S.res.alloy || 0) < 2) return notify('고철 120 · 합금 2 가 필요하다.', 'warn'); startChannel(4, '선로 복구 중…', () => { S.scrap -= 120; S.res.alloy -= 2; civRepairLine(L, false); saveGame(true); }); }, true); }
   if (!c) return;
@@ -270,6 +271,7 @@ function civPanelHtml(d) {
       if (r.here && pax) h += `<button class="btn" data-act="civ:board" data-v="${r.t.id}">${nm} 탑승 → ${r.to ? r.to.name : ''}</button>`;
     }
     if (!sea) for (const R of ATLAS.RAILS.filter(R => R.stops.some(s => s.id === c.id))) { const st = S.civ.rail[R.id]; if (st.st !== 'ok') h += `<p class="dsc" style="color:#ff9a4a">${R.name}: ${st.st === 'halted' ? '운행 중지' : '손상'} — ${st.why}${st.st === 'damaged' ? ` (복구 ${Math.round(st.rep)}% · 파손 구간을 직접 고칠 수 있다)` : ''}</p>`; }
+    if (sea && c.port) h += deepDockHtml(c);
     if (sea && c.dockB) h += `<p class="dsc">바스티온 전용 부두 — 요새는 일반 여객선 · 화물선에 실을 수 없다 (바스티온 캐리어: 3단계 작업).</p>`;
     h += `<p class="dsc">탑승하면 ${sea ? '배' : '열차'}와 함께 실제로 이동한다. 정차할 때 [F]로 내리거나 종점에서 내린다.</p>`;
   }
@@ -286,6 +288,7 @@ function civCargoDest(c) { const ok = ATLAS.CITIES.filter(x => x !== c && (ATLAS
 function civCargoRew(a, b) { return Math.round(60 + Math.hypot(a.x - b.x, a.y - b.y) / 2500); }
 function civAct(act, v) {
   if (act.startsWith('veh')) return vehAct(act);
+  if (act.startsWith('deep')) return deepAct(act, v);
   if (act === 'carrierGo') { const [a, b] = v.split('|'); carrierStart(ATLAS.CITIES.find(c => c.id === a), ATLAS.CITIES.find(c => c.id === b)); closePanel(); return; }
   if (act === 'carrierCall') { const sp = carrierSpot(ATLAS.CITIES.find(c => c.id === v)); if (orderFortress(sp.land.x, sp.land.y)) notify('요새가 전용 부두로 이동한다.', 'info'); closePanel(); return; }
   const [cid, arg] = String(v).split('|'), c = ATLAS.CITIES.find(q => q.id === cid), q = c && civCity(c.id);

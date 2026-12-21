@@ -87,10 +87,25 @@ const ATLAS = (() => {
     return d;
   }
   const water = (x, y) => x < 0 || y < 0 || x >= WORLD || y >= WORLD || elev(x, y) <= 0;
-  // 수심(m): 해안에서 멀어질수록 깊어진다. 해구는 3000m 이상
+  // 수심(m): 가장 가까운 육지까지의 거리로 정한다 (연안 0~30m 띠 · 대륙붕 · 심해 · 심연). 해구 지형은 3000m 이상을 더한다.
+  //   래스터 육지 칸에서 2-패스 거리 변환(체임퍼) — 251k 칸, 초기화 1회
+  const DL = new Float32Array((N + 1) * (N + 1));
+  { const W = N + 1, INF = 1e9; for (let k = 0; k < DL.length; k++) DL[k] = E[k] > 0 ? 0 : INF;
+    for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const k = j * W + i; let v = DL[k]; if (!v) continue; if (i > 0) v = Math.min(v, DL[k - 1] + 1); if (j > 0) { v = Math.min(v, DL[k - W] + 1); if (i > 0) v = Math.min(v, DL[k - W - 1] + 1.414); if (i < W - 1) v = Math.min(v, DL[k - W + 1] + 1.414); } DL[k] = v; }
+    for (let j = W - 1; j >= 0; j--) for (let i = W - 1; i >= 0; i--) { const k = j * W + i; let v = DL[k]; if (!v) continue; if (i < W - 1) v = Math.min(v, DL[k + 1] + 1); if (j < W - 1) { v = Math.min(v, DL[k + W] + 1); if (i < W - 1) v = Math.min(v, DL[k + W + 1] + 1.414); if (i > 0) v = Math.min(v, DL[k + W - 1] + 1.414); } DL[k] = v; }
+    for (let k = 0; k < DL.length; k++) if (DL[k] > 600) DL[k] = 600; }
+  const landDist = (x, y) => {
+    const fx = Math.max(0, Math.min(N - 1e-6, x / R)), fy = Math.max(0, Math.min(N - 1e-6, y / R)), i = fx | 0, j = fy | 0, u = fx - i, v = fy - j, W = N + 1;
+    const a = DL[j * W + i], b = DL[j * W + i + 1], c = DL[(j + 1) * W + i], d = DL[(j + 1) * W + i + 1];
+    return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * R;
+  };
+  const DPROF = [[0, 1], [3000, 30], [11000, 150], [32000, 800], [90000, 2600], [400000, 2950]];
   function depth(x, y) {
     const e = elev(x, y); if (e > 0) return 0;
-    let d = Math.pow(-e, 1.25) * 2600 + Math.max(0, -e - 0.05) * 1200;
+    const ld = Math.max(landDist(x, y), Math.min(2400, -e * 30000)); // 래스터가 육지로 보는 해안 칸: 정밀 고도로 보정
+    let d = DPROF[DPROF.length - 1][1];
+    for (let k = 1; k < DPROF.length; k++) if (ld <= DPROF[k][0]) { const p = DPROF[k - 1], q = DPROF[k]; d = p[1] + (q[1] - p[1]) * (ld - p[0]) / (q[0] - p[0]); break; }
+    d *= 1 + an(x / 9000, y / 9000, 53) * 0.3;
     for (const t of TRENCH) { const v = blobV([t[0], t[1], t[2], t[3], t[4], 1], x, y); if (v > 0) d += v * 4200 * t[5]; }
     return Math.max(1, d);
   }
@@ -190,6 +205,13 @@ const ATLAS = (() => {
     vents: { name: '해저 열수 분출공', x: 575e3, y: 930e3, sea: true, dz: 'abyssal' },
     blacktrench: { name: '검은 해구', x: 610e3, y: 955e3, sea: true, dz: 'trench' },
   };
+  // 해저 지점: 지정 좌표 근처에서 목표 수심대(dz)에 맞는 첫 바다 지점으로 옮긴다 (결정적 · 링 탐색)
+  for (const k in SITES) { const st = SITES[k]; if (!st.sea || !st.dz) continue;
+    let hit = null;
+    for (let r = 0; r <= 160e3 && !hit; r += 2000) { const n = Math.max(1, Math.round(r / 2000) * 6); for (let a = 0; a < n; a++) { const t = a / n * Math.PI * 2, x = st.x + Math.cos(t) * r, y = st.y + Math.sin(t) * r; if (!water(x, y)) continue; const d = depth(x, y); if (zoneOf(d).id === st.dz && water(x + 900, y) && water(x - 900, y) && water(x, y + 900) && water(x, y - 900)) { hit = { x, y, d }; break; } } }
+    if (hit) { st.x = Math.round(hit.x); st.y = Math.round(hit.y); }
+    st.depth = Math.round(depth(st.x, st.y));
+  }
   // ---------- 교통망 (고정 인프라) ----------
   // 철도: 도시 · 역 사이를 육지 래스터 위 최단 경로로 놓는다 (산악 · 해안 회피). st: 운행 상태 ok/damaged/halted
   const RAIL_DEF = [
