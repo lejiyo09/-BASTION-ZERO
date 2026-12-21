@@ -75,9 +75,10 @@ function ddScheduleOffensive(src) {
   // 첫 대공세는 작게 (약 18~24), 이후 진행 단계 습격 규모의 1.3~1.6배
   const [lo, hi] = paceBand(paceProgress());
   const size = d.offN === 0 ? Math.round(18 + Math.min(6, th / 12)) : Math.min(90, Math.round((hi * 1.3 + Math.min(d.offN, 5) * 2) * ddRaidMul()));
-  d.off = { src, tg, th, size, t: 150, warned: 0, wave: 0, waveT: 0, spawned: 0, live: false, endT: 0 };
+  const lead = RS('f_watch') ? 210 : 150; // 대군락 감시망 (A3): 예고 시간 연장
+  d.off = { src, tg, th, size, t: lead, warned: 0, wave: 0, waveT: 0, spawned: 0, live: false, endT: 0 };
   const where = tg.kind === 'fort' ? '이동 요새' : `${SECTORS[tg.sec].name} 거점`;
-  logEvent(`⚠ 대공세 예고: ${SECTORS[src].name}의 방치된 군락이 ${where}(으)로 총공세를 준비한다 — 150초 후 약 ${size}개체. 원천 둥지를 먼저 부수면 무산된다.`, 'bad');
+  logEvent(`⚠ 대공세 예고: ${SECTORS[src].name}의 방치된 군락이 ${where}(으)로 총공세를 준비한다 — ${lead}초 후 약 ${size}개체. 원천 둥지를 먼저 부수면 무산된다.`, 'bad');
   SFX.play('alarm'); saveGame(true);
 }
 function updateOffensive(dt) {

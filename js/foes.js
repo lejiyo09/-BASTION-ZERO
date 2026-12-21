@@ -105,7 +105,7 @@ function foeShieldMul(e, elem, o) {
   const sx = o.sx ?? S.player.x, sy = o.sy ?? S.player.y;
   if (o.aoe || o.r) return 0.8; // 범위 피해는 방패를 돌아 들어간다
   const a = Math.atan2(sy - e.y, sx - e.x);
-  if (Math.abs(angDiff(e.face, a)) < 1.05) { if (Math.random() < 0.2) addFx('spark', e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r, 6, '#e8d6ff'); if (Math.random() < 0.08) addText(e.x, e.y - e.r - 6, '방패', '#cdb8ff', 0.8); return 0.25; }
+  if (Math.abs(angDiff(e.face, a)) < 1.05) { if (Math.random() < 0.2) addFx('spark', e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r, 6, '#e8d6ff'); if (Math.random() < 0.08) addText(e.x, e.y - e.r - 6, '방패', '#cdb8ff', 0.8); return RS('x_pierce') ? 0.45 : 0.25; }
   if (Math.abs(angDiff(e.face + Math.PI, a)) < 0.9) return 1.3;
   return 1;
 }
@@ -142,17 +142,19 @@ function guardLeash(e, t) {
 function disruptPulse(e, dt) {
   e._jT = (e._jT || 0) - dt; if (e._jT > 0) return;
   e._jT = 0.5; e._jp = 0.45;
-  for (const s of G.sGrid.query(e.x, e.y, 230, G.tmp3)) {
-    if (s.wreck || STRUCTS[s.type].cat !== 'atk' || d2(s.x, s.y, e.x, e.y) > 230 * 230) continue;
+  const JR = RS('f_powerdist') ? 180 : 230, JT = RS('f_powerdist') ? 0.45 : 0.75; // 전력 분산 프로토콜 (A3)
+  for (const s of G.sGrid.query(e.x, e.y, JR, G.tmp3)) {
+    if (s.wreck || STRUCTS[s.type].cat !== 'atk' || d2(s.x, s.y, e.x, e.y) > JR * JR) continue;
     if (!((s._jam || 0) > G.t)) addText(s.x, s.y - 30, '교란!', '#7adcff', 0.85);
-    s._jam = G.t + 0.75;
+    s._jam = Math.max(s._jam || 0, G.t + JT);
   }
 }
 // 포격체: 착탄 지점 예고 후 곡사 폭발
 function artilleryFire(e, t) {
   const x = t.x + rand(-30, 30), y = t.y + rand(-30, 30), R = 78, dmg = e.dmg;
   addFx('smoke', e.x, e.y, 16, 'rgba(180,220,90,0.5)');
-  G.tele.push({ k: 'circle', shell: true, x, y, r: R, t: 1.35, t0: 1.35, fn: () => {
+  const TT = RS('c_threat') ? 1.8 : 1.35; // 위협 감지 프로토콜 (A3)
+  G.tele.push({ k: 'circle', shell: true, x, y, r: R, t: TT, t0: TT, fn: () => {
     addFx('boom', x, y, R, '#b8e04a'); addFx('splat', x, y, 30, '#a6e05a'); SFX.play('boom');
     const P = S.player;
     if (!P._down && d2(P.x, P.y, x, y) < (R + 14) ** 2) hurtPlayer(dmg * 0.7, 'ranged', e);

@@ -93,6 +93,7 @@ function hurtEnemy(e, dmg, elem, src, o) {
   if (elem === 'fire') m *= G.ps.fireMul * (bio === 'volcano' ? 1.15 : bio === 'snow' ? 0.85 : 1);
   if (o && o.oc) m *= 1.25;
   if (src === 'p') m *= G.ps.dmg;
+  if (o.gun) m *= resGunHitMul(e); // 중장갑 관통 연구 (A3)
   if (src === 's') m *= G.ps.sdmg;
   if (e.markT || e.weakT) m *= compDamageMul(e);
   if (RS('elitebane') && (e.elite || e.type === 'brute' || isBossE(e))) m *= 1.18;
@@ -117,6 +118,7 @@ function hurtEnemy(e, dmg, elem, src, o) {
   if (e.type === 'nest' && e.guards) m *= nestGuardMul(e);
   const dd = dmg * m;
   e.hp -= dd; e.flash = 0.08;
+  if (o.gun && dd > 0) resSuppress(e); // 제압 사격 교리 (A3)
   if (e._pz) bossAfterHit(e, dd);
   if (src === 's' || src === 'f') S.adapt.sd += dd; else S.adapt.pd += dd;
   if (elem === 'fire' && o.burn !== false) { e.burnT = 2.5 + G.ps.burnExtra; e.burnD = Math.max(e.burnD, (o.burnD || dmg * 0.4) * (ENEMIES[e.type].fireproof ? 0.4 : 1)); }
@@ -323,9 +325,9 @@ function updateProjs(dt) {
       for (const e of hits) {
         let dmg = b.dmg;
         // 약점 사격: 탄이 적 중심선 가까이 지나가면 (머리·핵) 추가 피해
-        if (b.weak) { const sp = Math.hypot(b.vx, b.vy) || 1, perp = Math.abs((e.x - b.x) * b.vy - (e.y - b.y) * b.vx) / sp; if (perp < e.r * b.wz) { dmg *= b.weak; addText(e.x, e.y - e.r - 14, '약점!', '#ffe14a', 1); } }
+        if (b.weak) { const sp = Math.hypot(b.vx, b.vy) || 1, perp = Math.abs((e.x - b.x) * b.vy - (e.y - b.y) * b.vx) / sp; if (perp < e.r * b.wz) { dmg *= b.weak + (b.gun ? resWeakBonus(e) : 0); addText(e.x, e.y - e.r - 14, '약점!', '#ffe14a', 1); } }
         if (b.st) G.curStruct = b.st;
-        hurtEnemy(e, dmg, b.elem, b.src, { kb: b.kb, shatter: b.shatter, sx: b.x - b.vx * 0.05, sy: b.y - b.vy * 0.05, burnD: b.burnD, oc: b.oc, ap: b.ap, heavyM: b.heavyM, chillA: b.chillA, st: b.st });
+        hurtEnemy(e, dmg, b.elem, b.src, { kb: b.kb, shatter: b.shatter, sx: b.x - b.vx * 0.05, sy: b.y - b.vy * 0.05, burnD: b.burnD, oc: b.oc, ap: b.ap, heavyM: b.heavyM, chillA: b.chillA, st: b.st, gun: b.gun });
         if (b.st) G.curStruct = null;
         if (b.crit && Math.random() < 0.5) addText(e.x + 10, e.y - e.r - 4, '치명타', '#ff9a4a', 0.8);
         if (b.leech && Math.random() < b.leech) { P.hp = Math.min(G.ps.maxhp, P.hp + 3); }
@@ -354,7 +356,7 @@ function hurtPlayer(d, kind, src) {
   if (P._down || (P._iframe || 0) > 0 || (P._dash || 0) > 0) return false;
   if (S.inv) { d = armorDamage(d, kind || 'hazard', src); if (d <= 0) return false; }
   d = vehAbsorb(d);
-  if (P._useT > 0 && d > 6) { P._useT = 0; P._useFn = null; notify('피격 — 회복품 사용이 끊겼다.', 'warn'); }
+  if (P._useT > 0 && d > (RS('c_medic') ? 10 : 6)) { P._useT = 0; P._useFn = null; notify('피격 — 회복품 사용이 끊겼다.', 'warn'); }
   P.hp -= d; P._iframe = 0.3; P._hurt = 0.25; G.shake = Math.max(G.shake, 5); SFX.play('hurt');
   if (G.channel && G.channel.tough) { G.channel.t = Math.min(G.channel.t0, G.channel.t + 0.25); } // 던전 장치 조작: 맞으면 지연만
   else if (G.channel) { G.channel = null; notify('작업이 중단되었다.', 'warn'); }

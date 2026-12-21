@@ -328,6 +328,7 @@ function drawWorldMapTo(g, W, opt) {
   }
   g.fillStyle = '#fff'; g.beginPath(); g.arc(P.x * sc, P.y * sc, (tier < 2 ? 4 : 3) * R, 0, TAU); g.fill(); g.strokeStyle = '#000'; g.stroke();
   if (!big) { const v = viewRect(); g.strokeStyle = 'rgba(255,255,255,0.5)'; g.strokeRect(v.x0 * sc, v.y0 * sc, (v.x1 - v.x0) * sc, (v.y1 - v.y0) * sc); }
+  resMapOverlay(g, sc, R, big);
   if (opt && opt.sel !== undefined) { const o = sectorOrigin(opt.sel); g.strokeStyle = '#ffd36a'; g.lineWidth = 3; g.strokeRect(o.x * sc + 1.5, o.y * sc + 1.5, Math.max(4, SECT * sc - 3), Math.max(4, SECT * sc - 3)); g.lineWidth = 1; }
   g.restore();
   if (big) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(8, W - 26, 210, 20); g.fillStyle = '#ffd36a'; g.font = '12px "Noto Sans KR",sans-serif'; g.textAlign = 'left'; g.fillText(`${['세계', '대륙', '지역', '현장'][tier]} 지도 · 폭 ${Math.round(win.s / 1000)}k`, 14, W - 11); }

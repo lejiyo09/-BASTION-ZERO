@@ -223,6 +223,7 @@ function gunStats(it) {
   mag = Math.round(mag * (1 + affV(it, 'mag') / 100 + (hasMod(it, 'm_mag') ? 0.4 : 0)));
   rl *= 1 - affV(it, 'reload') / 100;
   if (RS('w_ammo')) rl *= 0.8;
+  rl *= resReloadMul(it.b); // 급탄·재장전 공학 (A3)
   return { mag: Math.max(1, mag), cd, rl, spread, recoil };
 }
 // 방어구 · 배낭 · 장비 옵션 → G.ps
@@ -271,7 +272,7 @@ function gunBlocked() {
 }
 function updateEquipment(dt, P) {
   const I = S.inv;
-  P._swap = Math.max(0, (P._swap || 0) - dt); P._recoil = Math.max(0, (P._recoil || 0) - dt * 3);
+  P._swap = Math.max(0, (P._swap || 0) - dt); P._recoil = Math.max(0, (P._recoil || 0) - dt * 3 * (RS('w_recoil') && (P._recoil || 0) > 0 && PRECISE_GUNS[(handGun() || {}).b] ? 1.5 : 1));
   P._dashBuffT = Math.max(0, (P._dashBuffT || 0) - dt); P._stimT = Math.max(0, (P._stimT || 0) - dt);
   P._noHitT = (P._noHitT || 0) + dt; P._gunSlowT = Math.max(0, (P._gunSlowT || 0) - dt);
   // 방어구 효과
@@ -362,6 +363,7 @@ function fireGun(it, st, k) {
     else if (Math.random() < affV(it, 'frost') / 100) { o.elem = 'ice'; }
     else if (Math.random() < affV(it, 'shockr') / 100) { const c = o.onHit; o.onHit = (b, e) => { if (c) c(b, e); chainLightning(e.x, e.y, 2, b.dmg * 0.5, 'p', null); }; }
     if (ws.slowA) o.chillA = ws.slowA;
+    if (RS('w_ballist')) { o.vx *= 1.2; o.vy *= 1.2; o.life *= 1.15 / 1.2; } // 탄속 +20%, 사거리 +15% (A3)
     return proj(o);
   };
   const rep = Math.random() < ws.echo ? 2 : 1;
@@ -393,7 +395,7 @@ function fireGun(it, st, k) {
         const beams = it.sp === 'multi' ? [-1, 0, 1] : [0];
         for (const o of beams) {
           const ox = mx + Math.cos(aim + Math.PI / 2) * o * 16, oy = my + Math.sin(aim + Math.PI / 2) * o * 16;
-          railBeam(ox, oy, aim, d.range, o ? dmg * 0.5 : dmg, ws);
+          railBeam(ox, oy, aim, d.range * (RS('w_ballist') ? 1.1 : 1), o ? dmg * 0.5 : dmg, ws);
         }
         if (it.sp === 'over' && k > 0.98) { const ex = mx + Math.cos(aim) * d.range, ey = my + Math.sin(aim) * d.range; explode(ex, ey, 110, dmg * 0.6, 'bolt', 'p'); }
         G.shake = Math.max(G.shake, 4 + 4 * k); SFX.play('zap'); break;
@@ -410,7 +412,7 @@ function fireGun(it, st, k) {
       }
     }
   }
-  P._recoil = Math.min(1.5, P._recoil + st.recoil);
+  P._recoil = Math.min(1.5, P._recoil + st.recoil * (RS('w_recoil') && RAPID_GUNS[it.b] ? 0.7 : 1));
   if (st.recoil > 0.3) G.shake = Math.max(G.shake, st.recoil * 4);
   addFx('muzzle', mx, my, it.b === 'smg' ? 12 : 18, '#ffd27a', aim);
   refreshAmmoHud();
@@ -422,7 +424,7 @@ function railBeam(x, y, a, L, dmg, ws) {
   for (const e of G.enemies) {
     if (e.dead || e.under) continue;
     const px = e.x - x, py = e.y - y, al = px * ca + py * sa; if (al < 0 || al > end) continue;
-    if (Math.abs(-px * sa + py * ca) < e.r + 8) hurtEnemy(e, dmg * (Math.random() < ws.crit ? 2 : 1), 'bolt', 'p', { ap: true, sx: x, sy: y });
+    if (Math.abs(-px * sa + py * ca) < e.r + 8) hurtEnemy(e, dmg * (Math.random() < ws.crit ? 2 : 1), 'bolt', 'p', { ap: true, sx: x, sy: y, gun: true });
   }
   G.fx.push({ k: 'trail', x, y, x2: x + ca * end, y2: y + sa * end, t: 0.25, t0: 0.25, col: '#bff4ff' });
   G.fx.push({ k: 'trail', x, y, x2: x + ca * end, y2: y + sa * end, t: 0.12, t0: 0.12, col: '#ffffff' });
@@ -604,7 +606,7 @@ function pinE(e, t) { if (e.still) return; if (ENEMIES[e.type].heavy || isBossE(
 function useMed() {
   const P = S.player, id = S.inv.q.med; if (!id || P._down || (P._useT || 0) > 0) return;
   if (!countItem('med', id)) { notifyOnce('nomed', `${MEDS[id].name}이(가) 없다.`, 'warn'); return; }
-  const M = MEDS[id]; P._useT = M.use; P._useT0 = M.use; P._useName = M.name;
+  const M = MEDS[id]; P._useT = M.use * (RS('c_medic') ? 0.7 : 1); P._useT0 = P._useT; P._useName = M.name;
   P._useFn = () => {
     if (!takeOne('med', id)) return;
     const mm = G.ps.medMul;

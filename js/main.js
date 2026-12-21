@@ -537,6 +537,7 @@ function render(rdt) {
     if (tr.x > v.x0 && tr.x < v.x1 && tr.y > v.y0 && tr.y < v.y1) { c.strokeStyle = '#9fe6ff'; c.lineWidth = 2.5; const rr = 40 + Math.sin(G.t * 4) * 5; c.beginPath(); c.arc(tr.x, tr.y, rr, 0, TAU); c.stroke(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + G.t; c.beginPath(); c.moveTo(tr.x + Math.cos(a) * (rr + 4), tr.y + Math.sin(a) * (rr + 4)); c.lineTo(tr.x + Math.cos(a) * (rr + 14), tr.y + Math.sin(a) * (rr + 14)); c.stroke(); } }
     if (S.track && d2(P.x, P.y, S.track.x, S.track.y) < 140 * 140) { S.track = null; notify('추적 지점에 도착했다.', 'info'); }
   }
+  resDrawWorld(c, v); // 약점 추적 · 군락 신경망 (A3)
   c.restore();
   // 화면 효과: 비네트, 피격
   if (!G.vig || G.vig.w !== VW || G.vig.h !== VH) {
@@ -549,6 +550,7 @@ function render(rdt) {
   if (G.dg) drawDungeonDark(c);
   if (G.dive) diveDrawScreen(c);
   if (G.drive) vehDrawScreen(c);
+  resDrawScreen(c);
   drawGuideArrow(c);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }
   if (G.flash > 0) { G.flash -= rdt; c.fillStyle = `rgba(0,0,0,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, VW, VH); }

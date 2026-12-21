@@ -29,7 +29,7 @@ function dropAmmo(x, y, fam) {
   // 장착한 총기의 탄약을 우선 (없으면 지역 계열)
   const want = S.inv.eq.w.filter(isGun).map(w => GUN[w.b].ammo);
   const type = want.length && Math.random() < 0.75 ? pick(want) : pick(LOOT[fam].ammo);
-  G.pickups.push({ k: 'ammo', a: type, v: Math.max(1, Math.round(AMMO[type].pack * rand(0.6, 1.1))), x, y, t: 0, vx: rand(-60, 60), vy: rand(-60, 60) });
+  G.pickups.push({ k: 'ammo', a: type, v: Math.max(1, Math.round(AMMO[type].pack * rand(0.6, 1.1) * resAmmoPackMul(type))), x, y, t: 0, vx: rand(-60, 60), vy: rand(-60, 60) });
 }
 // killEnemy 에서 호출
 function enemyLoot(e, src) {
@@ -56,7 +56,7 @@ function enemyLoot(e, src) {
     if (Math.random() < 0.6) dropAmmo(e.x, e.y, fam); return;
   }
   // 일반 적: 탄약 · 소모품 소량
-  if (Math.random() < 0.06) dropAmmo(e.x, e.y, fam);
+  if (Math.random() < (RS('w_resupply') ? 0.08 : 0.06)) dropAmmo(e.x, e.y, fam);
   if (Math.random() < 0.005) spill([rollLoot(fam, { w: { thr: 1, med: 1.4 } })], e.x, e.y);
 }
 // 보스 · 수호자 고유 보상 (특정 장소에서만 얻는 고급 장비)

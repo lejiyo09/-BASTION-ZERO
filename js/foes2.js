@@ -169,7 +169,7 @@ function foeAtkCd(e, cd) { return e.zerk ? cd * 0.6 : cd; }
 // 받는 피해 배율
 function foeDefMul(e, elem) {
   let m = 1;
-  if (e._domeT > 0 && e.type !== 'bulwark') m *= 0.55;
+  if (e._domeT > 0 && e.type !== 'bulwark') m *= RS('x_pierce') ? 0.7 : 0.55;
   if (e.nestB) m *= 0.88;
   if (e.eliteK === 'armored' && (elem === 'phys' || !elem)) m *= 0.5;
   return m;

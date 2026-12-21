@@ -143,9 +143,9 @@ function applyGrowthStats(ps) {
 // 장비 적용 뒤 (장비가 대시 배율을 초기화하므로)
 function growthPost(ps) { if (RS('c_thrust')) ps.dashCdM *= 0.75; }
 // 능력(충격파·일제 포격) 위력: 전투·무기 공학 연구 수에 비례 (플레이어 레벨 대체)
-function abilityScale() { let n = 0; for (const k in RESEARCH) if ((RESEARCH[k].field === 'combat' || RESEARCH[k].field === 'weapon') && RS(k)) n++; return 1 + 0.1 * n; }
+function abilityScale() { let n = 0; for (const k in RESEARCH) if ((RESEARCH[k].field === 'combat' || RESEARCH[k].field === 'weapon') && !RESEARCH[k].a3 && RS(k)) n++; return 1 + 0.1 * n; }
 // 동료 사격 위력: 전투 공학 연구 수
-function crewScale() { let n = 0; for (const k in RESEARCH) if (RESEARCH[k].field === 'combat' && RS(k)) n++; return 1 + 0.06 * n; }
+function crewScale() { let n = 0; for (const k in RESEARCH) if (RESEARCH[k].field === 'combat' && !RESEARCH[k].a3 && RS(k)) n++; return 1 + 0.06 * n; }
 function researchDoneCount() { let n = 0; for (const k in RESEARCH) if (RS(k)) n++; for (const k in TECH) n += techLv(k); return n; }
 function labGrade() { return 1 + (RS('lab2') ? 1 : 0) + (RS('lab3') ? 1 : 0); }
 function resSlots() { return RS('lab2') ? 2 : 1; }
