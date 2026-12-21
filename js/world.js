@@ -85,7 +85,7 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony(); civNormalize(); industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize(); invNormalize(); craftNormalize(); growthNormalize();
+  initStory(true); initColony(); civNormalize(); vehNormalize(); G.carrierRide = false; industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize(); invNormalize(); craftNormalize(); growthNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
@@ -719,7 +719,7 @@ function normalizeSave() {
   if (!S.colony) initColony();
   storyNormalize(); colonyNormalize(); industryNormalize(); commandNormalize();
   invNormalize(); craftNormalize(); ddNormalize(); queenNormalize(); basesNormalize(); recruitNormalize(true); paceNormalize(); growthNormalize();
-  civNormalize();
+  civNormalize(); vehNormalize(); G.carrierRide = !!S.fortress.carrier; if (S.fortress.carrier) G.carrierRide = true;
   for (const k in START_UNLOCK) S.unlocks[k] = true; // 기본 시설(기관포·방벽·게이트·발전기)은 설계도 없이 항상 사용 가능
 }
 
@@ -958,6 +958,7 @@ function nodeBlocked(n) {
   return null;
 }
 function travelTo(n) {
+  if (G.ride || G.carrierRide) return notify('탑승 중에는 빠른 이동을 할 수 없다.', 'warn');
   if (G.ib) leaveBuilding(true);
   const P = S.player;
   P.x = n.x; P.y = n.y; P._iframe = 1.5; G.cam.x = P.x; G.cam.y = P.y; G.flash = 0.6;
@@ -1024,21 +1025,27 @@ function tempCount() { return S.structs.filter(s => s.temp).length; }
 // ---------- 요새: 이동 · 정박 ----------
 function orderFortress(x, y) {
   const f = S.fortress;
-  const r = routeBetween(f.x, f.y, x, y, true);
-  if (!r) { notify('요새가 갈 수 있는 경로가 없다 (산맥·균열로 막힘).', 'warn'); return false; }
+  if (f.carrier) { notify('요새는 지금 바스티온 캐리어 위에 있다.', 'warn'); return false; }
+  const far = Math.max(Math.abs(x - f.x), Math.abs(y - f.y)) > 60 * SECT;
+  let r = far ? null : routeBetween(f.x, f.y, x, y, true, 20000);
+  if (!r && (far || !inLegacy(x, y))) r = fortLongRoute(f.x, f.y, x, y); // 먼 곳 · 새 세계: 아틀라스 육로
+  if (!r) { notify(ATLAS.contAt(x, y) !== ATLAS.contAt(f.x, f.y) ? '바다 건너 — 바스티온 캐리어(전용 부두)로만 갈 수 있다.' : '요새가 갈 수 있는 경로가 없다 (산맥·균열로 막힘).', 'warn'); return false; }
   f.route = r.map(p => ({ x: clamp(p.x, 200, WORLD - 200), y: clamp(p.y, 200, WORLD - 200) }));
   f.tx = x; f.ty = y;
+  fortSetMarch();
   return true;
 }
 const fortDocked = () => !S.fortress.route.length;
 function updateFortress(dt) {
   const f = S.fortress;
+  if (f.carrier) return; // 캐리어 위 (bastion.js carrierTick 이 위치를 정한다)
   if (f.route.length) {
-    const sp = 48 * (onRoad(f.x, f.y) ? 1.3 : 1) * (1 + 0.35 * (f.up.engine || 0)) * (f.crippled > 0 ? 0.5 : 1) * (RS('fortdrive') ? 1.3 : 1);
+    const sp = fortMarchMul() * 48 * (onRoad(f.x, f.y) ? 1.3 : 1) * (1 + 0.35 * (f.up.engine || 0)) * (f.crippled > 0 ? 0.5 : 1) * (RS('fortdrive') ? 1.3 : 1);
     const t = f.route[0], dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy);
-    if (l < 6) { f.route.shift(); if (!f.route.length) { f.tx = f.ty = null; notify(`요새가 ${SECTORS[sectorAt(f.x, f.y)].name}에 정박했다.`, 'good'); G.navDirty = true; storyHook('fortArrive', sectorAt(f.x, f.y)); saveGame(true); } }
+    if (l < 6) { f.route.shift(); if (!f.route.length) { f.tx = f.ty = null; f.march = false; notify(`요새가 ${SECTORS[sectorAt(f.x, f.y)].name}에 정박했다.`, 'good'); G.navDirty = true; storyHook('fortArrive', sectorAt(f.x, f.y)); saveGame(true); } }
     else {
-      f.x += dx / l * Math.min(l, sp * dt); f.y += dy / l * Math.min(l, sp * dt);
+      const nx = f.x + dx / l * Math.min(l, sp * dt), ny = f.y + dy / l * Math.min(l, sp * dt);
+      if (!fortStepBlocked(nx, ny)) { f.x = nx; f.y = ny; }
       G.fortMoveT = (G.fortMoveT || 0) - dt; if (G.fortMoveT <= 0) { G.fortMoveT = 1; G.navDirty = true; }
       if (Math.random() < 0.3) G.fx.push({ k: 'dust', x: f.x + rand(-110, 110), y: f.y + 95, t: 1, t0: 1, r: rand(6, 14) });
     }
@@ -1052,5 +1059,5 @@ function updateFortress(dt) {
   f.crippled = Math.max(0, f.crippled - dt);
   const P = S.player;
   if (dock && !P._down && d2(P.x, P.y, f.x, f.y) < 350 * 350) P.hp = Math.min(G.ps.maxhp, P.hp + 6 * dt);
-  for (const s of S.sectors) { const o = s.outpost; if (o && o.state === 'active' && !P._down && d2(P.x, P.y, o.x, o.y) < 250 * 250) P.hp = Math.min(G.ps.maxhp, P.hp + 4 * dt); }
+  for (const o of allBases()) if (String(o.id)[0] === 'O' && !P._down && d2(P.x, P.y, o.x, o.y) < 250 * 250) P.hp = Math.min(G.ps.maxhp, P.hp + 4 * dt);
 }

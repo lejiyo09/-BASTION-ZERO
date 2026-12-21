@@ -335,6 +335,7 @@ function hurtPlayer(d, kind, src) {
   const P = S.player;
   if (P._down || (P._iframe || 0) > 0 || (P._dash || 0) > 0) return false;
   if (S.inv) { d = armorDamage(d, kind || 'hazard', src); if (d <= 0) return false; }
+  d = vehAbsorb(d);
   if (P._useT > 0 && d > 6) { P._useT = 0; P._useFn = null; notify('피격 — 회복품 사용이 끊겼다.', 'warn'); }
   P.hp -= d; P._iframe = 0.3; P._hurt = 0.25; G.shake = Math.max(G.shake, 5); SFX.play('hurt');
   if (G.channel && G.channel.tough) { G.channel.t = Math.min(G.channel.t0, G.channel.t + 0.25); } // 던전 장치 조작: 맞으면 지연만
@@ -352,23 +353,23 @@ function updatePlayer(dt) {
   if (K.KeyW || K.ArrowUp) my -= 1; if (K.KeyS || K.ArrowDown) my += 1; if (K.KeyA || K.ArrowLeft) mx -= 1; if (K.KeyD || K.ArrowRight) mx += 1;
   const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; }
   P._moving = l > 0.1;
-  const hz = hazAt(P.x, P.y);
+  const hz = G.drive ? null : hazAt(P.x, P.y); // 정찰 차량: 험지 둔화 · 피해 없음
   const bogFree = ps.fx && ps.fx.bio;
   let sp = ps.speed * (onRoad(P.x, P.y) ? 1.25 : 1) * (P._poison > 0 ? 0.85 : 1) * (hz && hz.k === 'ice' ? 0.78 : hz && hz.k === 'bog' && !bogFree ? 0.7 : hz && TERR_HAZ_FX[hz.k] ? TERR_HAZ_FX[hz.k].slow : 1) * terrWevSlow(P) * (G.dg ? dgSlowMul(P) : 1) * ((P._chillT || 0) > 0 ? 0.7 : 1);
   if (P._chillT > 0) P._chillT -= dt;
-  sp *= ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
+  sp *= vehSpeedMul() * ((P._gunSlowT || 0) > 0 ? 0.82 : 1) * ((P._stimT || 0) > 0 ? 1.25 : 1) * ((P._hasteT || 0) > 0 ? 1.2 : 1) * ((P._useT || 0) > 0 ? 0.6 : 1);
   P._hasteT = Math.max(0, (P._hasteT || 0) - dt);
   if (P._dash > 0) { P._dash -= dt; sp = 820; mx = P._dx; my = P._dy; if (Math.random() < 0.8) addFx('smoke', P.x, P.y, 10, 'rgba(200,190,170,0.5)'); }
-  if (G.ride) { const rp = civRidePos(); if (rp) { P.x = rp.x; P.y = rp.y; } P._moving = false; P._dash = 0; } // 탑승 중: 열차 · 배와 함께 이동
+  if (G.ride || G.carrierRide) { const rp = G.ride ? civRidePos() : { x: S.fortress.x, y: S.fortress.y + FORT_HH * 0.3 }; if (rp) { P.x = rp.x; P.y = rp.y; } P._moving = false; P._dash = 0; } // 탑승 중: 열차 · 배와 함께 이동
   else { P.x = clamp(P.x + mx * sp * dt, 20, (G.ib ? PHYS : WORLD) - 20); P.y = clamp(P.y + my * sp * dt, 20, WORLD - 20); }
   if (P._moving) P._lastDir = Math.atan2(my, mx);
   // 조준
   const mw = screenToWorld(INPUT.mx, INPUT.my);
   P._aim = G.mouseAim ? Math.atan2(mw.y - P.y, mw.x - P.x) : (P._lastDir ?? -Math.PI / 2);
   // 충돌: 시설, 요새, 거점
-  if (!G.ride) collide(P, 14, 'player');
+  if (!G.ride && !G.carrierRide) collide(P, 14, 'player');
   // 환경 피해: 용암 · 독성 늪 · 빙판
-  if (hz && !(P._dash > 0) && !G.ride) {
+  if (hz && !(P._dash > 0) && !G.ride && !G.carrierRide && !G.drive) {
     P._lavaT = (P._lavaT || 0) - dt;
     if (P._lavaT <= 0) {
       if (hz.k === 'lava') { P._lavaT = 0.4; hurtPlayer(7, 'hazard'); notifyOnce('lava', '용암 위에 서 있다! 화상 피해', 'warn'); }

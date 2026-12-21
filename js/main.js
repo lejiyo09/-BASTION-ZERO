@@ -64,6 +64,8 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyF') { if (G.panel) closePanel(); else if (G.interact && !G.channel) G.interact.act(); }
   if (e.code === 'KeyB') doRecall();
   if (e.code === 'KeyV') skipRadio();
+  if (e.code === 'KeyK') vehToggle();
+  if (e.code === 'KeyL' && G.drive) vehScanDock();
   if (e.code === 'KeyX') { G.build = null; closePanel(); }
   if (e.code === 'KeyZ') cycleWall();
   if (e.code === 'KeyU') selectBuild('gate');
@@ -120,6 +122,7 @@ window.addEventListener('mouseup', e => {
 function doRecall() {
   const P = S.player;
   if (P._down || G.channel) return;
+  if (G.ride || G.carrierRide) return notify('탑승 중에는 귀환할 수 없다.', 'warn');
   if (G.dg) { notify('지하에서는 귀환 신호가 닿지 않는다 — 입구 포털을 이용하라.', 'warn'); return; }
   if (S.recallT > 0) { notify(`귀환 신호 재충전 중 (${Math.ceil(S.recallT)}초)`, 'warn'); return; }
   startChannel(3, '귀환 신호 송신 중… (이동하면 취소)', () => { S.recallT = RS('recall2') ? 45 : 90; travelTo(safeNodes()[0]); });
@@ -176,13 +179,13 @@ function newGameStart() {
 function update(dt, rdt) {
   G.t += dt; S.time += dt;
   const P = S.player;
-  if (!G.dg && !G.ib && !G.ride) { navCheckWindow(); owTick(dt); }
+  if (!G.dg && !G.ib && !G.ride && !G.carrierRide) { navCheckWindow(); owTick(dt); }
   if (G.navDirty) rebuildNav();
   G.eGrid.clear(); for (const e of G.enemies) if (!e.dead) G.eGrid.add(e);
   G.sGrid.clear(); if (!G.dg) for (const s of S.structs) G.sGrid.add(s);
   const dg = !!G.dg; // 던전 안: 지상 세계(요새·시설·생산·습격·이야기·세계 시간)는 멈춘다
   if (!dg) updateFortress(dt);
-  if (!dg) civUpdate(dt);
+  if (!dg) { civUpdate(dt); bastionUpdate(dt); }
   updatePlayer(dt);
   if (!dg) { updateFog(dt); updateStructs(dt); streamNests(dt); }
   updateEnemies(dt);
@@ -398,6 +401,7 @@ function render(rdt) {
   }
   drawBridges(c, v);
   civDraw(c, v);
+  drawCarrier(c, v); drawVehicle(c, v);
   // 지역 오브젝트
   if (S.bases) drawExtraBases(c, v, rdt);
   for (let gy = Math.max(0, ((v.y0 - 300) / SECT) | 0); gy <= Math.min(GH - 1, ((v.y1 + 300) / SECT) | 0); gy++) for (let gx = Math.max(0, ((v.x0 - 300) / SECT) | 0); gx <= Math.min(GW - 1, ((v.x1 + 300) / SECT) | 0); gx++) { // 화면 안 영토만

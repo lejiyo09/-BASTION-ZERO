@@ -231,6 +231,7 @@ function civStopInfo(c, sea) {
 }
 function civPanelHtml(d) {
   const c = ATLAS.CITIES.find(q => q.id === d.c), q = civCity(c.id), f = d.f, links = civLinks(c);
+  if (f === 'carrier') return carrierPanelHtml(c);
   let h = `<h3>${c.name} — ${f === 'station' ? '역' : f === 'dock' ? '부두' : CIV_FAC[f].name}</h3><p class="dsc">${c.desc}</p>
     <div class="row"><span>상태</span><b style="color:${CIV_ST_COL[q.st]}">${CIV_ST_NAME[q.st]}</b></div>
     <div class="row"><span>보급 · 치안</span><b>${Math.round(q.sup)} · ${Math.round(q.sec)}</b></div>`;
@@ -284,6 +285,9 @@ function civRequest(c) {
 function civCargoDest(c) { const ok = ATLAS.CITIES.filter(x => x !== c && (ATLAS.RAILS.some(L => S.civ.rail[L.id].st === 'ok' && L.stops.some(s => s.id === c.id) && L.stops.some(s => s.id === x.id)) || (c.port && x.port && ATLAS.SEAWAYS.some(W => W.stops.some(s => s.id === c.id) && W.stops.some(s => s.id === x.id))))); return ok.length ? ok[(Math.floor(S.time / 300) + c.k) % ok.length] : null; }
 function civCargoRew(a, b) { return Math.round(60 + Math.hypot(a.x - b.x, a.y - b.y) / 2500); }
 function civAct(act, v) {
+  if (act.startsWith('veh')) return vehAct(act);
+  if (act === 'carrierGo') { const [a, b] = v.split('|'); carrierStart(ATLAS.CITIES.find(c => c.id === a), ATLAS.CITIES.find(c => c.id === b)); closePanel(); return; }
+  if (act === 'carrierCall') { const sp = carrierSpot(ATLAS.CITIES.find(c => c.id === v)); if (orderFortress(sp.land.x, sp.land.y)) notify('요새가 전용 부두로 이동한다.', 'info'); closePanel(); return; }
   const [cid, arg] = String(v).split('|'), c = ATLAS.CITIES.find(q => q.id === cid), q = c && civCity(c.id);
   if (act === 'buy') { const p = civPrice(c, arg); if (S.scrap < p.buy) return; S.scrap -= p.buy; S.res[arg] = (S.res[arg] || 0) + 1; q.sup = Math.max(0, q.sup - 0.5); }
   else if (act === 'sell') { if ((S.res[arg] || 0) < 1) return; const p = civPrice(c, arg); S.res[arg] -= 1; S.scrap += p.sell; q.sup = Math.min(100, q.sup + 1); }
