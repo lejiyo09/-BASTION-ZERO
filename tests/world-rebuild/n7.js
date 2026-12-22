@@ -12,13 +12,12 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html';
     const st = railStations().find(s => s.way && ATLAS.contAt(s.x, s.y) === ATLAS.contAt(S.player.x, S.player.y));
     const P = S.player; P.x = st.x; P.y = st.y + 900; G.cam.x = P.x; G.cam.y = P.y; S.scrap = 5000; S.res.alloy = 50; S.story.ch = Math.max(1, S.story.ch);
     await new Promise(r => setTimeout(r, 1200));
-    const T = railTrackDist(st.x + 3000 * Math.cos(st.a), st.y + 3000 * Math.sin(st.a)); // 선로 위 한 점
-    const onTrack = { x: st.x + 3000 * Math.cos(st.a), y: st.y + 3000 * Math.sin(st.a) };
+    const q3 = ATLAS.pointAt(st.L, st.at + 3000), onTrack = { x: q3.x, y: q3.y }, T = railTrackDist(onTrack.x, onTrack.y); // 선로 위 한 점 (c2: 선로가 곡선이라 노선을 따라 3000)
     P.x = onTrack.x; P.y = onTrack.y + 200;
     const r1 = buildCheck('cannon', onTrack.x, onTrack.y), r2 = baseCheck(onTrack.x, onTrack.y), r3 = buildCheck('cannon', st.bld.x, st.bld.y);
     P.x = st.bld.x; P.y = st.bld.y + 300; const r4 = buildCheck('cannon', st.bld.x, st.bld.y); P.x = st.plat.x; P.y = st.plat.y + 200; const r5 = baseCheck(st.plat.x, st.plat.y);
     // 선로에서 충분히 떨어진 곳은 통과해야 한다 (선로 검사 때문에 막히지 않음)
-    const far = { x: onTrack.x - Math.sin(st.a) * 900, y: onTrack.y + Math.cos(st.a) * 900 };
+    const far = { x: onTrack.x - Math.sin(q3.a) * 900, y: onTrack.y + Math.cos(q3.a) * 900 };
     const r6 = railOccupied(far.x, far.y, 60);
     // 요새 정박 지점이 선로 위면 옆으로
     const f = S.fortress, fx = f.x, fy = f.y; const okF = orderFortress(onTrack.x, onTrack.y); const tgt = { x: f.tx, y: f.ty }; f.route = []; f.tx = f.ty = null;
@@ -28,7 +27,7 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html';
   out.gen = await p.evaluate(() => { let n = 0, bad = []; for (const i in S.sectors) { const s = S.sectors[i]; if (!s || !s.nests) continue; for (const q of s.nests.concat(s.caches || [])) { n++; if (railStationHit(q.x, q.y, 0, true)) bad.push(i); } } return { n, bad: bad.length }; });
   // 기존 저장: 중간역 승강장 위에 시설 · 거점이 이미 있다 → 불러오면 그 역만 폐쇄, 시설은 그대로
   out.old = await p.evaluate(() => {
-    const st = railStations().find(s => s.way && s.lines.length === 1 && ATLAS.contAt(s.x, s.y) === ATLAS.contAt(S.player.x, S.player.y));
+    const st = railStations().find(s => s.way && s.lines.length === 1 && S.civ.rail[s.L.id].st === 'ok' && ATLAS.contAt(s.x, s.y) === ATLAS.contAt(S.player.x, S.player.y)); // 운행 중인 노선의 역 (c2: 첫 역이 파손 노선일 수 있음)
     const s = addStruct('cannon', st.plat.x, st.plat.y, 'field'); s.hp = 100;
     S.bases = S.bases || []; S.bases.push({ id: 'Btest', sec: sectorAt(st.bld.x, st.bld.y), x: st.bld.x, y: st.bld.y, hp: OUTPOST_HP, state: 'active', lv: 1, t: 0 });
     const tr = railStations().find(q => q.id !== st.id && !q.city && ATLAS.contAt(q.x, q.y) === ATLAS.contAt(S.player.x, S.player.y)); const tp = { x: tr.x + 4000 * Math.cos(tr.a), y: tr.y + 4000 * Math.sin(tr.a) };

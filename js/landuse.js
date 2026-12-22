@@ -157,6 +157,20 @@ function luHighways() {
   const route = (A, B, w, d) => { const cells = (d < 26000 && straight(A, B)) || (d < 60000 && local(A, B)) || ATLAS.gridPath(A.x, A.y, B.x, B.y, true, cost, true); if (!cells || cells.length < 2) return; for (let q = 0; q < cells.length; q++) { const n = nodeOf(cells[q], q === 0 ? A : q === cells.length - 1 ? B : null); road.set(cells[q], Math.max(road.get(cells[q]) || 0, w)); if (q) { const m = node.get(cells[q - 1]); if (m !== n) { m.nb.set(n, Math.max(m.nb.get(n) || 0, w)); n.nb.set(m, Math.max(n.nb.get(m) || 0, w)); } } } };
   for (const [A, B, d] of rng(major, 260000)) route(A, B, HW_W, 1e9);          // 고속도로
   for (const [A, B, d] of rng(towns, 34000, tnear)) route(A, B, A.v && B.v ? 90 : 110, d); // 국도(110) · 지방도(90)
+  // 끊긴 도로 덩어리 잇기 (c2): 국도 RNG 는 34 km 안 마을끼리만 이어서 외딴 마을 무리가 따로 놀았다 → 같은 땅덩이의 가장 큰 망에 가장 가까운 두 점으로 잇는다
+  for (let pass = 0; pass < 6; pass++) {
+    const ns = [...node.values()], cid = new Map(), size = []; let c = 0;
+    for (const n of ns) if (!cid.has(n)) { const st = [n]; cid.set(n, c); let z = 0; while (st.length) { const u = st.pop(); z++; for (const v of u.nb.keys()) if (!cid.has(v)) { cid.set(v, c); st.push(v); } } size.push(z); c++; }
+    if (c <= 1) break;
+    const main = new Map(); for (const n of ns) { const k = ATLAS.contAt(n.x, n.y), id = cid.get(n); if (!main.has(k) || size[id] > size[main.get(k)]) main.set(k, id); }
+    const bigId = size.indexOf(Math.max(...size)), G2 = new Map(); for (const n of ns) { const k = Math.floor(n.y / 20000) * 100 + Math.floor(n.x / 20000); (G2.get(k) || G2.set(k, []).get(k)).push(n); }
+    const groups = new Map(); for (const n of ns) { const id = cid.get(n); (groups.get(id) || groups.set(id, []).get(id)).push(n); }
+    let did = 0;
+    for (const [id, mem] of groups) { const k0 = ATLAS.contAt(mem[0].x, mem[0].y); if (id === main.get(k0) && (k0 !== 'sea' || id === bigId)) continue;
+      let best = null; for (const a of mem) { const gx = Math.floor(a.x / 20000), gy = Math.floor(a.y / 20000); for (let r = 0; r <= 3 && !(best && best.d < r * 20000 - 20000); r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const l = G2.get((gy + dy) * 100 + gx + dx); if (l) for (const b of l) { if (cid.get(b) === id) continue; const d = Math.hypot(a.x - b.x, a.y - b.y); if (!best || d < best.d) best = { a, b, d }; } } }
+      if (best && best.d < 70000) { const n0 = node.size; route(best.a, best.b, 110, best.d); if (node.size >= n0) did++; } }
+    if (!did) break;
+  }
   // 평활 (차수 2 · 비고정 노드만, 물로 들어가면 되돌림) — 굽이가 부드러운 곡선이 된다
   const free = [...node.values()].filter(n => !n.fix && n.nb.size === 2);
   for (let it = 0; it < 8; it++) { const nx = free.map(n => { const [u, v] = [...n.nb.keys()]; return [(u.x + n.x * 2 + v.x) / 4, (u.y + n.y * 2 + v.y) / 4]; }); free.forEach((n, k) => { if (!ATLAS.water(nx[k][0], nx[k][1])) { n.x = nx[k][0]; n.y = nx[k][1]; } }); }
@@ -164,13 +178,21 @@ function luHighways() {
   // 역 승강장 둘레(역 중심 600 안)는 비운다 — 역 배치(레이아웃)를 미리 계산하지 않도록 거리로만 판단
   const stG = new Map(); if (typeof railStations === 'function') for (const st of railStations()) { const k = Math.floor(st.y / 2000) * 1000 + Math.floor(st.x / 2000); (stG.get(k) || stG.set(k, []).get(k)).push(st); }
   const nearSt = (x, y) => { const gx = Math.floor(x / 2000), gy = Math.floor(y / 2000); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const l = stG.get((gy + dy) * 1000 + gx + dx); if (l) for (const st of l) if (Math.abs(st.x - x) < 1800 && Math.abs(st.y - y) < 1800) return Math.abs(st.x - x) < 600 && Math.abs(st.y - y) < 600 || railStationHit(x, y, HW_W / 2 + 20, true); } return false; }; // 역 건물 · 승강장 · 광장 실제 넓이로 자른다 (역이 차도를 덮지 않게)
-  const bad = (x, y) => ATLAS.water(x, y) || luLegacy(x, y, 1500) || cityNear(x, y, 300) || nearSt(x, y);
-  for (const n of node.values()) for (const [m, w] of n.nb) {
+  const bad = (x, y) => luLegacy(x, y, 1500) || cityNear(x, y, 300) || nearSt(x, y);
+  // 역 앞길 (c2): 역 한가운데 놓인 길 노드는 역 건물 앞(광장 바깥)으로 옮기고, 선로 반대편으로 가는 길은 승강장 끝 건널목으로 돌아간다 → 길이 역에서 끊기지 않는다
+  const stOf = new Map();
+  for (const n of node.values()) { const st = typeof railStationHit === 'function' && railStationHit(n.x, n.y, HW_W / 2 + 20, true); if (!st || !st.bld) continue;
+    const tx = Math.cos(st.a), ty = Math.sin(st.a), bv = -(st.bld.x - st.x) * ty + (st.bld.y - st.y) * tx, sg = bv >= 0 ? 1 : -1, vf = sg * (Math.abs(bv) + 300 + HW_W / 2 + 60);
+    const fx = st.x - ty * vf, fy = st.y + tx * vf; if (ATLAS.water(fx, fy)) continue; n.x = fx; n.y = fy; stOf.set(n, { st, tx, ty, vf }); }
+  const viaOf = (n, m) => { const q = stOf.get(n); if (!q) return null; const { st, tx, ty, vf } = q, u = (m.x - st.x) * tx + (m.y - st.y) * ty, v = -(m.x - st.x) * ty + (m.y - st.y) * tx; if (v * vf > 0 && Math.abs(v) > 260 + HW_W) return null; const sgn = u >= 0 ? 1 : -1, cu = sgn * (1000 + HW_W + 200); return { x: st.x + tx * cu - ty * vf, y: st.y + ty * cu + tx * vf }; };
+  const edges = []; for (const n of node.values()) for (const [m, w] of n.nb) {
     const key = n.ci < m.ci ? n.ci + ':' + m.ci : m.ci + ':' + n.ci; if (seen.has(key)) continue; seen.add(key);
-    // 칸 사이 구간을 잘게 나눠 물 · 도시 · 레거시 · 역 부분은 빼고 그린다 (빠지는 끝은 도시 대로 · 역 광장으로 이어진다)
+    const a = viaOf(n, m), b = viaOf(m, n), pts = [n]; if (a) pts.push(a); if (b) pts.push(b); pts.push(m); for (let i = 1; i < pts.length; i++) edges.push([pts[i - 1], pts[i], w]); }
+  for (const [n, m, w] of edges) {
+    // 칸 사이 구간을 잘게 나눠 도시 · 레거시 · 역 부분은 빼고 그린다 (c2: 물 위는 다리로 이어 그린다 — civOnDeck 로 걸어 건널 수 있다) (빠지는 끝은 도시 대로 · 역 광장으로 이어진다)
     const L = Math.hypot(m.x - n.x, m.y - n.y), k = Math.max(1, Math.ceil(L / 500)), ok = [];
     for (let j = 0; j <= k; j++) ok.push(!bad(n.x + (m.x - n.x) * j / k, n.y + (m.y - n.y) * j / k));
-    for (let j = 0; j < k; j++) { if (!ok[j] || !ok[j + 1]) continue; const x1 = n.x + (m.x - n.x) * j / k, y1 = n.y + (m.y - n.y) * j / k, x2 = n.x + (m.x - n.x) * (j + 1) / k, y2 = n.y + (m.y - n.y) * (j + 1) / k; segs.push({ x1, y1, x2, y2, w, t: 'hw', a: Math.atan2(y2 - y1, x2 - x1) }); }
+    for (let j = 0; j < k; j++) { if (!ok[j] || !ok[j + 1] || bad(n.x + (m.x - n.x) * (j + 0.5) / k, n.y + (m.y - n.y) * (j + 0.5) / k)) continue; const x1 = n.x + (m.x - n.x) * j / k, y1 = n.y + (m.y - n.y) * j / k, x2 = n.x + (m.x - n.x) * (j + 1) / k, y2 = n.y + (m.y - n.y) * (j + 1) / k; segs.push({ x1, y1, x2, y2, w, t: 'hw', a: Math.atan2(y2 - y1, x2 - x1) }); }
   }
   // 물가 · 역 · 도시 앞에서 잘려 남은 짧은 토막(이어진 길이 1.5 km 미만)은 지운다
   { const key = (x, y) => Math.round(x / 4) + ',' + Math.round(y / 4), adj = new Map(); segs.forEach((g, k) => { for (const q of [key(g.x1, g.y1), key(g.x2, g.y2)]) (adj.get(q) || adj.set(q, []).get(q)).push(k); });

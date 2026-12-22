@@ -1,0 +1,6 @@
+const { chromium } = require('playwright');
+(async () => { const b = await chromium.launch(); const p = await (await b.newContext()).newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(1500);
+ console.log(await p.evaluate(() => { let t = performance.now(); const R = ATLAS.RAILS; const ms = performance.now() - t; let maxTurn = 0, sharp = 0, segs = ATLAS.TRACKS.length, km = 0; for (const T of ATLAS.TRACKS) km += Math.hypot(T.b[0] - T.a[0], T.b[1] - T.a[1]);
+  for (const L of R) { const P = L.pts; for (let k = 2; k < P.length; k++) { const a1 = Math.atan2(P[k - 1][1] - P[k - 2][1], P[k - 1][0] - P[k - 2][0]), a2 = Math.atan2(P[k][1] - P[k - 1][1], P[k][0] - P[k - 1][0]); let d = Math.abs(a2 - a1); if (d > Math.PI) d = 2 * Math.PI - d; const sl = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (sl < 50) continue; maxTurn = Math.max(maxTurn, d); if (d > 0.5) sharp++; } }
+  return JSON.stringify({ ms: Math.round(ms), lines: R.length, segs, km: Math.round(km / 1000), maxTurnDeg: Math.round(maxTurn * 180 / Math.PI), sharp, st: railStations().length, way: ATLAS.WAYSTOPS.length }); }), errs);
+ await b.close(); })();

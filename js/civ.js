@@ -593,10 +593,11 @@ const railStName = id => { const st = railStationAt(id); return st ? st.name : A
 function railTripBuy(fromId, toId) {
   const plan = railTripPlan(fromId, toId); if (!plan) return notify('그 역까지 가는 운행 노선이 없다 (손상 · 운행 중지 구간).', 'warn');
   const fare = railTripFare(plan); if (S.scrap < fare) return notify(`운임 고철 ${fare}이 필요하다.`, 'warn');
-  S.scrap -= fare; S.civ.trip = { dest: toId, legs: plan.legs, fare }; G.tripWait = 0;
+  S.scrap -= fare; S.civ.trip = { dest: toId, legs: plan.legs, fare, nv: RAIL_NET_VER }; G.tripWait = 0;
   logEvent(`승차권: ${railStName(fromId)} → ${railStName(toId)} (${plan.legs.length > 1 ? '환승 ' + (plan.legs.length - 1) + '회' : '직통'} · 고철 ${fare})`, 'info'); SFX.play('build');
 }
 function railTripCancel() { if (!S.civ.trip) return; S.civ.trip = null; G.tripWait = 0; if (G.ride) G.ride.trip = 0; notify('승차권을 취소했다 (운임은 돌려받지 못한다).', 'info'); }
+const RAIL_NET_VER = 2; // 철도망 판 (c2: 한국식 선로 재배치 — 중간역 @w 번호가 바뀜)
 function railTripLegInfo(g) { const L = tripLine(g.line); if (!L) return null; return { L, sea: tripIsSea(L), fi: L.stops.findIndex(s => s.id === g.from), ti: L.stops.findIndex(s => s.id === g.to) }; }
 // 다음 맞는 방향 열차가 출발역에 설 때까지 남은 시간 (시간표를 앞으로 굴려 찾는다)
 function railTripNextWait(g) {
@@ -626,7 +627,8 @@ function civTripTick(dt) {
   const T = S.civ.trip; if (!T) return;
   if (!T.legs || !T.legs.length) { S.civ.trip = null; return; }
   const g = T.legs[0], I = railTripLegInfo(g);
-  if (!I || I.fi < 0 || I.ti < 0) { S.civ.trip = null; notify('노선이 바뀌어 승차권이 무효가 되었다.', 'warn'); return; }
+  if (!I || I.fi < 0 || I.ti < 0 || T.legs.some(q => { const J = railTripLegInfo(q); return !J || J.fi < 0 || J.ti < 0; }) || ((T.nv || 1) < RAIL_NET_VER && (String(T.dest).startsWith('@w') || T.legs.some(q => String(q.from).startsWith('@w') || String(q.to).startsWith('@w'))))) { // 선로 개편(c2) 등으로 역 · 노선이 바뀐 옛 승차권: 운임을 돌려준다
+    const back = Math.max(0, T.fare | 0); S.civ.trip = null; if (back) S.scrap += back; notify(`철도망이 바뀌어 승차권이 무효가 되었다${back ? ` — 운임 고철 ${back} 환불` : ''}.`, 'warn'); return; }
   if (G.ride) {
     const R = G.ride; if (R.line !== g.line) return; // 다른 탈것에 탄 중이면 상관하지 않는다
     const t = civRideVehicle(); if (!t) return; R.trip = 1; if (R.fast < 3) R.fast = 3;

@@ -313,32 +313,86 @@ const ATLAS = (() => {
     if (RAILS) return;
     // 철도는 하나의 선로망(그래프)이다: 노선들이 같은 칸을 지나면 같은 선로를 함께 쓴다(합류 · 분기 = 분기기).
     // 노드 = 4000 단위 격자 칸(정류장 칸은 정류장 좌표에 고정), 차수 2 노드만 평활 → 공유 구간은 모든 노선에서 똑같은 모양.
-    const used = new Set(), node = new Map(), seqs = [];
+    // 2026-12-22c2 — 한국 철도처럼 다시 놓기:
+    //  ① 간선 먼저(긴 구간부터) 놓고, 지선은 간선 칸을 타면 싸다(0.3배) → 경부선처럼 여러 노선이 한 간선을 함께 쓰고 분기역에서 갈라진다
+    //  ② 방향이 있는 A*: 135° 이상 꺾기 금지 · 90° 꺾기 비쌈 → 계단 · 머리핀 없이 큰 곡선. 비탈(고도차)과 높은 곳은 비싸게 → 골짜기를 따라간다
+    //  ③ 기존 선로 바로 옆 칸은 비싸게 → 같은 곳으로 가는 선로 두 줄이 나란히 생기지 않는다
+    //  ④ 모양: 칸 노드를 지나는 구심 캣멀-롬 곡선. 분기점에서는 지선도 간선의 접선을 이어받아 Y자로 갈라진다(꺾임 없음)
+    const used = new Set(), node = new Map(), seqs = [], nearT = new Uint8Array(PN * PN);
     const nodeOf = (ci, fix) => { let n = node.get(ci); if (!n) { n = { ci, x: (ci % PN) * PR + PR / 2, y: ((ci / PN) | 0) * PR + PR / 2, nb: new Set(), fix: false }; node.set(ci, n); } if (fix) { n.x = fix.x; n.y = fix.y; n.fix = true; } return n; };
-    for (const d of RAIL_DEF) {
-      const stops = d.stops.map(id => { const p = stopPt(id); return { id, name: p.name, x: p.x, y: p.y }; });
-      const seq = [], stopIdx = [];
-      for (let k = 0; k < stops.length; k++) {
-        if (k === 0) { const ci = gridPath(stops[0].x, stops[0].y, stops[0].x, stops[0].y, true, null, true)[0]; seq.push(nodeOf(ci, stops[0])); stopIdx.push(0); continue; }
-        const cells = gridPath(stops[k - 1].x, stops[k - 1].y, stops[k].x, stops[k].y, true, used, true) || [];
-        for (let q = 1; q < cells.length; q++) { const n = nodeOf(cells[q], q === cells.length - 1 ? stops[k] : null); if (seq[seq.length - 1] !== n) seq.push(n); }
-        stopIdx.push(seq.length - 1);
+    const markUsed = ci => { used.add(ci); const x = ci % PN, y = (ci / PN) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < PN && Y < PN) nearT[Y * PN + X] = 1; } };
+    const eC = new Float32Array(PN * PN).fill(NaN), eOf = ci => { let e = eC[ci]; if (e !== e) { e = rawE((ci % PN) * PR + PR / 2, ((ci / PN) | 0) * PR + PR / 2); eC[ci] = e; } return e; };
+    const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1], TURN = [0, 0.35, 2.2];
+    const cl = v => Math.max(0, Math.min(PN - 1, Math.floor(v / PR)));
+    function railRoute(A, B, sDir, mine) { // sDir: 앞 구간에서 들어온 방향 (중간역에서 되돌아 나가지 않게) · mine: 이 노선이 이미 지난 칸
+      const ax = cl(A.x), ay = cl(A.y), bx = cl(B.x), by = cl(B.y), M = 14;
+      const x0 = Math.max(0, Math.min(ax, bx) - M), y0 = Math.max(0, Math.min(ay, by) - M), w = Math.min(PN, Math.max(ax, bx) + M + 1) - x0, h = Math.min(PN, Math.max(ay, by) + M + 1) - y0, W = w * h;
+      const Gs = new Float32Array(W * 9).fill(Infinity), Fr = new Int32Array(W * 9).fill(-1), Cl = new Uint8Array(W * 9);
+      const sL = (ay - y0) * w + ax - x0, tL = (by - y0) * w + bx - x0, s0 = sL * 9 + (sDir >= 0 ? sDir : 8); Gs[s0] = 0;
+      const hp = [], push = (f, v) => { hp.push([f, v]); let k = hp.length - 1; while (k > 0) { const q = (k - 1) >> 1; if (hp[q][0] <= hp[k][0]) break; [hp[q], hp[k]] = [hp[k], hp[q]]; k = q; } };
+      const pop = () => { const top = hp[0], l = hp.pop(); if (hp.length) { hp[0] = l; let k = 0; for (;;) { const a = 2 * k + 1, c = a + 1; let m = k; if (a < hp.length && hp[a][0] < hp[m][0]) m = a; if (c < hp.length && hp[c][0] < hp[m][0]) m = c; if (m === k) break; [hp[m], hp[k]] = [hp[k], hp[m]]; k = m; } } return top; };
+      push(0, s0); let end = -1;
+      while (hp.length) {
+        const [, u] = pop(); if (Cl[u]) continue; Cl[u] = 1; const cL = (u / 9) | 0, d = u % 9; if (cL === tL) { end = u; break; }
+        const ux = cL % w, uy = (cL / w) | 0, gc = (uy + y0) * PN + ux + x0, ec = eOf(gc);
+        for (let nd = 0; nd < 8; nd++) {
+          let tp = 0; if (d < 8) { const t = Math.min(Math.abs(nd - d), 8 - Math.abs(nd - d)); if (t >= 3) continue; tp = TURN[t]; }
+          const nx = ux + DX[nd], ny = uy + DY[nd]; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const vL = ny * w + nx, v = vL * 9 + nd; if (Cl[v]) continue;
+          const gn = (ny + y0) * PN + nx + x0, e = eOf(gn); if (e <= 0.02 && vL !== tL) continue; // 물 위로는 놓지 않는다
+          let c = 1 + Math.max(0, e - 0.5) * 10 + Math.abs(e - ec) * 30; // 높은 곳 · 비탈 회피 = 골짜기
+          if (mine && mine.has(gn) && vL !== tL) c *= 6; // 같은 노선이 왔던 길로 되돌아가지 않게
+          else if (used.has(gn)) c *= 0.3; // 간선 함께 쓰기
+          else if (nearT[gn] && Math.hypot(nx + x0 - ax, ny + y0 - ay) > 1.5 && Math.hypot(nx + x0 - bx, ny + y0 - by) > 1.5) c += 4; // 나란한 선로 방지
+          const ng = Gs[u] + c * (nd & 1 ? 1.414 : 1) + tp;
+          if (ng < Gs[v]) { Gs[v] = ng; Fr[v] = u; push(ng + 0.3 * Math.hypot(nx + x0 - bx, ny + y0 - by), v); }
+        }
       }
-      for (let q = 1; q < seq.length; q++) { seq[q].nb.add(seq[q - 1]); seq[q - 1].nb.add(seq[q]); used.add(seq[q].ci); used.add(seq[q - 1].ci); }
-      seqs.push({ d, stops, seq, stopIdx });
+      if (end < 0) { if (sDir >= 0) return railRoute(A, B, -1, mine); const r = gridPath(A.x, A.y, B.x, B.y, true, used, true); if (r) { r.dir = -1; r.cost = Infinity; } return r; } // 창 밖으로 돌아야 하면 예전 전역 탐색
+      const out = []; for (let v = end; v >= 0; v = Fr[v]) { const cL = (v / 9) | 0, g = (((cL / w) | 0) + y0) * PN + (cL % w) + x0; if (out[out.length - 1] !== g) out.push(g); }
+      out.reverse(); out.dir = end % 9 < 8 ? end % 9 : -1; out.cost = Gs[end]; return out;
+    }
+    // 구간(정차역 사이)을 길이 순으로 놓는다 — 긴 구간 = 간선이 먼저
+    const legs = [];
+    RAIL_DEF.forEach((d, li) => { const stops = d.stops.map(id => { const p = stopPt(id); return { id, name: p.name, x: p.x, y: p.y }; }); seqs.push({ d, stops, seq: [], stopIdx: [] }); for (let k = 1; k < stops.length; k++) legs.push({ li, k, A: stops[k - 1], B: stops[k], D: Math.hypot(stops[k].x - stops[k - 1].x, stops[k].y - stops[k - 1].y) }); });
+    // 노선 단위로(전체 길이가 긴 노선 = 간선 먼저), 노선 안에서는 구간 순서대로 — 중간역에서 들어온 방향으로 계속 나간다
+    const lineD = li => legs.filter(L => L.li === li).reduce((a, L) => a + L.D, 0);
+    for (const li of RAIL_DEF.map((d, i) => i).sort((p, q) => lineD(q) - lineD(p) || p - q)) {
+      const mine = new Set(); let dir = -1;
+      for (const L of legs.filter(L => L.li === li).sort((p, q) => p.k - q.k)) { const ra = railRoute(L.A, L.B, dir, mine) || [], rb = dir >= 0 ? railRoute(L.A, L.B, -1, null) || [] : ra, r = rb !== ra && ra.cost > rb.cost * 1.25 + 1.5 ? rb : ra; /* 앞으로 계속 가는 길이 훨씬 멀면(반도 끝 역 등) 되돌아 나오는 지선을 쓴다 */ L.cells = r; dir = r.dir === undefined ? -1 : r.dir; for (const ci of r) { markUsed(ci); mine.add(ci); } }
+    }
+    for (const S of seqs) {
+      const { stops, seq, stopIdx } = S; const my = legs.filter(L => L.li === seqs.indexOf(S)).sort((p, q) => p.k - q.k);
+      seq.push(nodeOf(cl(stops[0].y) * PN + cl(stops[0].x), stops[0])); stopIdx.push(0);
+      for (const L of my) { const cells = L.cells; for (let q = 1; q < cells.length; q++) { const n = nodeOf(cells[q], q === cells.length - 1 ? stops[L.k] : null); if (seq[seq.length - 1] !== n) seq.push(n); } if (cells.length < 2) { const n = nodeOf(cl(stops[L.k].y) * PN + cl(stops[L.k].x), stops[L.k]); if (seq[seq.length - 1] !== n) seq.push(n); } stopIdx.push(seq.length - 1); }
+      for (let q = 1; q < seq.length; q++) { seq[q].nb.add(seq[q - 1]); seq[q - 1].nb.add(seq[q]); }
     }
     // 평활 (차수 2 · 비고정 노드만)
     const free = [...node.values()].filter(n => !n.fix && n.nb.size === 2);
     for (let it = 0; it < 8; it++) { const nx = free.map(n => { const [a, b] = [...n.nb]; return [(a.x + n.x * 2 + b.x) / 4, (a.y + n.y * 2 + b.y) / 4]; }); free.forEach((n, k) => { n.x = nx[k][0]; n.y = nx[k][1]; }); }
+    // 곡선: m 에서 n 으로 들어온 뒤 가장 곧게 이어지는 다음 점 (종점이면 같은 방향의 가상 점)
+    const beyond = (m, n) => { if (n.nb.size === 1) return { x: 2 * n.x - m.x, y: 2 * n.y - m.y }; let best = null, bv = -2; const ux = n.x - m.x, uy = n.y - m.y, ul = Math.hypot(ux, uy) || 1; for (const k of n.nb) { if (k === m) continue; const vx = k.x - n.x, vy = k.y - n.y, v = (ux * vx + uy * vy) / (ul * (Math.hypot(vx, vy) || 1)); if (v > bv) { bv = v; best = k; } } return best || { x: 2 * n.x - m.x, y: 2 * n.y - m.y }; };
+    const crv = new Map(), ekey = (a, b) => a.ci < b.ci ? a.ci + ':' + b.ci : b.ci + ':' + a.ci;
+    const curve = (a, b) => { // a → b 곡선 점 (양 끝 포함), 구심 캣멀-롬
+      const k = ekey(a, b); let c = crv.get(k); if (!c) { const [p, q] = a.ci < b.ci ? [a, b] : [b, a], P0 = beyond(q, p), P3 = beyond(p, q), Ps = [P0, p, q, P3].map(z => [z.x, z.y]);
+        const tj = (u, v) => Math.pow(Math.hypot(v[0] - u[0], v[1] - u[1]) || 1e-3, 0.5), t0 = 0, t1 = t0 + tj(Ps[0], Ps[1]), t2 = t1 + tj(Ps[1], Ps[2]), t3 = t2 + tj(Ps[2], Ps[3]);
+        const L = Math.hypot(q.x - p.x, q.y - p.y), n = Math.max(2, Math.ceil(L / 650)); c = [[p.x, p.y]];
+        for (let j = 1; j < n; j++) { const t = t1 + (t2 - t1) * j / n, mix = (A, B, ta, tb) => [A[0] * (tb - t) / (tb - ta) + B[0] * (t - ta) / (tb - ta), A[1] * (tb - t) / (tb - ta) + B[1] * (t - ta) / (tb - ta)];
+          const A1 = mix(Ps[0], Ps[1], t0, t1), A2 = mix(Ps[1], Ps[2], t1, t2), A3 = mix(Ps[2], Ps[3], t2, t3), B1 = mix(A1, A2, t0, t2), B2 = mix(A2, A3, t1, t3); c.push(mix(B1, B2, t1, t2)); }
+        c.push([q.x, q.y]); crv.set(k, c); }
+      return a.ci < b.ci ? c : c.slice().reverse();
+    };
     RAILS = seqs.map(({ d, stops, seq, stopIdx }) => {
-      const pts = seq.map(n => [n.x, n.y]), at = []; let acc = 0, si = 0;
-      for (let q = 0; q < pts.length; q++) { if (q) acc += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); while (si < stopIdx.length && stopIdx[si] === q) { at.push(acc); si++; } }
+      const pts = [[seq[0].x, seq[0].y]], nIdx = [0];
+      for (let q = 1; q < seq.length; q++) { const c = curve(seq[q - 1], seq[q]); for (let j = 1; j < c.length; j++) pts.push(c[j]); nIdx.push(pts.length - 1); }
+      const at = []; let acc = 0, si = 0;
+      for (let q = 0, pi = 0; q < pts.length; q++) { if (q) acc += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); while (si < stopIdx.length && nIdx[stopIdx[si]] === q) { at.push(acc); si++; } }
       return Object.assign({}, d, { stops, pts, len: acc, at, nodes: seq });
     });
-    // 선로 구간(중복 없는 간선): 그리기는 이것을 한 번씩만
+    // 선로 구간(중복 없는 짧은 직선 조각): 그리기 · 거리 계산은 이것을 한 번씩만
     const ek = new Map();
-    for (const L of RAILS) for (let q = 1; q < L.nodes.length; q++) { const a = L.nodes[q - 1], b = L.nodes[q], key = a.ci < b.ci ? a.ci + ':' + b.ci : b.ci + ':' + a.ci; let e = ek.get(key); if (!e) { e = { a: [a.x, a.y], b: [b.x, b.y], lines: [] }; ek.set(key, e); } if (!e.lines.includes(L.id)) e.lines.push(L.id); }
-    TRACKS = [...ek.values()];
+    for (const L of RAILS) for (let q = 1; q < L.nodes.length; q++) { const a = L.nodes[q - 1], b = L.nodes[q]; if (a === b) continue; const key = ekey(a, b); let e = ek.get(key); if (!e) { e = { segs: curve(a, b), lines: [] }; ek.set(key, e); } if (!e.lines.includes(L.id)) e.lines.push(L.id); }
+    TRACKS = []; for (const e of ek.values()) for (let j = 1; j < e.segs.length; j++) TRACKS.push({ a: e.segs[j - 1], b: e.segs[j], lines: e.lines });
     addWaystops();
     SEAWAYS = SEA_DEF.map(d => {
       const stops = d.stops.map(id => { const c = CT[id], b = c.berth || c.dock; return { id, name: c.name, x: b.x, y: b.y }; });
