@@ -348,7 +348,7 @@ function dgObjText() {
 // ---------- 수문장 ----------
 function dgSpawnBoss() {
   const dg = G.dg, T = dgTheme(), B = T.boss, d = DG[dg.id], cx = roomCx(3);
-  const e = spawnEnemy(B.base, cx + 180, DG_Y, dg.tier, false); if (!e) return null;
+  G._noSpitCap = true; const e = spawnEnemy(B.base, cx + 180, DG_Y, dg.tier, false); G._noSpitCap = false; if (!e) return null;
   const base = ENEMIES[B.base], m = (7 + dg.lvl * 2 + (S.story.ch || 0) * 2) * B.hpM * (200 / Math.max(60, base.hp)) ** 0.35;
   e.hp *= m; e.maxhp *= m; e.r = Math.max(46, base.r * B.scale * 0.9); e.dsc = B.scale; e.dmg = Math.max(e.dmg, 26) * (1 + dg.tier / 250);
   e.warden = true; e.dg = true; e.wname = B.name; e.bph = 0; e.pT = 2.5; e.pi = 0; e.heavyBoss = true;

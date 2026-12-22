@@ -362,7 +362,7 @@ const ENEMIES = {
   brute:    { name: '브루트',   hp: 200, spd: 44,  dmg: 32, r: 24, xp: 8,  scrap: 3,    target: 'struct', siege: 2.5, heavy: true, fireproof: true, desc: '방어 시설과 방벽을 정면으로 부수는 공성형.' },
   burrower: { name: '버로워',   hp: 85,  spd: 120, dmg: 18, r: 16, xp: 5,  scrap: 1.5,  target: 'rear', desc: '지하로 이동해 방벽 아래로 침투한다. 흙먼지 궤적을 남긴다.' },
   flyer:    { name: '플라이어', hp: 45,  spd: 128, dmg: 12, r: 14, xp: 4,  scrap: 1,    target: 'power', air: true, desc: '방벽을 넘어 비행한다. 발전기를 노린다. 대공포에 약하다.' },
-  spitter:  { name: '스피터',   hp: 40,  spd: 72,  dmg: 10, r: 14, xp: 4,  scrap: 1,    target: 'player', ranged: 290, desc: '거리를 유지하며 독액을 뱉는다.' },
+  spitter:  { name: '스피터',   hp: 40,  spd: 72,  dmg: 10, r: 14, xp: 4,  scrap: 1,    target: 'player', ranged: 290, special: true, desc: '특수 개체 — 거리를 유지하며 독액을 뱉는다. 한 전장에 몇 마리만 나타난다.' },
   bloater:  { name: '블로터',   hp: 95,  spd: 40,  dmg: 14, r: 19, xp: 5,  scrap: 1.5,  target: 'player', desc: '죽으면 독구름을 남긴다. 불타며 죽으면 독성 폭발.' },
   shieldbug:{ name: '방패병',   hp: 130, spd: 62,  dmg: 18, r: 18, xp: 6,  scrap: 2,    target: 'player', front: true, desc: '정면 키틴 방패가 피해 75%를 막는다. 측면·후방, 폭발, 철갑탄으로 공략한다.' },
   disruptor:{ name: '교란체',   hp: 70,  spd: 80,  dmg: 6,  r: 15, xp: 6,  scrap: 2,    target: 'struct', stand: 190, desc: '포탑 근처에 머물며 교란파를 뿜는다. 반경 230 안 공격 포탑이 사격하지 못한다.' },

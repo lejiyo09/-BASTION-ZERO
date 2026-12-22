@@ -32,7 +32,11 @@ const mainElem = () => { const w = S.inv && (S.inv.eq.w[S.inv.hand] || S.inv.eq.
 const hasStruct = t => S.structs.some(s => s.type === t && !s.wreck);
 
 // ---------- 적 생성 ----------
+// 2026-12-22: 플레이어를 노리는 원거리 투사체 적(스피터)은 특수 개체 — 플레이어 주변에 동시에 SPIT_CAP 마리까지만. 넘치면 근접 기본 적으로 바꾼다
+const SPIT_CAP = 2;
+function spitNear() { const P = S.player; let n = 0; for (const e of G.enemies) if (!e.dead && e.type === 'spitter' && !e.warden && d2(e.x, e.y, P.x, P.y) < 2200 * 2200) n++; return n; }
 function spawnEnemy(type, x, y, threat, elite) {
+  if (type === 'spitter' && !G._noSpitCap && spitNear() >= SPIT_CAP) type = Math.random() < 0.7 ? 'swarm' : 'brute';
   const BIG = type === 'nest' || type === 'boss' || type === 'guardian' || type === 'queen' || type === 'pylon' || type === 'core';
   if (G.enemies.length >= ENEMY_CAP && !BIG) return null;
   const d = ENEMIES[type];

@@ -257,7 +257,7 @@ function railDrawCar(c, t, k, seat) {
   }
   c.strokeStyle = '#0c0c0c'; c.lineWidth = 2.5; c.strokeRect(-L / 2, -W / 2, L, W);
 }
-function shade(hex, d) { const n = parseInt(hex.slice(1), 16), f = v => Math.max(0, Math.min(255, v + d)); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
+// shade(hex, d): human.js 의 같은 함수(덧셈 밝기)를 쓴다 — 이름이 겹쳐 bldgart 의 비율 음영을 덮던 중복 정의를 뺐다
 // ---------- 탑승 화면 (속도선 · 노선 진행) ----------
 function railRideScreen(c) {
   const R = G.ride; if (!R || R.sea) return;
@@ -335,6 +335,7 @@ function railPlayerThings() {
 }
 function railOccNormalize() { RAIL_CLOSED = new Set();
   if (!S || !S.player) return;
+  infraMigrate(); // 선로 · 궤도선 · 물 위 거점 · 시설을 옆으로 옮긴다 (아래 중간역 폐쇄 판정보다 먼저)
   const things = railPlayerThings();
   for (const st of railStations()) {
     if (!st.way) continue; // 도시역 · 원래 있던 역은 그대로 (이전 버전부터 있던 자리)
@@ -345,4 +346,77 @@ function railOccNormalize() { RAIL_CLOSED = new Set();
   S.civ = S.civ || {};
   if (onTrack.length && !S.civ.trackWarn) { S.civ.trackWarn = 1; setTimeout(() => logEvent(`선로 위에 있는 기존 ${[...new Set(onTrack.map(t => t.n))].join(' · ')} ${onTrack.length}개 — 그대로 두었다. 새로 지을 때는 선로 · 역 위에 지을 수 없다.`, 'warn'), 1500); }
   if (RAIL_CLOSED.size) console.info('[rail] 기존 시설과 겹쳐 폐쇄된 중간역', [...RAIL_CLOSED]);
+}
+// ============================================================
+// 기반시설 정리 (2026-12-22): 영토 거점 자리(사이트) · 거점 · 시설이 선로(새 철도망 + 레거시 궤도선) · 역 · 물 위에 있지 않게
+// ============================================================
+// 레거시 개척지 궤도선(links.js)까지 거리 — 정의(가로 직선 ± 흔들림 120)로 보수적으로 계산한다 (시드와 무관 · 새 게임 생성 중에도 같은 값)
+function railLegacyDist(x, y) {
+  let best = Infinity; for (const k in RAIL_LINES) { const L = RAIL_LINES[k]; if (x < L.st[0] - 400 || x > L.st[2] + 400) continue; best = Math.min(best, Math.max(0, Math.abs(y - L.y) - 120)); } return best;
+}
+const RAIL_LEG_HALF = RAIL_W / 2 + 40;
+function railLegacyStationNear(x, y, r) { for (const k in RAIL_LINES) { const L = RAIL_LINES[k]; if (Math.abs(y - L.y) > 600 + r) continue; for (const sx of L.st) if (d2(x, y, sx, L.y - 120) < (340 + r) ** 2) return { line: k }; } return null; } // 정의 좌표로 (궤도역 poi 가 아직 없을 때도)
+// 기존 railOccupied 에 레거시 궤도선 · 궤도역도 포함
+const railOccupiedAtlas = railOccupied;
+railOccupied = function (x, y, r) {
+  const a = railOccupiedAtlas(x, y, r); if (a) return a;
+  if (railLegacyDist(x, y) < RAIL_LEG_HALF + r) return '궤도선과 겹친다 (궤도차가 지나가는 자리)';
+  const p = railLegacyStationNear(x, y, r); if (p) return '궤도역과 겹친다';
+  return null;
+};
+function infraBad(x, y, r, s) {
+  if (ATLAS.water(x, y)) return true;
+  if (railOccupied(x, y, r)) return true;
+  if (s && s.nests && s.nests.some(n => n.alive && d2(x, y, n.x, n.y) < 300 * 300)) return true;
+  return false;
+}
+// (x, y) 가까이에서 문제없는 땅 (box 가 있으면 그 안에서만)
+function infraFreeNear(x, y, r, s, box) {
+  for (let rad = 120; rad <= 3200; rad += 120) for (let a = 0; a < 20; a++) {
+    const t = a / 20 * Math.PI * 2, qx = x + Math.cos(t) * rad, qy = y + Math.sin(t) * rad;
+    if (box && (qx < box[0] || qy < box[1] || qx > box[2] || qy > box[3])) continue;
+    if (!infraBad(qx, qy, r, s)) return { x: Math.round(qx), y: Math.round(qy) };
+  }
+  return null;
+}
+const SITE_R = 150;
+function secBox(i) { const o = sectorOrigin(i); return [o.x + 120, o.y + 120, o.x + SECT - 120, o.y + SECT - 120]; }
+// 새로 만든 영토의 거점 자리를 고친다 (genSector · genOpenSector 끝에서)
+function siteFix(i, s) {
+  if (!s || !s.site || s.owner === 'sea') return;
+  if (!infraBad(s.site.x, s.site.y, SITE_R, s)) return;
+  const q = infraFreeNear(s.site.x, s.site.y, SITE_R, s, secBox(i));
+  if (q) s.site = q; else if (ATLAS.water(s.site.x, s.site.y)) s.noSite = true;
+}
+// 기존 저장: 선로 · 역 · 물 위에 있는 거점 자리 · 거점 · 시설 · 비콘 · 요새를 바로 옆 빈 땅으로 옮긴다 (지우지 않는다)
+function infraMigrate() {
+  if (!S || !S.sectors) return;
+  const moved = { site: 0, outpost: 0, base: 0, struct: 0, beacon: 0, fort: 0 };
+  for (const k in S.sectors) {
+    const i = +k, s = S.sectors[k]; if (!s || !s.site || s.owner === 'sea') continue;
+    const o = s.outpost, atSite = o && Math.abs(o.x - s.site.x) < 2 && Math.abs(o.y - s.site.y) < 2;
+    if (infraBad(s.site.x, s.site.y, SITE_R, s)) {
+      const q = infraFreeNear(s.site.x, s.site.y, SITE_R, s, secBox(i));
+      if (q) { s.site = q; moved.site++; if (atSite) { o.x = q.x; o.y = q.y; moved.outpost++; } }
+      else if (ATLAS.water(s.site.x, s.site.y) && !o) s.noSite = true;
+    }
+    if (o && !atSite && infraBad(o.x, o.y, 66, null)) { const q = infraFreeNear(o.x, o.y, 66, null, secBox(i)); if (q) { o.x = q.x; o.y = q.y; moved.outpost++; } }
+  }
+  for (const b of S.bases || []) {
+    if (b.state !== 'active' && b.state !== 'ruined') continue;
+    if (infraBad(b.x, b.y, 66, null)) { const q = infraFreeNear(b.x, b.y, 66, null); if (q) { b.x = q.x; b.y = q.y; moved.base++; } }
+    for (const bc of b.beacons || []) if (infraBad(bc.x, bc.y, 30, null)) { const q = infraFreeNear(bc.x, bc.y, 30, null); if (q) { bc.x = q.x; bc.y = q.y; moved.beacon++; } }
+  }
+  for (const st of S.structs || []) {
+    if (st.home === 'f') continue; const r = STRUCTS[st.type] ? STRUCTS[st.type].r || 20 : 20;
+    if (railOccupied(st.x, st.y, r)) { const q = infraFreeNear(st.x, st.y, r, null); if (q) { st.x = q.x; st.y = q.y; moved.struct++; } }
+  }
+  const f = S.fortress; if (f && !f.carrier && !(f.route && f.route.length) && railOccupied(f.x, f.y, Math.max(FORT_HW, FORT_HH))) { const q = fortRailFree(f.x, f.y); if (q) { f.x = q.x; f.y = q.y; moved.fort++; } }
+  const n = Object.values(moved).reduce((a, b) => a + b, 0);
+  if (n) {
+    const txt = [['outpost', '거점'], ['base', '추가 거점'], ['struct', '시설'], ['beacon', '비콘'], ['fort', '요새']].filter(([k]) => moved[k]).map(([k, nm]) => `${nm} ${moved[k]}`).join(' · ');
+    setTimeout(() => logEvent(`선로 · 궤도선 위에 있던 ${txt || '거점 자리 ' + moved.site}개를 바로 옆 빈 땅으로 옮겼다 (지운 것 없음).`, 'warn'), 1200);
+    if (typeof G !== 'undefined') G.navDirty = true;
+  }
+  return moved;
 }

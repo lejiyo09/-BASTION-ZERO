@@ -206,6 +206,7 @@ function bakeChunk(cx, cy) {
       const set = GROUND_DETAIL[b]; set[Math.floor(it.k * set.length)](g, it.x, it.y, mulberry32(it.s));
     }
   }
+  if (typeof luBake === 'function') luBake(g, x0, y0); // 토지 이용 바닥 (길 · 밭 · 광산 · 부지)
   g.restore();
   return cv;
 }

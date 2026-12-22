@@ -64,6 +64,7 @@ function genSector(i, rng, m) {
   for (let n = 0; n < m.nests; n++) { const p = spot(450); s.nests.push({ x: p.x, y: p.y, hp: ENEMIES.nest.hp, alive: true, lvl: 0 }); }
   if (!m.core) for (let k = 0; k < 2; k++) { const p = spot(250); s.caches.push({ x: p.x, y: p.y, done: false }); }
   if (!m.start && !m.core && rng() < 0.6) { const p = spot(300); s.survivor = { x: p.x, y: p.y, state: 'waiting' }; }
+  if (typeof siteFix === 'function') siteFix(i, s); // 궤도선 · 물 위 거점 자리 고치기 (난수 소비 순서는 그대로)
   return s;
 }
 
@@ -829,7 +830,7 @@ function analyzePlayer() {
 // 위협 + 생물군계 + 플레이어 전략에 따른 적 구성 (공정성: 배수 상한)
 function compWeights(threat, sec) {
   const a = analyzePlayer(), intel = [];
-  const w = { swarm: 10, brute: 0.6 + threat / 22, spitter: 0.8 + threat / 30, bloater: 0.5 + threat / 35, flyer: threat > 12 ? 0.6 + threat / 40 : 0, burrower: threat > 22 ? 0.5 + threat / 45 : 0 };
+  const w = { swarm: 10, brute: 0.6 + threat / 22, spitter: threat > 15 ? 0.2 + threat / 110 : 0, bloater: 0.5 + threat / 35, flyer: threat > 12 ? 0.6 + threat / 40 : 0, burrower: threat > 22 ? 0.5 + threat / 45 : 0 };
   w.shieldbug = threat > 14 ? 0.4 + threat / 45 : 0;
   w.splitter = threat > 18 ? 0.3 + threat / 50 : 0;
   w.sapper = threat > 24 ? 0.25 + threat / 60 : 0;
@@ -847,7 +848,7 @@ function compWeights(threat, sec) {
   if (!a.melee && w.shieldbug) w.shieldbug *= 1.3;
   if (a.walls >= 10) { w.burrower *= 2.2; w.brute *= 1.3; intel.push(`방벽 ${a.walls}개 감지 → 침투형 버로워·공성형 증가`); }
   if (a.aa < 2 && threat > 12) { w.flyer *= 1.8; intel.push('대공 방어 부족 → 비행형 습격 증가'); }
-  if (a.melee) { w.spitter *= 1.6; intel.push('근접 전투 스타일 → 원거리 스피터 증가'); }
+  if (a.melee) { w.spitter *= 1.25; intel.push('근접 전투 스타일 → 원거리 스피터 소폭 증가'); }
   if (a.turretHeavy && w.bulwark) { w.bulwark *= 1.6; w.healer *= 1.4; intel.push('포탑 화력 집중 → 방벽충·치유충이 무리를 보호'); }
   // 하드 카운터 방지: 전략 대응은 기본 구성의 2.2배를 넘지 않는다
   let capped = false; for (const k in w) if (base[k] > 0 && w[k] > base[k] * 2.2) { w[k] = base[k] * 2.2; capped = true; }

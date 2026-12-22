@@ -10,7 +10,7 @@ const PRO_STEPS = ['outpost', 'materials', 'site', 'core', 'walls', 'turrets', '
 const PRO_AREA = 750;     // 기지 범위 (거점 중심)
 // 첫 기지 방어전: 2개 웨이브 · 총 14개체. 순서대로 0.7~1.2초 간격으로 출현하고, 브루트는 마지막 공성 위협
 const PRO_WAVES = [
-  [['swarm', 5], ['spitter', 1]],
+  [['swarm', 5], ['brute', 1]],
   [['swarm', 6], ['spitter', 1], ['brute', 1]],
 ];
 const PRO_WAVE_BREAK = [12, 15];   // 웨이브 사이 정비 시간 (초)

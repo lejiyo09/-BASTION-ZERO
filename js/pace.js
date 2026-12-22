@@ -11,7 +11,7 @@ const RAID_WARN = 90;          // 습격 사전 경고 (초)
 const RAID_LIVE = 46;          // 한 습격이 동시에 유지하는 최대 개체 수 (나머지는 차례로 합류)
 // 진행 단계별 습격 규모 [최소, 최대]
 const PACE_BANDS = [[0, [8, 12]], [0.5, [8, 12]], [1, [12, 18]], [1.5, [18, 26]], [2, [18, 26]], [2.5, [22, 32]], [3, [30, 60]]];
-const BASIC_FOES = ['swarm', 'spitter', 'brute', 'bloater'];
+const BASIC_FOES = ['swarm', 'brute', 'bloater']; // 2026-12-22: 스피터(원거리)는 기본 적에서 뺐다 — 특수 개체로 소수만
 
 function paceNormalize() { const p = S.pace = S.pace || {}; p.grace = p.grace || 0; p.raids = p.raids || 0; p.intro = p.intro || {}; return p; }
 function relaysDone() { return RELAY_ORDER.filter(k => S.story.relays[k].st === 'done').length; }
@@ -68,7 +68,7 @@ function paceComposition(size, weights) {
   const q = [], fresh = new Set();
   for (let k = 0; k < size; k++) {
     let t = wpick(weights);
-    if (!BASIC_FOES.includes(t) && !(S.codex[t] && S.codex[t].seen) && !fresh.has(t)) { if (fresh.size >= 1) t = k % 3 ? 'swarm' : 'spitter'; else fresh.add(t); }
+    if (!BASIC_FOES.includes(t) && !(S.codex[t] && S.codex[t].seen) && !fresh.has(t)) { if (fresh.size >= 1) t = k % 3 ? 'swarm' : 'brute'; else fresh.add(t); }
     q.push(t);
   }
   // 일반 적 먼저, 특수 적은 뒤 파도로 (특수 적이 한꺼번에 몰리지 않게 섞음)

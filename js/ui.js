@@ -140,7 +140,7 @@ function updateHud(dt) {
   const si = sectorAt(P.x, P.y), sec = S.sectors[si];
   $('secname').textContent = SECTORS[si].name;
   const cm = SECTORS[si].city && ATLAS.CITIES.find(c => c.id === SECTORS[si].city);
-  { const T = terrOf(si); $('secbio').textContent = cm ? `${cm.name} — 인구 ${cm.pop.toLocaleString()} · ${cm.spec}` : SECTORS[si].sea ? `${T.name} — 수심 약 ${SECTORS[si].depth}m` : T.name + ' — ' + T.fx; }
+  { const T = terrOf(si); $('secbio').textContent = cm ? `${cm.name} — 인구 ${cm.pop.toLocaleString()} · ${cm.spec}` : SECTORS[si].sea ? `${T.name} — 수심 약 ${SECTORS[si].depth}m` : (typeof luZoneName === 'function' && SECTORS[si].open && luZoneName(si) ? '[' + luZoneName(si) + '] ' : '') + T.name + ' — ' + T.fx; }
   const ow = cm ? `도시 · ${CIV_ST_NAME[cityState(cm.id)] || ''}` : { player: '아군 영토', neutral: '확보 가능', enemy: '적 영역', sea: '해역' }[sec.owner];
   $('secown').textContent = ow; $('secown').className = 'own ' + (cm ? 'neutral' : sec.owner);
   $('thfill').style.width = sec.threat + '%';
@@ -340,6 +340,8 @@ function drawWorldMapTo(g, W, opt) {
 // 아틀라스 층: 권역 이름 · 도시 · 철도 · 항로 · 주요 지점
 function drawAtlasOnMap(g, sc, tier, big, R) {
   const known = c => G.fogS.has(sectorIdx(c.x, c.y)) || (S.atlasKnown && S.atlasKnown[c.id]);
+  // 간선 도로 (회색) — 철도 아래에 그린다
+  if (tier <= 2 && typeof luHighways === 'function') { const H = luHighways(); g.strokeStyle = tier === 0 ? 'rgba(170,170,165,0.45)' : 'rgba(190,190,180,0.7)'; g.lineWidth = tier === 0 ? 1 : tier === 1 ? 1.6 : 2.6; g.beginPath(); for (const s of H.segs) { g.moveTo(s.x1 * sc, s.y1 * sc); g.lineTo(s.x2 * sc, s.y2 * sc); } g.stroke(); }
   // 철도: 정상(노랑) · 손상(주황 점선) · 운행 중지(회색)
   if (tier <= 2) for (const L of ATLAS.RAILS) {
     const st = (S.transit && S.transit.rail && S.transit.rail[L.id] && S.transit.rail[L.id].st) || L.st;
@@ -356,6 +358,7 @@ function drawAtlasOnMap(g, sc, tier, big, R) {
     const k = known(c), st = typeof cityState === 'function' ? cityState(c.id) : null;
     const col = !k ? '#8a8a8a' : !st || st === 'stable' ? '#7cffb0' : st === 'alert' ? '#ffd36a' : st === 'isolated' ? '#ff9a4a' : '#ff4a4a';
     const r = (tier === 0 ? 3.5 : 5) * R; g.fillStyle = col; g.strokeStyle = '#000';
+    if (typeof luUrbanR === 'function') { g.globalAlpha = 0.12; g.fillStyle = '#d8c8a8'; g.beginPath(); g.arc(c.x * sc, c.y * sc, (c.r + luUrbanR(c)) * sc, 0, TAU); g.fill(); g.globalAlpha = 1; g.fillStyle = col; } // 시가지 범위
     if (tier >= 2) { g.globalAlpha = 0.25; g.beginPath(); g.arc(c.x * sc, c.y * sc, c.r * sc, 0, TAU); g.fill(); g.globalAlpha = 1; }
     g.fillRect(c.x * sc - r, c.y * sc - r, r * 2, r * 2); g.strokeRect(c.x * sc - r, c.y * sc - r, r * 2, r * 2);
     if (c.dock && tier >= 1) { g.fillStyle = '#7fd8ff'; g.beginPath(); g.arc(c.dock.x * sc, c.dock.y * sc, 2.5 * R, 0, TAU); g.fill(); }
@@ -888,8 +891,22 @@ function renderColony() {
 
 // ---------- 버전 · 패치 노트 (일시 정지 화면 아래) ----------
 // GAME_VER 는 sw.js VERSION('bz-' + GAME_VER)과 같이 올린다.
-const GAME_VER = '2026-12-21e1';
+const GAME_VER = '2026-12-22a1';
 const PATCH_NOTES = [
+  { v: '2026-12-22a1', items: [
+    '도로망: 도시 · 주요 역을 잇는 간선 도로 + 약 22 km 격자 국도 — 지도에 회색 선으로 표시',
+    '토지 이용: 영토마다 도심(바둑판 도로 · 블록마다 건물) · 교외 주택가 · 역 마을 · 교차로 마을 · 농지(밭 · 논 · 과수원) · 광산(노천광) · 공업 지대 · 관측 기지 · 고대 유적 — 간선 → 작은 도로 → 건물 순서로 배치, 건물 · 밭은 도로 · 선로 · 물 · 서로와 겹치지 않음. 건물은 모두 들어가 수색 가능',
+    '영토 이름 옆에 쓰임새 표시 (예: [도심] [농지])',
+    '에코 외항(에스카르 동해안) 신설 + 에코 항만선 · 중앙해 직항로. 서부 항로는 아르카 → 남부 군도까지',
+    '배는 기다리지 않고 바로 출항: 부두에서 행선지를 고르면 그 자리에서 떠난다 · 운임 없음 · 한 항해 최대 2분(110초) — 승차권의 바다 구간도 바로 출항 · 무료',
+    '도시 대폭 확대: 도시마다 둘레 시가지가 인구만큼 이어짐(가장자리에서 3 km + √인구×100 — 철혈시 약 19 km · 잔향시 약 16 km · 소항구 약 6 km), 그 바깥 6 km 교외 · 영토 이름에 「○○ 시가지/교외」 표시 · 지도에 시가지 범위 · 블록마다 건물 최대 4채(영토당 평균 약 25채)',
+    '도로 겹침 제거: 간선은 시가지 안으로 들어가지 않고(바둑판 길이 대신), 나란히 겹치는 간선은 하나로 · 작은 길은 간선 옆을 달리지 않고 T자로 만남 · 연결로는 공용 차선(도심 바둑판과 같은 선)으로만 달려 이웃 연결로와 합쳐짐',
+    '항로가 해변 · 모래톱을 가로지르지 않게: 배 폭만큼 깊은 물로만 곧게',
+    '역 배치를 실제 철도처럼: 분기점 환승역 + 약 15 km 간격, 랜드마크 · 평지 우선, 역 이름 = 그 영토 지명',
+    '선로 · 궤도선 · 역 · 물 위에 있던 거점 자리 · 거점 · 시설 · 비콘 · 요새를 바로 옆 빈 땅으로 옮김 (지운 것 없음) · 바다 위 거점 깃발 제거',
+    '레거시 궤도차: 반대편 역을 발견하지 않아도 이동 (도착하면 발견)',
+    '원거리 적 축소: 스피터는 기본 적에서 빠지고 특수 개체로 — 플레이어 근처 동시 2마리까지',
+  ] },
   { v: '2026-12-21e1', items: [
     '기차역 32 → 약 300개: 기존 선로 위에 중간역(간이역 · 신호역 · 마을역 …) 추가 — 정차 7초. 레거시 개척지에는 두지 않음',
     '목적지 승차권: 어느 역에서든 발견하지 않은 역까지 포함한 모든 역을 골라 이동 — 환승 · 바다 건너 여객선 구간까지 자동 승차 · 하차, 승차 중 빠른 진행 ×3, 대기 중 빠른 대기 ×8',

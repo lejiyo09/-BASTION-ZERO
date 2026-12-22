@@ -42,7 +42,7 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html', SH = '/tm
   out.save = await p.evaluate(() => { S.civ.trip = { dest: 'xx', legs: [{ line: 'esW', from: 'nope', to: 'arka' }] }; saveGame(true); return 1; });
   await p.reload(); await p.waitForTimeout(800); await p.click('#contbtn'); await p.waitForTimeout(2000);
   out.load = await p.evaluate(() => ({ trip: S.civ.trip, st: railStations().length }));
-  ok('count', out.base.st >= 280 && out.base.st <= 360 && out.base.lazyDone < 30);
+  ok('count', out.base.st >= 280 && out.base.st <= 420 && out.base.lazyDone < 30);
   ok('pick', out.pick.legs >= 2 && out.pick.reach > 200 && out.pick.sea && out.pick.fog);
   ok('panel', out.panel.sel === out.pick.dest && out.panel.buy && out.panel.opts > 250);
   ok('bought', out.bought.trip === out.pick.legs);

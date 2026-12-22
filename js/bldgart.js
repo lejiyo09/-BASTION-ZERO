@@ -35,7 +35,7 @@ function bldgSprite(b) {
     g.fillStyle = 'rgba(0,0,0,0.38)'; g.beginPath(); g.roundRect(10, 10, W, H, 8); g.fill();
     if (T.under) return bxUnder(g, b, P, W, H, rng);
     // 앞면 벽
-    g.fillStyle = lg(g, 0, fY, 0, H, [[0, shade(P.wall, -0.05)], [1, shade(P.wall, -0.3)]]); g.fillRect(0, fY, W, FH);
+    g.fillStyle = lg(g, 0, fY, 0, H, [[0, bxShade(P.wall, -0.05)], [1, bxShade(P.wall, -0.3)]]); g.fillRect(0, fY, W, FH);
     g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1; for (let y = fY + 8; y < H; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
     // 창문 (앞면)
     const rows = FH > 55 ? 2 : 1, doorW = b.type === 'garage' ? 92 : b.type === 'factory' || b.type === 'power' ? 70 : 36;
@@ -48,7 +48,7 @@ function bldgSprite(b) {
     // 지붕
     bxRoof(g, b, P, W, roofY, roofH, rng);
     // 간판
-    const sg = BSIGN[b.type]; if (sg) { const t = sg[b.v % sg.length]; g.font = `900 ${b.type === 'parking' ? 18 : 12}px "Noto Sans KR",sans-serif`; const tw = g.measureText(t).width + 14; g.fillStyle = shade(P.trim, -0.25); g.fillRect(W / 2 - tw / 2, fY - 6, tw, 18); g.fillStyle = '#fff8e8'; g.textAlign = 'center'; g.fillText(t, W / 2, fY + 8); }
+    const sg = BSIGN[b.type]; if (sg) { const t = sg[b.v % sg.length]; g.font = `900 ${b.type === 'parking' ? 18 : 12}px "Noto Sans KR",sans-serif`; const tw = g.measureText(t).width + 14; g.fillStyle = bxShade(P.trim, -0.25); g.fillRect(W / 2 - tw / 2, fY - 6, tw, 18); g.fillStyle = '#fff8e8'; g.textAlign = 'center'; g.fillText(t, W / 2, fY + 8); }
     // 외벽 모서리 · 부식
     g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 2; g.strokeRect(0, fY, W, FH);
     for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(40,30,20,${0.1 + rng() * 0.15})`; const x = rng() * W, y = fY + rng() * FH; g.beginPath(); g.ellipse(x, y, 4 + rng() * 10, 3 + rng() * 6, 0, 0, TAU); g.fill(); }
@@ -62,16 +62,16 @@ function bldgSprite(b) {
   SPR.bx[key] = cv;
   return cv;
 }
-function shade(hex, k) {
+function bxShade(hex, k) {
   const h = hex.replace('#', ''), n = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
   const m = n.map(v => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k)));
   return '#' + m.map(v => clamp(v, 0, 255).toString(16).padStart(2, '0')).join('');
 }
 function bxWindow(g, x, y, w, h, P, broken) {
-  g.fillStyle = shade(P.trim, -0.1); g.fillRect(x - 2, y - 2, w + 4, h + 4);
+  g.fillStyle = bxShade(P.trim, -0.1); g.fillRect(x - 2, y - 2, w + 4, h + 4);
   g.fillStyle = broken ? '#1a1612' : lg(g, x, y, x + w, y + h, [[0, '#4a6a80'], [0.5, '#22323e'], [1, '#14202a']]); g.fillRect(x, y, w, h);
   if (broken) { g.strokeStyle = 'rgba(200,220,235,0.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * 0.4, y + h * 0.6); g.lineTo(x + w * 0.2, y + h); g.moveTo(x + w, y + 2); g.lineTo(x + w * 0.55, y + h * 0.5); g.stroke(); }
-  else { g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.moveTo(x + 2, y + h - 2); g.lineTo(x + w * 0.5, y + 2); g.lineTo(x + w * 0.7, y + 2); g.lineTo(x + 6, y + h - 2); g.fill(); g.strokeStyle = shade(P.trim, -0.2); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + h); g.stroke(); }
+  else { g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.moveTo(x + 2, y + h - 2); g.lineTo(x + w * 0.5, y + 2); g.lineTo(x + w * 0.7, y + 2); g.lineTo(x + 6, y + h - 2); g.fill(); g.strokeStyle = bxShade(P.trim, -0.2); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, y + h); g.stroke(); }
 }
 function bxDoor(g, type, cx, H, w, P) {
   const h = type === 'garage' || type === 'factory' || type === 'power' ? 40 : 32, x = cx - w / 2, y = H - h;
@@ -82,7 +82,7 @@ function bxDoor(g, type, cx, H, w, P) {
     g.fillStyle = '#0c0a08'; g.fillRect(x + 4, H - 10, w - 8, 10); // 반쯤 열린 틈
     g.fillStyle = '#e0c040'; for (let k = 0; k < w; k += 12) g.fillRect(x + k, y - 4, 6, 3);
   } else {
-    g.fillStyle = lg(g, 0, y, 0, H, [[0, shade(P.trim, -0.45)], [1, shade(P.trim, -0.65)]]); g.fillRect(x, y, w, h);
+    g.fillStyle = lg(g, 0, y, 0, H, [[0, bxShade(P.trim, -0.45)], [1, bxShade(P.trim, -0.65)]]); g.fillRect(x, y, w, h);
     g.fillStyle = '#0c0806'; g.fillRect(x + w / 2 - 1, y, 2, h); // 양문
     g.fillStyle = '#d8b060'; g.fillRect(x + w / 2 - 5, y + h / 2, 2, 5); g.fillRect(x + w / 2 + 3, y + h / 2, 2, 5);
     g.fillStyle = 'rgba(255,220,150,0.25)'; g.fillRect(x + 3, y + 3, w / 2 - 6, 10);
@@ -96,11 +96,11 @@ function bxRoof(g, b, P, W, y0, h, rng) {
   if (t === 'house') { // 박공 지붕: 가운데 용마루, 양쪽 기와
     edge(P.roof[1]);
     const mid = y0 + h * 0.48;
-    g.fillStyle = lg(g, 0, y0, 0, mid, [[0, shade(P.roof[0], 0.15)], [1, P.roof[0]]]); g.fillRect(-4, y0, W + 8, mid - y0);
-    g.fillStyle = lg(g, 0, mid, 0, y0 + h, [[0, P.roof[1]], [1, shade(P.roof[1], -0.25)]]); g.fillRect(-4, mid, W + 8, y0 + h - mid);
+    g.fillStyle = lg(g, 0, y0, 0, mid, [[0, bxShade(P.roof[0], 0.15)], [1, P.roof[0]]]); g.fillRect(-4, y0, W + 8, mid - y0);
+    g.fillStyle = lg(g, 0, mid, 0, y0 + h, [[0, P.roof[1]], [1, bxShade(P.roof[1], -0.25)]]); g.fillRect(-4, mid, W + 8, y0 + h - mid);
     g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 1;
     for (let y = y0 + 6; y < y0 + h - 2; y += 7) { const off = ((y / 7) | 0) % 2 ? 6 : 0; g.beginPath(); g.moveTo(-4, y); g.lineTo(W + 4, y); g.stroke(); for (let x = -4 + off; x < W + 4; x += 12) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 7); g.stroke(); } }
-    g.fillStyle = shade(P.roof[0], -0.35); g.fillRect(-4, mid - 3, W + 8, 6);
+    g.fillStyle = bxShade(P.roof[0], -0.35); g.fillRect(-4, mid - 3, W + 8, 6);
     // 굴뚝 · 손상
     const cx = W * (0.2 + rng() * 0.6); g.fillStyle = '#6a5a50'; g.fillRect(cx, y0 + 6, 16, 22); g.fillStyle = '#2a2420'; g.fillRect(cx + 3, y0 + 8, 10, 6);
     if (rng() < 0.6) { const hx = W * (0.15 + rng() * 0.7), hy = y0 + h * (0.55 + rng() * 0.3); g.fillStyle = '#1a1410'; g.beginPath(); g.ellipse(hx, hy, 14, 8, 0.3, 0, TAU); g.fill(); g.strokeStyle = '#4a3a2a'; g.lineWidth = 2; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(hx - 12 + k * 7, hy - 8); g.lineTo(hx - 10 + k * 7, hy + 8); g.stroke(); } }
@@ -109,7 +109,7 @@ function bxRoof(g, b, P, W, y0, h, rng) {
   if (t === 'factory' || t === 'garage') { // 골함석 + 채광창
     edge(P.roof[0]);
     g.save(); g.beginPath(); g.roundRect(-4, y0, W + 8, h, 4); g.clip();
-    for (let x = -4; x < W + 4; x += 6) { g.fillStyle = x % 12 ? shade(P.roof[0], 0.08) : shade(P.roof[1], -0.05); g.fillRect(x, y0, 3, h); }
+    for (let x = -4; x < W + 4; x += 6) { g.fillStyle = x % 12 ? bxShade(P.roof[0], 0.08) : bxShade(P.roof[1], -0.05); g.fillRect(x, y0, 3, h); }
     for (let k = 0; k < 3; k++) { const sx = W * (0.15 + k * 0.3), sy = y0 + h * 0.2; g.fillStyle = 'rgba(160,200,220,0.55)'; g.fillRect(sx, sy, W * 0.12, h * 0.6); g.strokeStyle = 'rgba(0,0,0,0.5)'; g.strokeRect(sx, sy, W * 0.12, h * 0.6); }
     for (let k = 0; k < 7; k++) { g.fillStyle = `rgba(120,60,20,${0.15 + rng() * 0.2})`; g.beginPath(); g.ellipse(rng() * W, y0 + rng() * h, 10 + rng() * 20, 6 + rng() * 10, rng() * 3, 0, TAU); g.fill(); }
     g.restore();
@@ -118,7 +118,7 @@ function bxRoof(g, b, P, W, y0, h, rng) {
   }
   if (t === 'power') {
     edge(P.roof[0]);
-    g.fillStyle = shade(P.roof[0], 0.08); g.fillRect(6, y0 + 6, W * 0.55, h - 12);
+    g.fillStyle = bxShade(P.roof[0], 0.08); g.fillRect(6, y0 + 6, W * 0.55, h - 12);
     // 냉각탑
     const cx = W * 0.8, cy = y0 + h * 0.45, r = Math.min(70, h * 0.45);
     g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.ellipse(cx + 8, cy + 10, r, r * 0.9, 0, 0, TAU); g.fill();
@@ -131,7 +131,7 @@ function bxRoof(g, b, P, W, y0, h, rng) {
   }
   if (t === 'lab' || t === 'hospital' || t === 'apartment' || t === 'shop' || t === 'armory' || t === 'comms') { // 평지붕 + 난간 + 설비
     edge(P.roof[1]);
-    g.fillStyle = lg(g, 0, y0, 0, y0 + h, [[0, shade(P.roof[0], 0.06)], [1, P.roof[0]]]); g.fillRect(4, y0 + 6, W - 8, h - 12);
+    g.fillStyle = lg(g, 0, y0, 0, y0 + h, [[0, bxShade(P.roof[0], 0.06)], [1, P.roof[0]]]); g.fillRect(4, y0 + 6, W - 8, h - 12);
     g.strokeStyle = 'rgba(0,0,0,0.12)'; g.lineWidth = 1; for (let x = 4; x < W - 4; x += 24) { g.beginPath(); g.moveTo(x, y0 + 6); g.lineTo(x, y0 + h - 6); g.stroke(); }
     for (let k = 0; k < 5; k++) { g.fillStyle = `rgba(0,0,0,${0.05 + rng() * 0.08})`; g.beginPath(); g.ellipse(10 + rng() * (W - 20), y0 + 10 + rng() * (h - 20), 6 + rng() * 18, 4 + rng() * 10, 0, 0, TAU); g.fill(); }
     if (t === 'hospital') { // 헬리패드
@@ -144,7 +144,7 @@ function bxRoof(g, b, P, W, y0, h, rng) {
       const dx = W * 0.28, dy = y0 + h * 0.5; g.fillStyle = rg(g, dx - 8, dy - 8, 2, 30, [[0, '#f0f0ec'], [1, '#9a9a96']]); g.beginPath(); g.ellipse(dx, dy, 30, 24, -0.4, 0, TAU); g.fill(); g.strokeStyle = '#4a4a48'; g.lineWidth = 2; g.stroke(); g.beginPath(); g.moveTo(dx, dy); g.lineTo(dx + 14, dy - 12); g.stroke();
     }
     if (t === 'armory') { // 모래주머니 · 별 표식
-      g.fillStyle = shade(P.trim, -0.1); g.save(); g.translate(W * 0.5, y0 + h * 0.5); g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 9 : 22; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.restore();
+      g.fillStyle = bxShade(P.trim, -0.1); g.save(); g.translate(W * 0.5, y0 + h * 0.5); g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 9 : 22; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.restore();
       for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? '#8a7a58' : '#7a6a4a'; g.beginPath(); g.ellipse(12 + k * 14, y0 + 12, 8, 5, 0, 0, TAU); g.fill(); }
     }
     // 공조기 · 물탱크 · 환기구
@@ -244,7 +244,7 @@ function ibFloorCanvas(F) {
   // 문 자리 바닥
   for (let y = 0; y < F.H; y++) for (let x = 0; x < F.W; x++) if (F.g[y * F.W + x] === 2) { g.fillStyle = '#4a4036'; g.fillRect(x * C, y * C, C, C); g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(x * C, y * C, C, 4); }
   // 벽: 윗면 + (아래가 바닥이면) 앞면
-  const wallTop = shade(P.in, -0.35), wallFace = P.in;
+  const wallTop = bxShade(P.in, -0.35), wallFace = P.in;
   for (let y = 0; y < F.H; y++) for (let x = 0; x < F.W; x++) {
     const v = F.g[y * F.W + x]; if (v !== 1 && v !== 3 && !(v === 2 && (y === 0 || y === F.H - 1 || x === 0 || x === F.W - 1))) continue;
     const X = x * C, Y = y * C, below = y + 1 < F.H ? F.g[(y + 1) * F.W + x] : 1, faceDown = below === 0 || below === 2;
@@ -254,7 +254,7 @@ function ibFloorCanvas(F) {
     }
     g.fillStyle = wallTop; g.fillRect(X, Y, C, C);
     g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(X, Y, C, 3);
-    if (faceDown) { g.fillStyle = lg(g, 0, Y + C - 22, 0, Y + C, [[0, wallFace], [1, shade(wallFace, -0.35)]]); g.fillRect(X, Y + C - 22, C, 22); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(X, Y + C - 3, C, 3); }
+    if (faceDown) { g.fillStyle = lg(g, 0, Y + C - 22, 0, Y + C, [[0, wallFace], [1, bxShade(wallFace, -0.35)]]); g.fillRect(X, Y + C - 22, C, 22); g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(X, Y + C - 3, C, 3); }
     if (v === 3) { // 창문: 벽 안의 유리 + 빛
       g.fillStyle = '#1a2630'; g.fillRect(X + 6, Y + 14, C - 12, 22); g.fillStyle = lg(g, X, Y + 14, X + C, Y + 36, [[0, 'rgba(150,200,230,0.7)'], [1, 'rgba(60,100,130,0.6)']]); g.fillRect(X + 8, Y + 16, C - 16, 18);
       g.strokeStyle = '#d8d0c0'; g.lineWidth = 2; g.strokeRect(X + 6, Y + 14, C - 12, 22);
@@ -269,7 +269,7 @@ function ibFloorCanvas(F) {
     g.fillStyle = 'rgba(255,240,200,0.09)'; g.beginPath(); g.moveTo(X + dirX * C + (dirY ? 4 : 0), Y + dirY * C + (dirX ? 4 : 0)); g.lineTo(X + dirX * C * 3 + (dirY ? -10 : 0), Y + dirY * C * 3 + (dirX ? -10 : 0)); g.lineTo(X + dirX * C * 3 + (dirY ? C + 10 : 0), Y + dirY * C * 3 + (dirX ? C + 10 : 0)); g.lineTo(X + dirX * C + (dirY ? C - 4 : 0), Y + dirY * C + (dirX ? C - 4 : 0)); g.closePath(); g.fill();
   }
   // 바닥에 붙은 비충돌 장식 (러그 · 커튼 · 약한 바닥 표시는 동적으로)
-  for (const o of F.objs) if (o.kind === 'rug') { const x = o.cx * C, y = o.cy * C, w = o.fw * C, h = o.fh * C; g.fillStyle = shade(P.trim, -0.4); g.fillRect(x + 6, y + 6, w - 12, h - 12); g.strokeStyle = shade(P.trim, -0.1); g.lineWidth = 3; g.strokeRect(x + 12, y + 12, w - 24, h - 24); g.fillStyle = 'rgba(255,255,255,0.08)'; for (let k = 0; k < 6; k++) g.fillRect(x + 18 + k * (w - 36) / 6, y + 18, 4, h - 36); }
+  for (const o of F.objs) if (o.kind === 'rug') { const x = o.cx * C, y = o.cy * C, w = o.fw * C, h = o.fh * C; g.fillStyle = bxShade(P.trim, -0.4); g.fillRect(x + 6, y + 6, w - 12, h - 12); g.strokeStyle = bxShade(P.trim, -0.1); g.lineWidth = 3; g.strokeRect(x + 12, y + 12, w - 24, h - 24); g.fillStyle = 'rgba(255,255,255,0.08)'; for (let k = 0; k < 6; k++) g.fillRect(x + 18 + k * (w - 36) / 6, y + 18, 4, h - 36); }
   cv.w = W; cv.h = H;
   ib.fc[F.f] = cv;
   return cv;
@@ -317,7 +317,7 @@ function furnSprite(kind, fw, fh, v) {
       case 'medcab': box(x0 + 2, y0, w - 4, h, '#f0f0ec', '#a8a8a4'); g.fillStyle = '#d03a3a'; g.fillRect(W / 2 - 2, y0 + 8, 4, 14); g.fillRect(W / 2 - 7, y0 + 13, 14, 4); break;
       case 'optable': box(x0, y0 + 4, w, h - 6, '#b8c4c8', '#6a767a', 8); g.fillStyle = 'rgba(255,255,230,0.35)'; g.beginPath(); g.arc(W / 2, H / 2, 16, 0, TAU); g.fill(); break;
       case 'bunk': box(x0 + 2, y0, w - 4, h, '#5a6a4a', '#3a4a2a'); g.fillStyle = '#8a9a7a'; g.fillRect(x0 + 6, y0 + 4, w - 12, 10); g.strokeStyle = '#2a2a2a'; g.lineWidth = 2; g.strokeRect(x0 + 4, y0 + 2, w - 8, h - 8); break;
-      case 'car': { const c1 = ['#7a2a2a', '#2a4a7a', '#6a6a6a', '#3a5a3a'][v % 4 || 0]; g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.roundRect(x0 + 6, y0 + 8, w - 6, h - 6, 12); g.fill(); g.fillStyle = c1; g.beginPath(); g.roundRect(x0 + 4, y0 + 4, w - 8, h - 8, 14); g.fill(); g.fillStyle = '#1a2026'; g.beginPath(); g.roundRect(x0 + 10, y0 + h * 0.22, w - 20, h * 0.18, 4); g.fill(); g.beginPath(); g.roundRect(x0 + 10, y0 + h * 0.62, w - 20, h * 0.12, 4); g.fill(); g.fillStyle = shade(c1, 0.15); g.fillRect(x0 + 10, y0 + h * 0.42, w - 20, h * 0.18); g.fillStyle = 'rgba(90,60,30,0.5)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(x0 + rng() * w, y0 + rng() * h, 4 + rng() * 6, 0, TAU); g.fill(); } break; }
+      case 'car': { const c1 = ['#7a2a2a', '#2a4a7a', '#6a6a6a', '#3a5a3a'][v % 4 || 0]; g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.roundRect(x0 + 6, y0 + 8, w - 6, h - 6, 12); g.fill(); g.fillStyle = c1; g.beginPath(); g.roundRect(x0 + 4, y0 + 4, w - 8, h - 8, 14); g.fill(); g.fillStyle = '#1a2026'; g.beginPath(); g.roundRect(x0 + 10, y0 + h * 0.22, w - 20, h * 0.18, 4); g.fill(); g.beginPath(); g.roundRect(x0 + 10, y0 + h * 0.62, w - 20, h * 0.12, 4); g.fill(); g.fillStyle = bxShade(c1, 0.15); g.fillRect(x0 + 10, y0 + h * 0.42, w - 20, h * 0.18); g.fillStyle = 'rgba(90,60,30,0.5)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(x0 + rng() * w, y0 + rng() * h, 4 + rng() * 6, 0, TAU); g.fill(); } break; }
       case 'lift': g.fillStyle = '#e0c040'; g.fillRect(x0, y0, 8, h); g.fillRect(x0 + w - 8, y0, 8, h); g.fillStyle = '#3a3a3a'; g.fillRect(x0 + 8, y0 + h * 0.2, w - 16, 6); g.fillRect(x0 + 8, y0 + h * 0.75, w - 16, 6); break;
       case 'toolbox': box(x0 + 4, y0 + 6, w - 8, h - 10, '#c83a2a', '#7a1a12'); g.fillStyle = '#2a2a2a'; g.fillRect(W / 2 - 8, y0 + 4, 16, 4); break;
       case 'turbine': case 'reactor': { const cx = W / 2, cy = H / 2, r = w / 2 - 4; g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.arc(cx + 4, cy + 5, r, 0, TAU); g.fill(); g.fillStyle = rg(g, cx - r * 0.3, cy - r * 0.3, 4, r, [[0, '#9a9a96'], [1, '#4a4a46']]); g.beginPath(); g.arc(cx, cy, r, 0, TAU); g.fill(); g.strokeStyle = '#2a2a2a'; g.lineWidth = 3; g.stroke();
@@ -327,7 +327,7 @@ function furnSprite(kind, fw, fh, v) {
       case 'barrier': for (let k = 0; k < w; k += 12) { g.fillStyle = (k / 12 | 0) % 2 ? '#f0f0f0' : '#d03a3a'; g.fillRect(x0 + k, H / 2 - 5, 12, 10); } g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x0, H / 2 - 5, w, 10); break;
       case 'pillar': box(x0 + 2, y0 + 2, w - 4, h - 4, '#8a8884', '#5a5854', 2); g.fillStyle = '#e0c040'; g.fillRect(x0 + 2, y0 + h - 14, w - 4, 4); break;
       case 'stairs': case 'elev': {
-        if (kind === 'stairs') { g.fillStyle = '#2a2420'; g.fillRect(x0, y0, w, h); for (let k = 0; k < 8; k++) { g.fillStyle = shade('#8a8070', -k * 0.07); g.fillRect(x0 + 2, y0 + 2 + k * (h - 4) / 8, w - 4, (h - 4) / 8 - 2); } g.strokeStyle = '#c8b080'; g.lineWidth = 2; g.strokeRect(x0, y0, w, h); }
+        if (kind === 'stairs') { g.fillStyle = '#2a2420'; g.fillRect(x0, y0, w, h); for (let k = 0; k < 8; k++) { g.fillStyle = bxShade('#8a8070', -k * 0.07); g.fillRect(x0 + 2, y0 + 2 + k * (h - 4) / 8, w - 4, (h - 4) / 8 - 2); } g.strokeStyle = '#c8b080'; g.lineWidth = 2; g.strokeRect(x0, y0, w, h); }
         else { g.fillStyle = '#3a3e42'; g.fillRect(x0, y0, w, h); g.fillStyle = lg(g, x0, 0, x0 + w, 0, [[0, '#8a9094'], [0.5, '#c8ccd0'], [1, '#8a9094']]); g.fillRect(x0 + 6, y0 + 6, w / 2 - 7, h - 12); g.fillRect(W / 2 + 1, y0 + 6, w / 2 - 7, h - 12); g.fillStyle = '#ffd36a'; g.fillRect(W / 2 - 4, y0 + 1, 8, 4); }
         break; }
       case 'fuse': box(x0 + 6, y0 + 2, w - 12, h - 4, '#6a6e72', '#3a3e42'); g.fillStyle = '#e0c040'; g.fillRect(x0 + 8, y0 + 4, w - 16, 4); g.fillStyle = '#2a2a2a'; g.fillRect(W / 2 - 3, y0 + 12, 6, 14); break;

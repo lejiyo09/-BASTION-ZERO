@@ -101,7 +101,7 @@ function genLinksTerrain(ctx) {
 }
 // ---------- 궤도역 ----------
 function railNormalize() { S.rails = S.rails || {}; }
-function railStations(line) { return G.poi.filter(p => p.k === 'rail' && p.line === line).sort((a, b) => a.idx - b.idx); }
+function legacyRailStations(line) { return G.poi.filter(p => p.k === 'rail' && p.line === line).sort((a, b) => a.idx - b.idx); }
 function updateLinks(dt) {
   if (!S.rails) railNormalize();
   const P = S.player; if (G.ib || G.dg || G.up) return;
@@ -117,11 +117,10 @@ function updateLinks(dt) {
 function linkInteracts(cand) {
   if (!S.rails) return;
   for (const p of G.poi) if (p.k === 'rail' && S.rails[p.id]) {
-    const L = RAIL_LINES[p.line], st = railStations(p.line).filter(q => q !== p && S.rails[q.id]);
-    if (!st.length) { cand(p.x, p.y + 40, 110, `[F] ${L.nm[p.idx]} — 다른 역을 발견해야 궤도차가 움직인다`, () => notify(`${L.name}의 다른 역을 먼저 찾아라 (지도에 표시된 선을 따라가면 된다).`, 'info')); continue; }
+    const L = RAIL_LINES[p.line], st = legacyRailStations(p.line).filter(q => q !== p); // 2026-12-22: 반대편 역을 발견하지 않아도 갈 수 있다 (도착하면 발견)
     // 가장 먼 역부터 번갈아 (한 번 탈 때마다 다음 목적지)
     const k = (S.railPick || 0) % st.length, to = st.sort((a, b) => Math.abs(b.idx - p.idx) - Math.abs(a.idx - p.idx))[k];
-    cand(p.x, p.y + 40, 110, `[F] 궤도차 — ${L.nm[to.idx]}(으)로 (유지)${st.length > 1 ? ' · [F] 두 번 눌러 목적지 바꾸기' : ''}`, () => {
+    cand(p.x, p.y + 40, 110, `[F] 궤도차 — ${L.nm[to.idx]}${S.rails[to.id] ? '' : ' (미발견)'}(으)로 (유지)${st.length > 1 ? ' · [F] 두 번 눌러 목적지 바꾸기' : ''}`, () => {
       if (G.railTap && G.t - G.railTap < 0.4 && st.length > 1) { S.railPick = (S.railPick || 0) + 1; G.railTap = 0; G.channel = null; notify('궤도차 목적지 변경', 'info'); return; }
       G.railTap = G.t;
       startChannel(2, '궤도차 출발 준비…', () => railTravel(to));
@@ -132,6 +131,7 @@ function railTravel(to) {
   const P = S.player;
   P.x = to.x; P.y = to.y + 130; P._iframe = 1.5; G.cam.x = P.x; G.cam.y = P.y; G.flash = 0.8; SFX.play('dash');
   for (const r of compActive ? compActive() : []) { r._x = P.x + rand(-60, 60); r._y = P.y + rand(30, 70); }
+  if (!S.rails[to.id]) { S.rails[to.id] = true; logEvent(`궤도역 발견: ${RAIL_LINES[to.line].name} ${RAIL_LINES[to.line].nm[to.idx]}`, 'good'); }
   logEvent(`궤도차로 이동: ${RAIL_LINES[to.line].nm[to.idx]}`, 'info');
   saveGame(true);
 }

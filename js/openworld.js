@@ -53,7 +53,7 @@ function genOpenSector(i, m) {
   const o = sectorOrigin(i), c = sectorCenter(i);
   if (m.sea) return { owner: 'sea', threat: 0, nests: [], outpost: null, caches: [], survivor: null, site: { x: c.x, y: c.y }, seen: false, cleared: true };
   const rng = mulberry32(((S ? S.seed : 1) ^ Math.imul(100000 + i, 0x9e3779b1)) >>> 0);
-  const ok = (x, y, pad) => !ATLAS.water(x, y) && !ATLAS.water(x + pad, y) && !ATLAS.water(x - pad, y) && !ATLAS.water(x, y + pad) && !ATLAS.water(x, y - pad) && !cityNear(x, y, 500) && !owOnRail(x, y, 260);
+  const ok = (x, y, pad) => !ATLAS.water(x, y) && !ATLAS.water(x + pad, y) && !ATLAS.water(x - pad, y) && !ATLAS.water(x, y + pad) && !ATLAS.water(x, y - pad) && !cityNear(x, y, 500) && !owOnRail(x, y, 260) && !(typeof luBlocked === 'function' && luBlocked(i, x, y, pad + 60));
   const s = { owner: m.owner, threat: m.threat, nests: [], outpost: null, caches: [], survivor: null, site: null, seen: false, cleared: m.owner !== 'enemy' };
   const spot = (minD) => {
     for (let k = 0; k < 60; k++) {
@@ -65,11 +65,12 @@ function genOpenSector(i, m) {
     }
     return null;
   };
-  s.site = spot(0) || { x: c.x, y: c.y };
+  s.site = spot(0) || (nearestDry(c.x, c.y, SECT / 2) || { x: c.x, y: c.y });
   for (let n = 0; n < m.nests; n++) { const p = spot(450); if (p) s.nests.push({ x: p.x, y: p.y, hp: ENEMIES.nest.hp, alive: true, lvl: 0 }); }
   if (!m.city) for (let k = 0; k < (m.land >= 6 ? 2 : 1); k++) { const p = spot(250); if (p) s.caches.push({ x: p.x, y: p.y, done: false }); }
   if (!m.city && m.land >= 5 && rng() < 0.35) { const p = spot(300); if (p) s.survivor = { x: p.x, y: p.y, state: 'waiting' }; }
   if (!s.nests.length && s.owner === 'enemy') { s.owner = 'neutral'; s.cleared = true; }
+  if (typeof siteFix === 'function') siteFix(i, s); // 물 · 선로 · 역 위 거점 자리 고치기
   return s;
 }
 function owOnRail(x, y, r) { if (typeof railStationHit === 'function' && railStationHit(x, y, r, true)) return true; for (const L of ATLAS.RAILS) { if (L.bb === undefined) { let a = Infinity, b = Infinity, c2 = -Infinity, d = -Infinity; for (const p of L.pts) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c2 = Math.max(c2, p[0]); d = Math.max(d, p[1]); } L.bb = [a, b, c2, d]; } if (x < L.bb[0] - r || y < L.bb[1] - r || x > L.bb[2] + r || y > L.bb[3] + r) continue; if (ATLAS.nearestOn(L, x, y).d < r) return true; } return false; }
@@ -139,8 +140,10 @@ function owLoad(i) {
       else if (Math.abs(x - c.x) < c.w / 2 + r + pad && Math.abs(y - c.y) < c.h / 2 + r + pad) return false;
     }
     for (const h of rec.haz) if (d2(x, y, h.x, h.y) < (h.r + r + pad) ** 2) return false;
+    if (keep.length && luKeepHit(keep, x, y, r + pad)) return false; // 길 · 밭 · 부지 위에는 지형 장애물 없음
     return true;
   };
+  const keep = [];
   const place = (n, rmin, rmax, pad, fn) => {
     for (let k = 0; k < n; k++) for (let tries = 0; tries < 20; tries++) {
       const r = rmin + rng() * (rmax - rmin), x = o.x + 140 + rng() * (SECT - 280), y = o.y + 140 + rng() * (SECT - 280);
@@ -151,6 +154,7 @@ function owLoad(i) {
   place.at = (x, y, r, pad, fn) => { if (fits(x, y, r, pad)) fn(x, y, r); };
   const circ = (x, y, r, k) => { const ob = addCircleObs(x, y, r, k); ob.sec = i; ob.seed = (hash2(x | 0, y | 0) * 1e9) | 0; OBST.grid.add(ob); rec.circ.push(ob); return ob; };
   const hz = k => (x, y, r) => { const hh = { x, y, r, k, ph: rng() * TAU, seed: (rng() * 1e9) | 0, sec: i }; G.haz.push(hh); G.hazGrid.add(hh); rec.haz.push(hh); if (k === 'lava') G.lava.push(hh); };
+  if (!m.city && typeof luLoad === 'function') luLoad(i, rec, (x, y, r, pad) => fits(x, y, r, pad), circ, keep); // 토지 이용 (마을 · 농지 · 광산 …) — 지형보다 먼저
   if (!m.city) genTerrSector(m, i, rng, place, hz, circ);
   // 랜드마크 · 지형 탐험 지점
   if (m.landmark && m.landmark !== 'none') { const c = sectorCenter(i), x = c.x + (rng() - 0.5) * 300, y = c.y - 520; if (fits(x, y, 70, 30)) { const p = { k: 'landmark', id: m.landmark, sec: i, x, y, r: 120 }; G.poi.push(p); G.landmarks.push(p); rec.poi.push(p); circ(x, y, 70, 'landmark'); } }
@@ -160,7 +164,7 @@ function owLoad(i) {
   for (let gx = o.x; gx < o.x + SECT; gx += 210) for (let gy = o.y; gy < o.y + SECT; gy += 210) {
     if (hash2(gx * 7 + S.seed % 1000, gy * 13) > 0.3) continue;
     const x = gx + hash2(gx, gy + 1) * 190, y = gy + hash2(gx + 1, gy) * 190;
-    if (ATLAS.water(x, y)) continue;
+    if (ATLAS.water(x, y) || (keep.length && luKeepHit(keep, x, y, 10))) continue;
     const d = { x, y, b: biomeAt(x, y), k: Math.floor(hash2(gx + 3, gy + 5) * 4), rot: hash2(gx, gy) * TAU, sec: i };
     G.decor.push(d); G.decorGrid.add(d); rec.decor.push(d);
   }
