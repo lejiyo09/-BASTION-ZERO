@@ -529,13 +529,13 @@ function revealCircle(x, y, r) {
   return ch;
 }
 function revealSector(i) { if (S.sectors[i] === undefined) ensureSector(i); if (!G.fogS.has(i)) G.fogWDirty = true; G.fogS.set(i, FOG_FULL); S.sectors[i].seen = true; G.fogDirty = true; if (G.fogWin) { const o = sectorOrigin(i); if (o.x >= NWX && o.y >= NWY && o.x < NWX + NAVWIN && o.y < NWY + NAVWIN) G.fogWinX.clearRect((o.x - NWX) / FOGC, (o.y - NWY) / FOGC, FOGK, FOGK); } }
-const fogged = (x, y) => { if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return true; const v = G.fogS.get(sectorIdx(x, y)); if (!v) return true; if (v === FOG_FULL) return false; return !v[fogBit(x, y)]; };
-const sectorKnown = i => G.fogS.has(i);
+const fogged = (x, y) => { if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return true; if (S.fogAll) return false; const v = G.fogS.get(sectorIdx(x, y)); if (!v) return true; if (v === FOG_FULL) return false; return !v[fogBit(x, y)]; };
+const sectorKnown = i => !!S.fogAll || G.fogS.has(i); // S.fogAll: 관리자 「전 지도 공개」 (관리자 슬롯에만 저장)
 // 화면 안개: 창 크기 캔버스(1px = 250 단위)
 function fogWinRedraw() {
   if (typeof document === 'undefined') return;
   if (!G.fogWin) { G.fogWin = document.createElement('canvas'); G.fogWin.width = G.fogWin.height = FOGWN; G.fogWinX = G.fogWin.getContext('2d'); }
-  const g = G.fogWinX; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, FOGWN, FOGWN); g.fillStyle = 'rgba(8,6,10,0.92)'; g.fillRect(0, 0, FOGWN, FOGWN);
+  const g = G.fogWinX; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, FOGWN, FOGWN); g.fillStyle = 'rgba(8,6,10,0.92)'; if (S.fogAll) return; g.fillRect(0, 0, FOGWN, FOGWN);
   for (let sy = NWY; sy < NWY + NAVWIN; sy += SECT) for (let sx = NWX; sx < NWX + NAVWIN; sx += SECT) {
     if (sx < 0 || sy < 0 || sx >= WORLD || sy >= WORLD) continue;
     const v = G.fogS.get(sectorIdx(sx, sy)); if (!v) continue;

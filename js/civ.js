@@ -32,6 +32,16 @@ function seaDests(cid) { // 이 항구에서 곧장 갈 수 있는 항구 (여�
   return out;
 }
 function shipCharterSpd(d) { return Math.max(SHIP_SPD, d / SHIP_MAX_T); }
+// 열차도 기다리지 않는다 (2026-12-22): 승차권을 사면 그 역에 바로 열차가 서고, 타는 즉시 출발해 목적지(환승역)까지 중간 정차 없이 간다. 한 구간 최대 TRAIN_MAX_T 초.
+const TRAIN_MAX_T = 150;
+function trainCharterSpd(d) { return Math.max(TRAIN_SPD, d / TRAIN_MAX_T); }
+function civRail(L, a, b) {
+  const d = Math.abs(L.at[b] - L.at[a]);
+  S.civ.ride = G.ride = { id: 'charter', sea: false, line: L.id, k: 'pax', fast: 1, ev: 0, storm: 0, start: S.time, ch: { a, b, s0: L.at[a], s1: L.at[b], p: 0, d, spd: trainCharterSpd(d) } };
+  const P = S.player; P._iframe = 2; SFX.play('dash');
+  for (const r of compActive ? compActive() : []) r._ride = true;
+  logEvent(`${L.name} 열차 출발: ${railStName(L.stops[a].id)} → ${railStName(L.stops[b].id)} (약 ${Math.ceil(d / G.ride.ch.spd)}초)`, 'info');
+}
 function civSail(W, a, b) {
   const d = Math.abs(W.at[b] - W.at[a]);
   S.civ.ride = G.ride = { id: 'charter', sea: true, line: W.id, k: 'pax', fast: 1, ev: 25 + Math.random() * 25, storm: 0, start: S.time, ch: { a, b, s0: W.at[a], s1: W.at[b], p: 0, d, spd: shipCharterSpd(d) } };
@@ -230,7 +240,7 @@ function civInteracts(cand) {
   const P = S.player, c = civNearCity(P.x, P.y, 1500) || civPierCity(P.x, P.y);
   // 손상 구간 수리 (어느 도시 밖이든)
   // 역 매표 창구 (도시 역 · 단독 역 모두)
-  for (const st of railStations()) if (!railStClosed(st.id) && Math.abs(st.x - P.x) < 1600 && Math.abs(st.y - P.y) < 1600 && Math.abs(st.kiosk.x - P.x) < 400 && Math.abs(st.kiosk.y - P.y) < 400) cand(st.kiosk.x, st.kiosk.y, 220, `[F] ${st.name} — 시간표 · 탑승`, () => openPanel('civ', { c: st.city ? st.city.id : null, st: st.id, f: 'station' }));
+  for (const st of railStations()) if (!railStClosed(st.id) && Math.abs(st.x - P.x) < 1600 && Math.abs(st.y - P.y) < 1600 && Math.abs(st.kiosk.x - P.x) < 400 && Math.abs(st.kiosk.y - P.y) < 400) cand(st.kiosk.x, st.kiosk.y, 220, `[F] ${st.name} — 승차권 · 바로 출발`, () => openPanel('civ', { c: st.city ? st.city.id : null, st: st.id, f: 'station' }));
   for (const L of ATLAS.RAILS) { const q = S.civ.rail[L.id]; if (q.st !== 'damaged') continue; const p = ATLAS.pointAt(L, q.dmg * L.len); if (d2(p.x, p.y, P.x, P.y) < 300 * 300) cand(p.x, p.y, 260, `[F] ${L.name} 파손 구간 복구 (유지 · 고철 120 · 합금 2)`, () => { if (S.scrap < 120 || (S.res.alloy || 0) < 2) return notify('고철 120 · 합금 2 가 필요하다.', 'warn'); startChannel(4, '선로 복구 중…', () => { S.scrap -= 120; S.res.alloy -= 2; civRepairLine(L, false); saveGame(true); }); }, true); }
   if (!c) return;
   const L = civLayout(c), q = civCity(c.id);
@@ -292,7 +302,7 @@ function civPanelHtml(d) {
     if (!sea && railStationAt(c.id)) h += railTripHtml(c.id);
     if (sea && c.port) h += deepDockHtml(c);
     if (sea && c.dockB) h += `<p class="dsc">바스티온 전용 부두 — 요새는 일반 여객선 · 화물선에 실을 수 없다 (바스티온 캐리어: 3단계 작업).</p>`;
-    h += sea ? `<p class="dsc">고르면 바로 배가 떠나 항로를 따라 실제로 이동하고, 도착 항구 부두에서 내린다. 항해 중 [F] 빠른 진행 ×3.</p>` : `<p class="dsc">탑승하면 열차와 함께 실제로 이동한다. 정차할 때 [F]로 내리거나 종점에서 내린다.</p>`;
+    h += sea ? `<p class="dsc">고르면 바로 배가 떠나 항로를 따라 실제로 이동하고, 도착 항구 부두에서 내린다. 항해 중 [F] 빠른 진행 ×3.</p>` : `<p class="dsc">목적지를 골라 승차권을 사면 바로 열차가 서고 타는 즉시 출발한다.</p>`;
   }
   return h;
 }
@@ -302,11 +312,11 @@ function railStationPanelHtml(id) {
   let h = `<h3>${st.name}</h3><p class="dsc">${st.lines.map(l => l.L.name).join(' · ')} 정차역</p>`;
   h += civStationRows({ id: st.id }, false);
   h += railTripHtml(st.id);
-  return h + `<p class="dsc">탑승하면 열차와 함께 선로를 따라 실제로 이동한다. 정차할 때 [F]로 내리거나 종점에서 내린다. 승차권이 있으면 맞는 열차에 자동으로 타고 목적지 · 환승역에서 자동으로 내린다.</p>`;
+  return h + `<p class="dsc">목적지를 골라 승차권을 사면 바로 열차가 서고, 타는 즉시 출발해 선로를 따라 실제로 이동한다. 목적지 · 환승역에서 자동으로 내리고, 환승도 기다리지 않는다.</p>`;
 }
 function civStationRows(c, sea) {
-  const info = civStopInfo(c, sea); let h = '';
-  if (!info.length) h += `<p class="dsc">${sea ? '이 부두에 서는 배가 없다.' : '운행 중인 열차가 없다.'}</p>`;
+  let h = '';
+  const info = sea ? civStopInfo(c, sea) : []; // 열차는 시간표 · 대기 없음 — 승차권을 사면 바로 탄다
   for (const r of info) {
     const nm = (sea ? SHIP_KIND : TRAIN_KIND)[r.t.k].name, pax = r.t.k === 'pax' || (sea && r.t.k !== 'cargo') || r.t.k === 'mil';
     h += `<div class="row"><span>${r.t.line.name} · ${nm}</span><b>${r.here ? `정차 중 — ${r.wait}초 뒤 출발 (${r.to ? r.to.name + ' 방면' : ''})` : `도착까지 약 ${r.eta}초`}</b></div>`;
@@ -376,7 +386,7 @@ function civBoard(t) {
 }
 function civRideVehicle() {
   const R = G.ride; if (!R) return null;
-  if (R.ch) { const W = ATLAS.SEAWAYS.find(x => x.id === R.line); if (!W) return null; const c = R.ch, dir = c.s1 >= c.s0 ? 1 : -1, p = Math.min(c.p, c.d), done = c.p >= c.d; return { id: 'charter', line: W, k: 'pax', s: c.s0 + dir * p, dir, stop: done ? c.b : -1, next: c.b, eta: (c.d - p) / c.spd, wait: 0 }; }
+  if (R.ch) { const W = (R.sea ? ATLAS.SEAWAYS : ATLAS.RAILS).find(x => x.id === R.line); if (!W) return null; const c = R.ch, dir = c.s1 >= c.s0 ? 1 : -1, p = Math.min(c.p, c.d), done = c.p >= c.d; return { id: 'charter', line: W, k: 'pax', s: c.s0 + dir * p, dir, stop: done ? c.b : -1, next: c.b, eta: (c.d - p) / c.spd, wait: 0 }; }
   return (R.sea ? civShips() : civTrains()).find(x => x.id === R.id) || null; }
 function civRidePos() {
   const t = civRideVehicle(); if (!t) return null;
@@ -423,6 +433,38 @@ function civVoyageEvent(t) {
   else { const n = 40 + (Math.random() * 60 | 0); S.scrap += n; const k = RES_ORDER[(Math.random() * RES_ORDER.length) | 0]; S.res[k] = (S.res[k] || 0) + 1; logEvent(`난파선 잔해 인양 — 고철 +${n}, ${RES[k].name} +1`, 'good'); }
 }
 // ---------- 그리기 ----------
+// 항구 (2026-12-22c1): 콘크리트 안벽 · 잔교(계선주 · 방현재 · 조명) · T자 접안 머리 · 컨테이너 야적장 · 갠트리 크레인 · 방파제와 등대(오른쪽 빨강 · 왼쪽 하양) · 정박한 어선
+function civDrawPort(c, C, L) {
+  const ax = L.board.x, ay = L.board.y, bx = L.pierEnd.x, by = L.pierEnd.y, ang = Math.atan2(by - ay, bx - ax), len = Math.hypot(bx - ax, by - ay), r = mulberry32(0x9017 + C.k * 31);
+  const ca = Math.cos(ang), sa = Math.sin(ang), wet = (u, v) => ATLAS.water(ax + ca * u - sa * v, ay + sa * u + ca * v); // 지역 좌표 → 실제 물인가
+  if (!L.portWet) { L.portWet = {}; for (const sd of [1, -1]) { let last = -1; for (let x = 140; x < len + 300; x += 34) if (wet(x, sd * 560)) last = x; L.portWet[sd] = last; } }
+  c.save(); c.translate(ax, ay); c.rotate(ang); // 이제 +x = 바다 쪽, y = 해안선 방향
+  // 방파제 (테트라포드 줄) + 등대
+  for (const sd of [1, -1]) { const off = sd * 560, end = L.portWet[sd]; if (end < 0) continue; // 물 위에만 (육지 위 방파제 없음)
+    for (let x = 140; x <= end; x += 34) { if (!wet(x, off)) continue; c.fillStyle = '#6a6a66'; c.fillRect(x - 17, off - 50, 35, 100); c.fillStyle = '#8a8a84'; c.fillRect(x - 17, off - 34, 35, 68); c.fillStyle = '#9a9a92'; for (const q of [-44, 44]) { c.beginPath(); c.arc(x + (q > 0 ? 17 : 0), off + q, 15, 0, TAU); c.fill(); } }
+    const lx = end; c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.arc(lx + 10, off + 12, 40, 0, TAU); c.fill(); c.fillStyle = sd > 0 ? '#c83a2a' : '#f0f0ec'; c.beginPath(); c.arc(lx, off, 38, 0, TAU); c.fill(); c.fillStyle = sd > 0 ? '#f0f0ec' : '#c83a2a'; c.beginPath(); c.arc(lx, off, 22, 0, TAU); c.fill(); c.fillStyle = '#ffe680'; c.beginPath(); c.arc(lx, off, 9, 0, TAU); c.fill();
+    c.globalAlpha = 0.18 + Math.sin(G.t * 2 + sd) * 0.1; c.fillStyle = '#ffe680'; c.beginPath(); c.arc(lx, off, 90, 0, TAU); c.fill(); c.globalAlpha = 1; }
+  // 안벽 (해안 쪽 콘크리트 부두) + 컨테이너 야적장 + 크레인
+  c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(-300, -720, 330, 1460); c.fillStyle = '#8c8a84'; c.fillRect(-320, -730, 340, 1460); c.fillStyle = '#a4a29a'; c.fillRect(-320, -730, 340, 14); c.fillStyle = '#d8b030'; c.fillRect(8, -730, 8, 1460);
+  c.strokeStyle = 'rgba(0,0,0,0.12)'; c.lineWidth = 2; for (let y = -720; y < 730; y += 80) { c.beginPath(); c.moveTo(-320, y); c.lineTo(20, y); c.stroke(); }
+  const cs = ['#a8402a', '#2a5a8a', '#3a7a4a', '#c88a2a', '#6a6e74', '#8a2a3a'];
+  for (const y0 of [-680, 260]) for (let row = 0; row < 3; row++) for (let k = 0; k < 4; k++) { if (r() < 0.15) continue; const x = -300 + row * 64, y = y0 + k * 104; c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(x + 4, y + 5, 58, 98); c.fillStyle = cs[(r() * cs.length) | 0]; c.fillRect(x, y, 58, 98); c.fillStyle = 'rgba(0,0,0,0.2)'; for (let q = 4; q < 98; q += 9) c.fillRect(x + 3, y + q, 52, 3); }
+  for (const y of [-300, 120]) { // 갠트리 크레인 (레일 위 다리 4 + 바다 쪽으로 뻗은 붐)
+    c.strokeStyle = '#3a3a3a'; c.lineWidth = 4; for (const x of [-120, -40]) { c.beginPath(); c.moveTo(x, -730); c.lineTo(x, 730); c.stroke(); }
+    c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(-120, y + 14, 260, 90); c.fillStyle = '#d8a020'; c.fillRect(-130, y, 24, 90); c.fillRect(-50, y, 24, 90); c.fillRect(-140, y + 30, 300, 26); c.fillStyle = '#b88a18'; c.fillRect(-140, y + 38, 300, 8); c.fillStyle = '#3a3a3a'; c.fillRect(60, y + 26, 40, 34); c.strokeStyle = '#222'; c.lineWidth = 2; c.beginPath(); c.moveTo(80, y + 60); c.lineTo(80, y + 90); c.stroke(); }
+  // 잔교 (콘크리트, 양옆 방현재 · 계선주 · 조명)
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, -62, len + 20, 140); c.fillStyle = '#7e7c76'; c.fillRect(0, -70, len, 140); c.fillStyle = '#96948c'; c.fillRect(0, -70, len, 10);
+  c.strokeStyle = 'rgba(0,0,0,0.15)'; c.lineWidth = 2; for (let x = 60; x < len; x += 60) { c.beginPath(); c.moveTo(x, -70); c.lineTo(x, 70); c.stroke(); }
+  c.fillStyle = '#d8b030'; c.fillRect(0, -66, len, 5); c.fillRect(0, 61, len, 5);
+  for (let x = 50; x < len - 20; x += 90) { c.fillStyle = '#1a1a1a'; for (const q of [-78, 70]) c.fillRect(x - 10, q, 20, 8); c.fillStyle = '#2a2a2a'; for (const q of [-56, 56]) { c.beginPath(); c.arc(x, q, 7, 0, TAU); c.fill(); } }
+  for (let x = 120; x < len; x += 280) { c.fillStyle = '#4a4a4a'; c.fillRect(x - 4, -4, 8, 8); c.globalAlpha = 0.16; c.fillStyle = '#fff2b0'; c.beginPath(); c.arc(x, 0, 70, 0, TAU); c.fill(); c.globalAlpha = 1; }
+  // T자 접안 머리
+  c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(len - 110, -230, 240, 470); c.fillStyle = '#7e7c76'; c.fillRect(len - 120, -240, 240, 480); c.fillStyle = '#d8b030'; c.fillRect(len + 112, -240, 8, 480);
+  c.fillStyle = '#1a1a1a'; for (let y = -220; y < 230; y += 70) c.fillRect(len + 120, y, 10, 26); c.fillStyle = '#2a2a2a'; for (let y = -200; y < 230; y += 100) { c.beginPath(); c.arc(len + 96, y, 9, 0, TAU); c.fill(); }
+  // 정박한 어선 (잔교 양옆)
+  for (let k = 0; k < 4; k++) { const x = 200 + k * (len - 360) / 3, sd = k % 2 ? 1 : -1, y = sd * 128; if (x > len - 150) break; if (!wet(x, y) || !wet(x - 70, y) || !wet(x + 60, y)) continue; c.save(); c.translate(x, y); c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(6, 8, 74, 26, 0, 0, TAU); c.fill(); c.fillStyle = k % 3 ? '#e8e4dc' : '#3a6a9a'; c.beginPath(); c.moveTo(-70, -20); c.lineTo(50, -20); c.quadraticCurveTo(80, 0, 50, 20); c.lineTo(-70, 20); c.closePath(); c.fill(); c.strokeStyle = '#2a2a2a'; c.lineWidth = 2; c.stroke(); c.fillStyle = '#c84a2a'; c.fillRect(-70, -20, 120, 5); c.fillStyle = '#5a6a7a'; c.fillRect(-40, -12, 36, 24); c.fillStyle = '#9ad0e8'; c.fillRect(-36, -8, 10, 16); c.restore(); }
+  c.restore();
+}
 function civDrawGround(c, v) { // 도로 · 광장 · 부두 · 철로 (지면)
   if (G.dg || G.ib || G.up) return;
   for (const C of ATLAS.CITIES) {
@@ -431,7 +473,7 @@ function civDrawGround(c, v) { // 도로 · 광장 · 부두 · 철로 (지면)
     c.lineCap = 'round'; c.lineJoin = 'round';
     for (const r of L.roads) { c.strokeStyle = 'rgba(40,38,36,0.9)'; c.lineWidth = r.w; c.beginPath(); r.pts.forEach((p, k) => k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1])); c.stroke(); c.strokeStyle = 'rgba(220,200,120,0.25)'; c.lineWidth = 4; c.setLineDash([40, 40]); c.stroke(); c.setLineDash([]); }
     c.fillStyle = 'rgba(70,66,60,0.95)'; c.beginPath(); c.arc(C.x, C.y, 260, 0, TAU); c.fill(); c.strokeStyle = 'rgba(200,180,120,0.4)'; c.lineWidth = 6; c.stroke();
-    if (L.board) { c.fillStyle = '#5a4028'; c.beginPath(); c.arc(L.pierEnd.x, L.pierEnd.y, 110, 0, TAU); c.fill(); c.strokeStyle = '#5a4028'; c.lineWidth = 100; c.beginPath(); c.moveTo(L.board.x, L.board.y); c.lineTo(L.pierEnd.x, L.pierEnd.y); c.stroke(); c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 2; for (let k = 0; k < 14; k++) { const t = k / 14, x = lerp(L.board.x, L.pierEnd.x, t), y = lerp(L.board.y, L.pierEnd.y, t), a = L.board.ang + Math.PI / 2; c.beginPath(); c.moveTo(x + Math.cos(a) * 45, y + Math.sin(a) * 45); c.lineTo(x - Math.cos(a) * 45, y - Math.sin(a) * 45); c.stroke(); } }
+    if (L.board) civDrawPort(c, C, L);
   }
   railDrawTracks(c, v); railDrawStationsGround(c, v);
 }
@@ -462,7 +504,7 @@ function civDraw(c, v) { // 건물 · 방벽 · 시설 표지 · 주민 · 열�
   // 열차 (보이는 것만)
   railDrawStations(c, v);
   for (const t of civTrains()) { const p = ATLAS.pointAt(t.line, t.s); if (p.x < v.x0 - 2200 || p.x > v.x1 + 2200 || p.y < v.y0 - 2200 || p.y > v.y1 + 2200) continue; railDrawTrain(c, t, G.ride && G.ride.id === t.id); }
-  if (G.ride && G.ride.ch) { const t = civRideVehicle(); if (t) civDrawShip(c, t, ATLAS.pointAt(t.line, t.s)); }
+  if (G.ride && G.ride.ch) { const t = civRideVehicle(); if (t) { if (G.ride.sea) civDrawShip(c, t, ATLAS.pointAt(t.line, t.s)); else railDrawTrain(c, t, true); } }
   for (const t of civShips()) { const p = ATLAS.pointAt(t.line, t.s); if (p.x < v.x0 - 600 || p.x > v.x1 + 600 || p.y < v.y0 - 600 || p.y > v.y1 + 600) continue; civDrawShip(c, t, p); }
 }
 function civDrawShip(c, t, p) {
@@ -482,6 +524,16 @@ function drawTransitOnMap(g, sc, tier, big, R) {
   for (const L of ATLAS.RAILS) { const q = S.civ.rail[L.id]; if (q.st !== 'damaged') continue; const p = ATLAS.pointAt(L, q.dmg * L.len); g.strokeStyle = '#ff8a3a'; g.lineWidth = 2; g.beginPath(); g.moveTo(p.x * sc - 5, p.y * sc - 5); g.lineTo(p.x * sc + 5, p.y * sc + 5); g.moveTo(p.x * sc + 5, p.y * sc - 5); g.lineTo(p.x * sc - 5, p.y * sc + 5); g.stroke(); g.lineWidth = 1; }
 }
 // 잔교 위는 물이어도 걸을 수 있다
+// 물 위에 그려진 길 = 다리 (2026-12-22c1): 도시 대로 · 국도/고속도로 · 철로가 물 칸 위로 그려진 곳은 걸어서 지날 수 있다
+// (전에는 길이 그려져 있어도 아래가 물 칸이면 막혀 '투명벽'이 되었다)
+function civOnDeck(x, y) {
+  if (civOnPier(x, y)) return true;
+  for (const c of ATLAS.CITIES) { if (Math.abs(x - c.x) > c.r + 300 || Math.abs(y - c.y) > c.r + 300) continue; const L = civLayout(c);
+    for (const r of L.roads) { const h = r.w / 2 + 6; for (let k = 1; k < r.pts.length; k++) if (segD2xy(x, y, r.pts[k - 1][0], r.pts[k - 1][1], r.pts[k][0], r.pts[k][1]) < h * h) return true; } }
+  if (typeof luHwNearest === 'function' && LU_HW) { const q = luHwNearest(x, y, 120); if (q && q.d < q.g.w / 2 + 6) return true; }
+  if (typeof railTrackDist === 'function' && railTrackDist(x, y) < RAIL_HALF) return true;
+  return false;
+}
 function civOnPier(x, y) { for (const c of ATLAS.CITIES) { if (!c.berth || Math.abs(x - c.x) > 30000 || Math.abs(y - c.y) > 30000) continue; const L = civLayout(c); if (segD2(x, y, L.board, L.pierEnd) < 50 * 50 || d2(x, y, L.pierEnd.x, L.pierEnd.y) < 110 * 110) return true; } return false; }
 // 주 루프에서 (main.js update)
 function civUpdate(dt) { if (!S.civ) civNormalize(); civTick(dt); civRideTick(dt); civTripTick(dt); if (!G.ride) civLocal(dt); civDefenseTick(dt); }
@@ -504,7 +556,7 @@ function railTripPlan(fromId, toId) {
   for (const L of ATLAS.RAILS) {
     if (!railPaxLine(L)) continue;
     for (let k = 1; k < L.stops.length; k++) {
-      const a = L.stops[k - 1].id, b = L.stops[k].id, w = (L.at[k] - L.at[k - 1]) / TRAIN_SPD + (L.stops[k].way ? WAY_DWELL : TRAIN_DWELL);
+      const a = L.stops[k - 1].id, b = L.stops[k].id, w = (L.at[k] - L.at[k - 1]) / TRAIN_SPD; // 중간 정차 없음
       (adj.get(a) || adj.set(a, []).get(a)).push({ to: b, line: L.id, w }); (adj.get(b) || adj.set(b, []).get(b)).push({ to: a, line: L.id, w });
     }
   }
@@ -548,6 +600,7 @@ function railTripCancel() { if (!S.civ.trip) return; S.civ.trip = null; G.tripWa
 function railTripLegInfo(g) { const L = tripLine(g.line); if (!L) return null; return { L, sea: tripIsSea(L), fi: L.stops.findIndex(s => s.id === g.from), ti: L.stops.findIndex(s => s.id === g.to) }; }
 // 다음 맞는 방향 열차가 출발역에 설 때까지 남은 시간 (시간표를 앞으로 굴려 찾는다)
 function railTripNextWait(g) {
+  return 0; // 기다림 없음 (2026-12-22)
   const I = railTripLegInfo(g); if (!I || I.fi < 0 || I.ti < 0) return null; const want = I.ti > I.fi ? 1 : -1, L = I.L;
   if (I.sea) return 0; // 배는 바로 출항
   if (!I.sea && S.civ.rail[L.id].st !== 'ok') return null;
@@ -584,13 +637,12 @@ function civTripTick(dt) {
     }
     return;
   }
-  // 출발역에서 대기: 맞는 방향 여객/군용 열차가 서면 자동 승차
+  // 출발역(항구) 근처가 아니면 아무것도 하지 않는다
   if (!tripNearStart(g, I)) { G.tripWait = 0; return; }
-  if (I.sea) { if (G.panel && G.panel.kind === 'civ') closePanel(); civSail(I.L, I.fi, I.ti); G.ride.trip = 1; G.ride.fast = 3; notify(`${I.L.name} 바로 출항 → ${I.L.stops[I.ti].name}${T.legs.length > 1 ? ' (환승 ' + (T.legs.length - 1) + '회)' : ''}`, 'good'); return; }
-  if (G.tripWait) S.time += dt * 7; // 빠른 대기 (×8): 시간표를 앞당긴다 (승차 중 빠른 진행과 같은 방식)
-  const want = I.ti > I.fi ? 1 : -1;
-  const t = (I.sea ? civShips() : civTrains()).find(x => x.line.id === g.line && tripPaxKind(I.L, x.k) && x.stop === I.fi && x.dir === want && x.wait > 0.5);
-  if (t) { G.tripWait = 0; if (G.panel && G.panel.kind === 'civ') closePanel(); civBoard(t); G.ride.trip = 1; G.ride.fast = 3; notify(`${t.line.name} ${I.sea ? '승선' : '승차'} → ${I.L.stops[I.ti].name}${T.legs.length > 1 ? ' (환승 ' + (T.legs.length - 1) + '회)' : ''}`, 'good'); }
+  // 기다림 없음: 출발역(항구)에 있으면 그 자리에서 바로 타고 출발한다
+  if (G.panel && G.panel.kind === 'civ') closePanel();
+  if (I.sea) civSail(I.L, I.fi, I.ti); else civRail(I.L, I.fi, I.ti);
+  G.ride.trip = 1; G.ride.fast = 3; notify(`${I.L.name} ${I.sea ? '바로 출항' : '열차 바로 출발'} → ${railStName(I.L.stops[I.ti].id)}${T.legs.length > 1 ? ' (환승 ' + (T.legs.length - 1) + '회)' : ''}`, 'good'); return;
 }
 function railTripHtml(here) {
   const T = S.civ.trip;
@@ -598,19 +650,18 @@ function railTripHtml(here) {
     const g = T.legs[0], w = !G.ride && g.from === here ? railTripNextWait(g) : null;
     let h = `<h4>승차권 — ${esc(railStName(T.dest))}행</h4>`;
     h += T.legs.map((q, i) => `<div class="row"><span>${i === 0 ? '▶ ' : ''}${tripIsSea(tripLine(q.line)) ? '⛴ ' : ''}${esc((tripLine(q.line) || {}).name || q.line)}</span><b>${esc(railStName(q.from))} → ${esc(railStName(q.to))}</b></div>`).join('');
-    if (g.from === here && !G.ride) h += `<p class="dsc">${w === null ? '맞는 방향 열차를 찾지 못했다.' : `다음 ${esc(railStName(g.to))} 방면 ${tripLine(g.line) && tripIsSea(tripLine(g.line)) ? '배' : '열차'}: 약 ${Math.ceil(w / (G.tripWait ? 8 : 1))}초 — 서면 자동으로 탄다.`}</p><button class="btn" data-act="civ:tripWait">${G.tripWait ? '빠른 대기 끄기' : '빠른 대기 (×8)'}</button>`;
-    else if (!G.ride) h += `<p class="dsc">지금 구간의 출발지는 ${esc(railStName(g.from))}이다. 그곳(도시면 도시 안 어디든)에 가면 자동으로 탄다.</p>`;
+    if (!G.ride) h += `<p class="dsc">지금 구간의 출발지는 ${esc(railStName(g.from))}이다. 그곳(도시면 도시 안 어디든)에 있으면 바로 타고 출발한다.</p>`;
     return h + `<button class="btn" data-act="civ:tripCancel">승차권 취소</button>`;
   }
   const sts = railStations().filter(s => !railStClosed(s.id)), d = G.panel && G.panel.data, dest = d && d.dest;
   const grp = [['도시역', sts.filter(s => s.city)], ['주요 역', sts.filter(s => !s.city && !s.way)], ['중간역', sts.filter(s => s.way)]];
   let h = `<h4>목적지 승차권 <small>발견하지 않은 역도 갈 수 있다</small></h4><select data-sel="dest" style="max-width:100%"><option value="">— 도착역 선택 (${sts.length - 1}개 역) —</option>`;
-  for (const [n, list] of grp) h += `<optgroup label="${n}">${list.filter(s => s.id !== here).sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(s => `<option value="${s.id}"${s.id === dest ? ' selected' : ''}>${esc(s.name)}${G.fogS && !G.fogS.has(sectorIdx(s.x, s.y)) ? ' (미발견)' : ''}</option>`).join('')}</optgroup>`;
+  for (const [n, list] of grp) h += `<optgroup label="${n}">${list.filter(s => s.id !== here).sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(s => `<option value="${s.id}"${s.id === dest ? ' selected' : ''}>${esc(s.name)}${G.fogS && !S.fogAll && !G.fogS.has(sectorIdx(s.x, s.y)) ? ' (미발견)' : ''}</option>`).join('')}</optgroup>`;
   h += `</select>`;
   if (dest) {
     const plan = railTripPlan(here, dest);
     if (!plan) h += `<p class="dsc" style="color:#ff9a4a">이 역에서 그 역까지 운행 중인 여객 노선이 없다 (손상 · 운행 중지 구간을 지나야 한다).</p>`;
-    else { const fare = railTripFare(plan); h += plan.legs.map(q => `<div class="row"><span>${tripIsSea(tripLine(q.line)) ? '⛴ ' : ''}${esc(tripLine(q.line).name)}</span><b>${esc(railStName(q.from))} → ${esc(railStName(q.to))}</b></div>`).join('') + `<p class="dsc">${plan.legs.length > 1 ? '환승 ' + (plan.legs.length - 1) + '회 · ' : '직통 · '}승차 시간 약 ${Math.ceil(plan.t / 60)}분 (빠른 진행 ×3이면 약 ${Math.ceil(plan.t / 180)}분, 대기 제외)</p><button class="btn" data-act="civ:tripBuy" data-v="${here}|${dest}" ${S.scrap >= fare ? '' : 'disabled'}>승차권 발급 — 고철 ${fare}</button>`; }
+    else { const fare = railTripFare(plan); h += plan.legs.map(q => `<div class="row"><span>${tripIsSea(tripLine(q.line)) ? '⛴ ' : ''}${esc(tripLine(q.line).name)}</span><b>${esc(railStName(q.from))} → ${esc(railStName(q.to))}</b></div>`).join('') + `<p class="dsc">${plan.legs.length > 1 ? '환승 ' + (plan.legs.length - 1) + '회 · ' : '직통 · '}승차 시간 약 ${Math.ceil(plan.t / 60)}분 — 사면 바로 탄다 (자동 빠른 진행 ×3이면 약 ${Math.ceil(plan.t / 180)}분)</p><button class="btn" data-act="civ:tripBuy" data-v="${here}|${dest}" ${S.scrap >= fare ? '' : 'disabled'}>승차권 사고 바로 출발 — 고철 ${fare}</button>`; }
   }
   return h;
 }

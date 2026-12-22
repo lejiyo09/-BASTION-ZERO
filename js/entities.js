@@ -768,7 +768,7 @@ function collide(o, r, mode) {
   if (G.dg) return touched;
   // 물: 지상 개체는 들어갈 수 없다 — 마지막 마른 위치로 축별 되돌림(해안을 따라 미끄러짐). 비행체 · 배 · 잠수 중은 예외
   if (!o.air && !o.boat && !o.swim && o.x < WORLD) {
-    if (waterAt(o.x, o.y) && !civOnPier(o.x, o.y)) {
+    if (waterAt(o.x, o.y) && !civOnDeck(o.x, o.y)) {
       if (o._lx !== undefined) { if (!waterAt(o.x, o._ly)) o.y = o._ly; else if (!waterAt(o._lx, o.y)) o.x = o._lx; else { o.x = o._lx; o.y = o._ly; } }
       else { const p = nearestDry(o.x, o.y); if (p) { o.x = p.x; o.y = p.y; } }
     } else { o._lx = o.x; o._ly = o.y; }

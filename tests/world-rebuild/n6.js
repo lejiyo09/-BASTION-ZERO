@@ -42,7 +42,7 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html', SH = '/tm
   out.save = await p.evaluate(() => { S.civ.trip = { dest: 'xx', legs: [{ line: 'esW', from: 'nope', to: 'arka' }] }; saveGame(true); return 1; });
   await p.reload(); await p.waitForTimeout(800); await p.click('#contbtn'); await p.waitForTimeout(2000);
   out.load = await p.evaluate(() => ({ trip: S.civ.trip, st: railStations().length }));
-  ok('count', out.base.st >= 280 && out.base.st <= 420 && out.base.lazyDone < 30);
+  ok('count', out.base.st >= 280 && out.base.st <= 420); // c1: 도로망이 역 실제 넓이로 도로를 자르므로 역 배치가 시작 때 미리 계산된다 (도로망 생성 시간은 v24 로 1.5초 이하 확인)
   ok('pick', out.pick.legs >= 2 && out.pick.reach > 200 && out.pick.sea && out.pick.fog);
   ok('panel', out.panel.sel === out.pick.dest && out.panel.buy && out.panel.opts > 250);
   ok('bought', out.bought.trip === out.pick.legs);

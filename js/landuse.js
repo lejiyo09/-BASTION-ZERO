@@ -10,7 +10,7 @@
 // 배치는 영토 번호로 결정된다(같은 세계 = 같은 마을). 바닥 그림(길 · 밭 · 광산)은 지형 청크에 함께 구워 매 프레임 비용이 없다.
 // 건물은 기존 진입 가능 건물(BTYPES · 실내 · 수색 상태 S.bld)을 그대로 쓴다. 플레이어 시설 · 거점 · 군락 · 물 · 선로 위에는 짓지 않는다.
 // ============================================================
-const LU_ZONE_NAME = { urban: '도심', town: '역 마을', suburb: '교외 주택가', farm: '농지', mine: '광산', industrial: '공업 지대', outpost: '관측 기지', ruins: '고대 유적', wild: '황야' };
+const LU_ZONE_NAME = { power: '발전소 지대', urban: '도심', town: '역 마을', suburb: '교외 주택가', farm: '농지', mine: '광산', industrial: '산업단지', outpost: '관측 기지', ruins: '고대 유적', wild: '황야' };
 const LU_PLAN = new Map();
 let LU_ST = null; // 영토 번호 → 그 영토 안의 중간역
 function luStations() {
@@ -34,10 +34,37 @@ function luUrbanBase(i) {
   if (m && m.open && !m.sea && !m.city && (m.land || 0) >= 6) { const c = sectorCenter(i), cd = luCityDist(c.x, c.y); if (cd.d < luUrbanR(cd.c)) v = true; else if (secTerrKey(i) === 'metro') { const gx = i % GW, gy = (i / GW) | 0; v = sectorHash(310000 + ((gy >> 2) * 1000 + (gx >> 2)), 1) < 0.62 && sectorHash(300000 + i, 1) < 0.9; } }
   LU_UB.set(i, v); return v;
 }
+// 3×3 영토 덩어리 산업 용도 (간선과 무관 — 간선망이 이 덩어리들로도 길을 낸다)
+//  산업단지: 도시 교외 바깥 6~30 km, 공업 · 대도시권 · 평지(오염 · 사막 · 침수 포함) 덩어리 일부 (실제 국가 · 일반 산업단지처럼 도시 근교 · 간선변)
+//  발전소: 바닷가 덩어리 일부 (실제 화력 · 원자력 발전소처럼 냉각수를 쓰는 해안)
+const LU_CK = new Map();
+function luClusterKind(i) {
+  const gx = i % GW, gy = (i / GW) | 0, ck = Math.floor(gy / 3) * 1000 + Math.floor(gx / 3); if (LU_CK.has(ck)) return LU_CK.get(ck);
+  const ci = Math.min(GH - 1, Math.floor(gy / 3) * 3 + 1) * GW + Math.min(GW - 1, Math.floor(gx / 3) * 3 + 1), c = sectorCenter(ci), key = secTerrKey(ci), cl = k => sectorHash(320000 + k * 7919 + ck, 1);
+  let r = null;
+  if (!ATLAS.water(c.x, c.y) && !luLegacy(c.x, c.y, 2000) && key !== 'crystal' && key !== 'abyss') {
+    const cd = luCityDist(c.x, c.y), uR = luUrbanR(cd.c), flat = key === 'industrial' || key === 'metro' || key === 'blight' || key === 'desert' || key === 'flooded';
+    const coast = [[3000, 0], [-3000, 0], [0, 3000], [0, -3000]].some(([dx, dy]) => ATLAS.water(c.x + dx, c.y + dy));
+    if (coast && cd.d > uR + 4000 && cl(7) < 0.16) r = 'power';
+    else if (flat && cd.d > uR + 6000 && cd.d < uR + 30000 && cl(6) < (cd.c.kind === 'industry' ? 0.55 : 0.28)) r = 'industrial';
+    else if (key === 'industrial' && cl(1) < 0.2) r = 'mine';
+    else if ((key === 'volcanic' || key === 'canyon') && cl(3) < (key === 'volcanic' ? 0.32 : 0.36)) r = 'mine';
+    else if (key === 'desert' && cl(3) < 0.22) r = 'mine';
+    else if (key === 'snowpeak' && cl(3) < 0.18) r = 'mine';
+  }
+  LU_CK.set(ck, r); return r;
+}
+// 광산 영토(지형 덩어리 값만 — 간선과 무관): luZone 의 광산 판정과 같은 식
+function luMineSecWet(i) { return false; }
+function luMineSec(i) {
+  const key = secTerrKey(i), gx = i % GW, gy = (i / GW) | 0, cl = k => sectorHash(320000 + k * 7919 + Math.floor(gy / 3) * 1000 + Math.floor(gx / 3), 1), h1 = sectorHash(300000 + i, 1);
+  switch (key) { case 'industrial': return cl(1) < 0.2; case 'desert': return cl(3) < 0.22 && h1 < 0.92; case 'volcanic': return cl(3) < 0.32 && h1 < 0.92; case 'canyon': case 'crystal': return cl(3) < 0.36 && h1 < 0.92; case 'snowpeak': return cl(3) < 0.18 && h1 < 0.9; }
+  return false;
+}
 function luZone(i) {
   ensureMeta(i); const m = SECTORS[i];
   if (!m || !m.open || m.sea || m.city || (m.land || 0) < 6) return 'wild';
-  const c = sectorCenter(i), h = k => sectorHash(300000 + i, k), key = secTerrKey(i);
+  const c = sectorCenter(i), h = k => sectorHash(300000 + i, k), key = secTerrKey(i), gx0 = i % GW, gy0 = (i / GW) | 0;
   const st = luStations().get(i);
   const cd = luCityDist(c.x, c.y);
   // 도시 바깥 시가지: 인구가 많을수록 넓다 (luUrbanR), 그 바깥 6 km 는 교외(공업 도시는 공업 지대)
@@ -49,19 +76,20 @@ function luZone(i) {
   // 간선 도로가 지나가는 살 만한 땅에는 길가 마을 (실제 국도변 마을처럼)
   if (key !== 'crystal' && key !== 'abyss' && h(2) < 0.12 && luHwNearest(c.x, c.y, 700)) return 'town';
   // 국도 교차점이 든 영토 — 교차로 마을
-  if (key !== 'crystal' && key !== 'abyss') { luHighways(); const o = sectorOrigin(i); if (LU_CROSS.some(n => n.x >= o.x && n.x < o.x + SECT && n.y >= o.y && n.y < o.y + SECT) && h(4) < 0.55) return 'town'; }
+  if (key !== 'crystal' && key !== 'abyss') { luHighways(); const o = sectorOrigin(i); const v = LU_CROSS_SEC.get(i); if (v === 2 || (v === 1 && h(4) < 0.55)) return 'town'; } // 면 소재지(2)는 항상 마을, 국도 교차로(1)는 55%
   // 3×3 영토 덩어리 단위 값 — 농지대 · 광산 지구가 조각나지 않고 넓게 이어진다
   const gx = i % GW, gy = (i / GW) | 0, cl = (k, n) => sectorHash(320000 + k * 7919 + Math.floor(gy / (n || 3)) * 1000 + Math.floor(gx / (n || 3)), 1);
   const farmable = key === 'blight' || key === 'flooded' || key === 'desert' || key === 'metro' || key === 'industrial';
+  { const k = luClusterKind(i); if (k === 'industrial') return h(1) < 0.9 ? k : 'wild'; if (k === 'power') { const cg = (Math.floor(gy0 / 3) * 3 + 1) * GW + Math.floor(gx0 / 3) * 3 + 1; return i === cg ? 'power' : h(1) < 0.35 ? 'industrial' : 'wild'; } } // 발전소는 덩어리마다 하나 (둘레는 관련 공장) // 발전소 · 산업단지 덩어리
   // 도시 둘레 농지대: 교외 바깥 12 km (실제 도시 근교 농업처럼)
-  if (farmable && cd.d < uR + 18000 && h(5) < 0.85) return 'farm';
+  if (farmable && cd.d < uR + 18000 && h(5) < 0.97) return 'farm';
   switch (key) {
-    case 'industrial': return cl(1) < 0.2 ? 'mine' : h(1) < 0.45 ? 'industrial' : 'wild';
+    case 'industrial': return cl(1) < 0.2 && !luMineSecWet(i) ? 'mine' : h(1) < 0.45 ? 'industrial' : 'wild';
     case 'metro': { const gx = i % GW, gy = (i / GW) | 0, cl = sectorHash(310000 + ((gy >> 2) * 1000 + (gx >> 2)), 1); // 4×4 영토 덩어리로 묶어 조각나지 않은 시가지
       return cl < 0.62 ? (h(1) < 0.9 ? 'urban' : 'industrial') : h(1) < 0.55 ? 'suburb' : h(1) < 0.75 ? 'industrial' : 'wild'; }
-    case 'blight': return cl(2) < 0.6 && h(1) < 0.92 ? 'farm' : 'wild';
-    case 'flooded': return cl(2) < 0.55 && h(1) < 0.92 ? 'farm' : 'wild';
-    case 'desert': return cl(3) < 0.22 && h(1) < 0.92 ? 'mine' : cl(2) < 0.3 && h(1) < 0.9 ? 'farm' : 'wild';
+    case 'blight': return cl(2) < 0.6 ? 'farm' : 'wild';
+    case 'flooded': return cl(2) < 0.55 ? 'farm' : 'wild';
+    case 'desert': return cl(3) < 0.22 && h(1) < 0.92 ? 'mine' : cl(2) < 0.3 ? 'farm' : 'wild';
     case 'volcanic': return cl(3) < 0.32 && h(1) < 0.92 ? 'mine' : 'wild';
     case 'canyon': return cl(3) < 0.36 && h(1) < 0.92 ? 'mine' : 'wild';
     case 'crystal': return cl(3) < 0.36 && h(1) < 0.92 ? 'mine' : 'wild';
@@ -76,62 +104,85 @@ function luZone(i) {
 //  선로 칸은 비싸게 해서 선로와 나란히 따로 달리고, 도시 안(도시는 자체 대로가 있다) · 레거시 개척지 · 물 위는 그리지 않는다.
 // ============================================================
 const HW_W = 150;
-let LU_HW = null, LU_CROSS = [];
+const LU_EDGE_Z = new Set(['farm', 'mine', 'industrial', 'power', 'depot', 'ruins', 'outpost', 'suburb', 'town']); // 영토 경계 60 은 비워 이웃의 연결로가 지나간다
+let LU_HW = null, LU_CROSS = [], LU_CROSS_SEC = new Map();
 function luLegacy(x, y, pad) { pad = pad || 0; return x > LOX - pad && x < LOX + LEGW + pad && y > LOY - pad && y < LOY + LEGW + pad; }
 function luHighways() {
   if (LU_HW) return LU_HW;
-  const PR = ATLAS.PR, PN = ATLAS.PN, rail = new Set(), road = new Set(), node = new Map();
+  // 대한민국 도로망을 본뜬 계층 (2026-12-22c1)
+  //  ① 고속도로(폭 150): 도시 · 주요 역끼리 — 상대 이웃 그래프(RNG)로 고른 간선만. 남북 · 동서 축처럼 큰 도시를 차례로 꿴다
+  //  ② 국도(폭 110): 모든 역 마을 · 면 소재지(빈 땅을 약 26 km 간격으로 채운 마을)끼리 RNG, 최대 42 km
+  //  경로는 4 km 격자 칸 위 최단 경로(산 · 물 회피) — 모든 도로가 같은 칸 그래프를 쓰므로 겹치는 구간은 한 도로로 합쳐지고,
+  //  만나는 곳은 그대로 교차로가 된다(나란히 겹친 두 길 · 끊긴 이음새 없음). 선로 칸은 비싸게(따로 달린다).
+  const PR = ATLAS.PR, PN = ATLAS.PN, rail = new Set(), road = new Map(), node = new Map();
   for (const L of ATLAS.RAILS) for (const n of L.nodes) rail.add(n.ci);
-  const cost = ci => rail.has(ci) ? 3.5 : road.has(ci) ? 0.5 : 1;
-  const nodeOf = (ci, fix) => { let n = node.get(ci); if (!n) { n = { ci, x: (ci % PN) * PR + PR / 2, y: ((ci / PN) | 0) * PR + PR / 2, nb: new Set(), fix: false }; node.set(ci, n); } if (fix) { n.x = fix.x; n.y = fix.y; n.fix = true; } return n; };
-  const pairs = new Set();
-  for (const L of ATLAS.RAILS) {
-    const st = L.stops.filter(q => !q.way);
-    for (let k = 1; k < st.length; k++) {
-      const A = st[k - 1], B = st[k], key = [A.id, B.id].sort().join('|'); if (pairs.has(key)) continue; pairs.add(key);
-      const cells = ATLAS.gridPath(A.x, A.y, B.x, B.y, true, cost, true); if (!cells || cells.length < 2) continue;
-      for (let q = 0; q < cells.length; q++) { const n = nodeOf(cells[q], q === 0 ? A : q === cells.length - 1 ? B : null); road.add(cells[q]); if (q) { const m = node.get(cells[q - 1]); if (m !== n) { m.nb.add(n); n.nb.add(m); } } }
-    }
-  }
-  // 평활 (차수 2 · 비고정 노드만, 물로 들어가면 되돌림)
+  const cost = ci => rail.has(ci) ? 4 : road.has(ci) ? 0.4 : 1;
+  const nodeOf = (ci, fix) => { let n = node.get(ci); if (!n) { n = { ci, x: (ci % PN) * PR + PR / 2, y: ((ci / PN) | 0) * PR + PR / 2, nb: new Map(), fix: false }; node.set(ci, n); } if (fix && !n.fix) { n.x = fix.x; n.y = fix.y; n.fix = true; } return n; };
+  // 육지 덩어리 (8방향) — 다른 섬 · 대륙끼리는 길을 찾지 않는다
+  const comp = new Int32Array(PN * PN).fill(-1); { let id = 0; for (let s0 = 0; s0 < PN * PN; s0++) { if (comp[s0] >= 0 || ATLAS.water((s0 % PN) * PR + PR / 2, ((s0 / PN) | 0) * PR + PR / 2)) continue; const st = [s0]; comp[s0] = id; while (st.length) { const u = st.pop(), ux = u % PN, uy = (u / PN) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = ux + dx, ny = uy + dy; if (nx < 0 || ny < 0 || nx >= PN || ny >= PN) continue; const v = ny * PN + nx; if (comp[v] >= 0 || ATLAS.water(nx * PR + PR / 2, ny * PR + PR / 2)) continue; comp[v] = id; st.push(v); } } id++; } }
+  const cellOf = p => clamp(Math.floor(p.y / PR), 0, PN - 1) * PN + clamp(Math.floor(p.x / PR), 0, PN - 1);
+  const compOf = p => { const c0 = cellOf(p); if (comp[c0] >= 0) return comp[c0]; const cx = c0 % PN, cy = (c0 / PN) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const v = (cy + dy) * PN + cx + dx; if (v >= 0 && v < PN * PN && comp[v] >= 0) return comp[v]; } return -1; };
+  // 마을(노드)
+  const major = ATLAS.CITIES.map(c => ({ x: c.x, y: c.y, m: 1 })).concat(Object.values(ATLAS.STOP_PT).map(q => ({ x: q.x, y: q.y, m: 1 })));
+  const towns = major.slice();
+  const far = (x, y, r) => towns.every(t => Math.abs(t.x - x) > r || Math.abs(t.y - y) > r || Math.hypot(t.x - x, t.y - y) > r);
+  if (typeof railStations === 'function') for (const st of railStations()) if (!st.city && far(st.x, st.y, 6000)) towns.push({ x: st.x, y: st.y, st: 1 });
+  // 면 소재지(지방도 마을): 빈 땅을 약 15 km 간격으로 채운다 (다른 마을 8 km 안이면 생략)
+  const VS = 15000, VN = Math.ceil(WORLD / VS), villages = [];
+  const tb = new Map(), TB = 20000, tkey = (x, y) => Math.floor(y / TB) * 1000 + Math.floor(x / TB), tadd = t => { const k = tkey(t.x, t.y); (tb.get(k) || tb.set(k, []).get(k)).push(t); };
+  const tnear = (x, y, r) => { const out = []; const g0 = Math.floor((x - r) / TB), g1 = Math.floor((x + r) / TB), h0 = Math.floor((y - r) / TB), h1 = Math.floor((y + r) / TB); for (let gy = h0; gy <= h1; gy++) for (let gx = g0; gx <= g1; gx++) { const l = tb.get(gy * 1000 + gx); if (l) for (const t of l) if (Math.abs(t.x - x) <= r && Math.abs(t.y - y) <= r) out.push(t); } return out; };
+  for (const t of towns) tadd(t);
+  for (let gy = 0; gy < VN; gy++) for (let gx = 0; gx < VN; gx++) { const k = gy * 1000 + gx, x = (gx + 0.2 + sectorHash(500000 + k, 1) * 0.6) * VS, y = (gy + 0.2 + sectorHash(500000 + k, 2) * 0.6) * VS; if (ATLAS.water(x, y) || luLegacy(x, y, 4000) || cityNear(x, y, 3000) || tnear(x, y, 8000).some(t => Math.hypot(t.x - x, t.y - y) < 8000)) continue; const v = { x, y, v: 1 }; towns.push(v); villages.push(v); tadd(v); }
+  // 광산 · 산업단지 · 발전소 덩어리마다 진입 마을(노드) — 국도 · 지방도가 그곳까지 들어간다
+  for (let cy = 0; cy < Math.ceil(GH / 3); cy++) for (let cx = 0; cx < Math.ceil(GW / 3); cx++) { const ck = cy * 1000 + cx, clv = k => sectorHash(320000 + k * 7919 + ck, 1), ci0 = Math.min(GH - 1, cy * 3 + 1) * GW + Math.min(GW - 1, cx * 3 + 1); let ci = luClusterKind(ci0) ? ci0 : -1;
+    if (ci < 0 && (clv(1) < 0.2 || clv(3) < 0.36)) for (let q = 0; q < 9 && ci < 0; q++) { const sx = cx * 3 + q % 3, sy = cy * 3 + ((q / 3) | 0); if (sx < GW && sy < GH && luMineSec(sy * GW + sx)) ci = sy * GW + sx; } // 덩어리 값이 광산 문턱 밖이면 9칸을 보지 않는다
+    if (ci < 0) continue; const c = sectorCenter(ci); if (ATLAS.water(c.x, c.y)) continue; if (ATLAS.water(c.x, c.y) || cityNear(c.x, c.y, 2000) || tnear(c.x, c.y, 3000).some(t => Math.hypot(t.x - c.x, t.y - c.y) < 3000)) continue; const v = { x: c.x + 330, y: c.y + 330, v: 1, ind: 1 }; towns.push(v); tadd(v); }
+  for (const t of towns) t.c = compOf(t);
+  // 상대 이웃 그래프(RNG): a-b 는 둘 다에 더 가까운 제3의 마을이 없을 때만 잇는다 — 그물(삼각망) 대신 실제 도로망처럼 성긴 길
+  const rng = (set, maxD, near) => { const out = []; for (const A of set) for (const B of (near ? near(A.x, A.y, maxD) : set)) { if (B === A || (B.x < A.x || (B.x === A.x && B.y <= A.y)) || A.c < 0 || A.c !== B.c) continue; const d = Math.hypot(A.x - B.x, A.y - B.y); if (d > maxD) continue; let ok = true; for (const C of (near ? near((A.x + B.x) / 2, (A.y + B.y) / 2, d) : set)) { if (C === A || C === B || Math.abs(C.x - A.x) > d || Math.abs(C.y - A.y) > d) continue; if (Math.max(Math.hypot(C.x - A.x, C.y - A.y), Math.hypot(C.x - B.x, C.y - B.y)) < d) { ok = false; break; } } if (ok) out.push([A, B, d]); } return out.sort((p, q) => p[2] - q[2]); };
+  // 짧은 길은 곧은 선을 칸으로 그린 경로(평지일 때), 아니면 지형을 피하는 최단 경로
+  const BW = 40, bufG = new Float32Array(BW * BW), bufF = new Int32Array(BW * BW), bufC = new Uint8Array(BW * BW), cellE = new Map();
+  const eOf = ci => { let e = cellE.get(ci); if (e === undefined) { e = ATLAS.rawE((ci % PN) * PR + PR / 2, ((ci / PN) | 0) * PR + PR / 2); cellE.set(ci, e); } return e; };
+  const straight = (A, B) => { const a = [clamp(Math.floor(A.x / PR), 0, PN - 1), clamp(Math.floor(A.y / PR), 0, PN - 1)], b = [clamp(Math.floor(B.x / PR), 0, PN - 1), clamp(Math.floor(B.y / PR), 0, PN - 1)], n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])), out = []; for (let k = 0; k <= n; k++) { const cx = Math.round(a[0] + (b[0] - a[0]) * k / (n || 1)), cy = Math.round(a[1] + (b[1] - a[1]) * k / (n || 1)), ci = cy * PN + cx; if (comp[ci] < 0 || rail.has(ci) && k > 0 && k < n) return null; if (eOf(ci) > 0.62) return null; if (out[out.length - 1] !== ci) out.push(ci); } return out; };
+  // 짧은 길 전용 A*: 두 점을 둘러싼 상자(±5칸) 안에서만, 버퍼 재사용 (전역 gridPath 보다 수십 배 가볍다)
+  const local = (A, B) => {
+    const ax = clamp(Math.floor(A.x / PR), 0, PN - 1), ay = clamp(Math.floor(A.y / PR), 0, PN - 1), bx = clamp(Math.floor(B.x / PR), 0, PN - 1), by = clamp(Math.floor(B.y / PR), 0, PN - 1);
+    const x0 = Math.max(0, Math.min(ax, bx) - 5), y0 = Math.max(0, Math.min(ay, by) - 5), w = Math.min(PN, Math.max(ax, bx) + 6) - x0, h = Math.min(PN, Math.max(ay, by) + 6) - y0; if (w > BW || h > BW) return null;
+    bufG.fill(Infinity, 0, w * h); bufF.fill(-1, 0, w * h); bufC.fill(0, 0, w * h);
+    const si = (ay - y0) * w + ax - x0, ti = (by - y0) * w + bx - x0; bufG[si] = 0; const heap = [[0, si]];
+    while (heap.length) { let m = 0; for (let k = 1; k < heap.length; k++) if (heap[k][0] < heap[m][0]) m = k; const [, u] = heap[m]; heap[m] = heap[heap.length - 1]; heap.pop(); if (bufC[u]) continue; bufC[u] = 1; if (u === ti) break;
+      const ux = u % w, uy = (u / w) | 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const nx = ux + dx, ny = uy + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const v = ny * w + nx; if (bufC[v]) continue; const gci = (ny + y0) * PN + nx + x0; if (comp[gci] < 0 && v !== ti) continue; const e = eOf(gci), c = (1 + Math.max(0, e - 0.55) * 8) * cost(gci), ng = bufG[u] + c * (dx && dy ? 1.414 : 1); if (ng < bufG[v]) { bufG[v] = ng; bufF[v] = u; heap.push([ng + Math.hypot(nx - (bx - x0), ny - (by - y0)), v]); } } }
+    if (bufF[ti] < 0 && si !== ti) return null; const out = []; for (let v = ti; v >= 0 && v !== si; v = bufF[v]) out.push(((v / w) | 0) + y0 === 0 && false ? 0 : (((v / w) | 0) + y0) * PN + (v % w) + x0); out.push((ay) * PN + ax); return out.reverse();
+  };
+  const route = (A, B, w, d) => { const cells = (d < 26000 && straight(A, B)) || (d < 60000 && local(A, B)) || ATLAS.gridPath(A.x, A.y, B.x, B.y, true, cost, true); if (!cells || cells.length < 2) return; for (let q = 0; q < cells.length; q++) { const n = nodeOf(cells[q], q === 0 ? A : q === cells.length - 1 ? B : null); road.set(cells[q], Math.max(road.get(cells[q]) || 0, w)); if (q) { const m = node.get(cells[q - 1]); if (m !== n) { m.nb.set(n, Math.max(m.nb.get(n) || 0, w)); n.nb.set(m, Math.max(n.nb.get(m) || 0, w)); } } } };
+  for (const [A, B, d] of rng(major, 260000)) route(A, B, HW_W, 1e9);          // 고속도로
+  for (const [A, B, d] of rng(towns, 34000, tnear)) route(A, B, A.v && B.v ? 90 : 110, d); // 국도(110) · 지방도(90)
+  // 평활 (차수 2 · 비고정 노드만, 물로 들어가면 되돌림) — 굽이가 부드러운 곡선이 된다
   const free = [...node.values()].filter(n => !n.fix && n.nb.size === 2);
-  for (let it = 0; it < 6; it++) { const nx = free.map(n => { const [u, v] = [...n.nb]; return [(u.x + n.x * 2 + v.x) / 4, (u.y + n.y * 2 + v.y) / 4]; }); free.forEach((n, k) => { if (!ATLAS.water(nx[k][0], nx[k][1])) { n.x = nx[k][0]; n.y = nx[k][1]; } }); }
+  for (let it = 0; it < 8; it++) { const nx = free.map(n => { const [u, v] = [...n.nb.keys()]; return [(u.x + n.x * 2 + v.x) / 4, (u.y + n.y * 2 + v.y) / 4]; }); free.forEach((n, k) => { if (!ATLAS.water(nx[k][0], nx[k][1])) { n.x = nx[k][0]; n.y = nx[k][1]; } }); }
   const segs = [], seen = new Set(), CS = 4000, grid = new Map();
   // 역 승강장 둘레(역 중심 600 안)는 비운다 — 역 배치(레이아웃)를 미리 계산하지 않도록 거리로만 판단
   const stG = new Map(); if (typeof railStations === 'function') for (const st of railStations()) { const k = Math.floor(st.y / 2000) * 1000 + Math.floor(st.x / 2000); (stG.get(k) || stG.set(k, []).get(k)).push(st); }
-  const nearSt = (x, y) => { const gx = Math.floor(x / 2000), gy = Math.floor(y / 2000); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const l = stG.get((gy + dy) * 1000 + gx + dx); if (l) for (const st of l) if (Math.abs(st.x - x) < 600 && Math.abs(st.y - y) < 600) return true; } return false; };
-  const bad = (x, y) => ATLAS.water(x, y) || luLegacy(x, y, 1500) || cityNear(x, y, 300) || nearSt(x, y) || luUrbanBase(sectorIdx(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1)));
-  // 겹침 방지: 이미 놓인 간선과 거의 나란히(25° 안) 320 안쪽을 달리는 구간은 놓지 않는다 (교차는 허용)
-  const bg = new Map(), put = (x1, y1, x2, y2, w) => {
-    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, a = Math.atan2(y2 - y1, x2 - x1), gx = Math.floor(mx / 1000), gy = Math.floor(my / 1000);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const l = bg.get((gy + dy) * 2000 + gx + dx); if (l) for (const g of l) { let da = Math.abs(a - g.a) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da; if (da < 0.44 && luSegNear(g, mx, my).d < 320) return; } }
-    const g = { x1, y1, x2, y2, w, t: 'hw', a }; segs.push(g); const k = gy * 2000 + gx; (bg.get(k) || bg.set(k, []).get(k)).push(g);
-  };
-  for (const n of node.values()) for (const m of n.nb) {
+  const nearSt = (x, y) => { const gx = Math.floor(x / 2000), gy = Math.floor(y / 2000); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const l = stG.get((gy + dy) * 1000 + gx + dx); if (l) for (const st of l) if (Math.abs(st.x - x) < 1800 && Math.abs(st.y - y) < 1800) return Math.abs(st.x - x) < 600 && Math.abs(st.y - y) < 600 || railStationHit(x, y, HW_W / 2 + 20, true); } return false; }; // 역 건물 · 승강장 · 광장 실제 넓이로 자른다 (역이 차도를 덮지 않게)
+  const bad = (x, y) => ATLAS.water(x, y) || luLegacy(x, y, 1500) || cityNear(x, y, 300) || nearSt(x, y);
+  for (const n of node.values()) for (const [m, w] of n.nb) {
     const key = n.ci < m.ci ? n.ci + ':' + m.ci : m.ci + ':' + n.ci; if (seen.has(key)) continue; seen.add(key);
-    // 칸 사이 구간을 잘게 나눠 물 · 도시 · 레거시 부분은 빼고 그린다
-    const L = Math.hypot(m.x - n.x, m.y - n.y), k = Math.max(1, Math.ceil(L / 500));
-    for (let j = 0; j < k; j++) { const x1 = n.x + (m.x - n.x) * j / k, y1 = n.y + (m.y - n.y) * j / k, x2 = n.x + (m.x - n.x) * (j + 1) / k, y2 = n.y + (m.y - n.y) * (j + 1) / k; if (bad((x1 + x2) / 2, (y1 + y2) / 2) || bad(x1, y1) || bad(x2, y2)) continue; put(x1, y1, x2, y2, HW_W); }
+    // 칸 사이 구간을 잘게 나눠 물 · 도시 · 레거시 · 역 부분은 빼고 그린다 (빠지는 끝은 도시 대로 · 역 광장으로 이어진다)
+    const L = Math.hypot(m.x - n.x, m.y - n.y), k = Math.max(1, Math.ceil(L / 500)), ok = [];
+    for (let j = 0; j <= k; j++) ok.push(!bad(n.x + (m.x - n.x) * j / k, n.y + (m.y - n.y) * j / k));
+    for (let j = 0; j < k; j++) { if (!ok[j] || !ok[j + 1]) continue; const x1 = n.x + (m.x - n.x) * j / k, y1 = n.y + (m.y - n.y) * j / k, x2 = n.x + (m.x - n.x) * (j + 1) / k, y2 = n.y + (m.y - n.y) * (j + 1) / k; segs.push({ x1, y1, x2, y2, w, t: 'hw', a: Math.atan2(y2 - y1, x2 - x1) }); }
   }
-  // 국도망: 약 22 km 간격 격자 교차점(지형에 맞게 흔든 자리)을 곧은 길로 잇는다 — 물을 건너는 구간은 만들지 않는다
-  const LS = 22000, LN = Math.ceil(WORLD / LS), lat = new Map();
-  const nodeAt = (gx, gy) => { const k = gy * 1000 + gx; if (lat.has(k)) return lat.get(k); const h = sectorHash(500000 + k, 1), h2 = sectorHash(500000 + k, 2); let x = (gx + 0.5) * LS + (h - 0.5) * LS * 0.5, y = (gy + 0.5) * LS + (h2 - 0.5) * LS * 0.5; let v = null; if (gx >= 0 && gy >= 0 && gx < LN && gy < LN) { if (ATLAS.water(x, y)) { for (const [dx, dy] of [[3000, 0], [-3000, 0], [0, 3000], [0, -3000], [6000, 0], [-6000, 0], [0, 6000], [0, -6000]]) if (!ATLAS.water(x + dx, y + dy)) { x += dx; y += dy; break; } } if (!ATLAS.water(x, y) && !luLegacy(x, y, 3000) && !cityNear(x, y, 1500)) v = { x, y, gx, gy }; } lat.set(k, v); return v; };
-  const clearLine = (a, b) => { const L = Math.hypot(b.x - a.x, b.y - a.y), n = Math.ceil(L / 400); for (let k = 0; k <= n; k++) if (ATLAS.water(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n)) return false; return true; };
-  const addLine = (a, b, w) => { const L = Math.hypot(b.x - a.x, b.y - a.y), k = Math.max(1, Math.ceil(L / 900)), ok = []; for (let j = 0; j <= k; j++) ok.push(!bad(a.x + (b.x - a.x) * j / k, a.y + (b.y - a.y) * j / k)); for (let j = 0; j < k; j++) { if (!ok[j] || !ok[j + 1]) continue; put(a.x + (b.x - a.x) * j / k, a.y + (b.y - a.y) * j / k, a.x + (b.x - a.x) * (j + 1) / k, a.y + (b.y - a.y) * (j + 1) / k, w); } }; // 꼭짓점 판정을 한 번씩만
-  const nodes = [];
-  for (let gy = 0; gy < LN; gy++) for (let gx = 0; gx < LN; gx++) {
-    const a = nodeAt(gx, gy); if (!a) continue; nodes.push(a);
-    for (const [dx, dy] of [[1, 0], [0, 1]]) { const b = nodeAt(gx + dx, gy + dy); if (b && clearLine(a, b)) addLine(a, b, 120); }
-    if (sectorHash(500000 + gy * 1000 + gx, 3) < 0.2) { const b = nodeAt(gx + 1, gy + 1); if (b && clearLine(a, b)) addLine(a, b, 120); }
-  }
-  // 도시 · 주요 역은 가장 가까운 국도 교차점 둘과 잇는다
-  for (const p of ATLAS.CITIES.map(c => ({ x: c.x, y: c.y })).concat(Object.values(ATLAS.STOP_PT))) {
-    const near = nodes.filter(n => Math.abs(n.x - p.x) < 30000 && Math.abs(n.y - p.y) < 30000).sort((u, v) => Math.hypot(u.x - p.x, u.y - p.y) - Math.hypot(v.x - p.x, v.y - p.y)).slice(0, 2);
-    for (const n of near) if (clearLine(p, n)) addLine(p, n, 120);
-  }
-  LU_CROSS = nodes;
+  // 물가 · 역 · 도시 앞에서 잘려 남은 짧은 토막(이어진 길이 1.5 km 미만)은 지운다
+  { const key = (x, y) => Math.round(x / 4) + ',' + Math.round(y / 4), adj = new Map(); segs.forEach((g, k) => { for (const q of [key(g.x1, g.y1), key(g.x2, g.y2)]) (adj.get(q) || adj.set(q, []).get(q)).push(k); });
+    const comp2 = new Int32Array(segs.length).fill(-1), len = []; let id = 0;
+    for (let k = 0; k < segs.length; k++) { if (comp2[k] >= 0) continue; let L = 0; const st = [k]; comp2[k] = id; while (st.length) { const u = st.pop(), g = segs[u]; L += Math.hypot(g.x2 - g.x1, g.y2 - g.y1); for (const q of [key(g.x1, g.y1), key(g.x2, g.y2)]) for (const v of adj.get(q)) if (comp2[v] < 0) { comp2[v] = id; st.push(v); } } len.push(L); id++; }
+    const keepSeg = segs.filter((g, k) => len[comp2[k]] >= 1500); segs.length = 0; for (const g of keepSeg) segs.push(g); }
+  // 면 소재지 · 국도 교차로 = 교차로 마을 후보 (도시 · 레거시 근처 제외)
+  LU_CROSS_SEC = new Map(); for (const v of villages) LU_CROSS_SEC.set(sectorIdx(v.x, v.y), 2);
+  for (const n of node.values()) if (n.nb.size >= 3 && !cityNear(n.x, n.y, 6000) && !luLegacy(n.x, n.y, 3000)) { const k = sectorIdx(n.x, n.y); if (!LU_CROSS_SEC.has(k)) LU_CROSS_SEC.set(k, 1); }
+  LU_CROSS = villages.concat([...node.values()].filter(n => n.nb.size >= 3 && !cityNear(n.x, n.y, 6000) && !luLegacy(n.x, n.y, 3000)).map(n => ({ x: n.x, y: n.y })));
   segs.forEach((g, idx) => { const a0 = Math.floor((Math.min(g.x1, g.x2) - 300) / CS), a1 = Math.floor((Math.max(g.x1, g.x2) + 300) / CS), b0 = Math.floor((Math.min(g.y1, g.y2) - 300) / CS), b1 = Math.floor((Math.max(g.y1, g.y2) + 300) / CS); for (let gy = b0; gy <= b1; gy++) for (let gx = a0; gx <= a1; gx++) { const kk = gy * 1000 + gx; let l = grid.get(kk); if (!l) grid.set(kk, l = []); l.push(idx); } });
-  return (LU_HW = { segs, grid, CS });
+  return (LU_HW = { segs, grid, CS, nodes: node });
 }
 function luHwQuery(x0, y0, x1, y1) {
   const H = luHighways(), out = new Set();
@@ -139,7 +190,43 @@ function luHwQuery(x0, y0, x1, y1) {
   return [...out];
 }
 function luSegNear(g, x, y) { const dx = g.x2 - g.x1, dy = g.y2 - g.y1, L2 = dx * dx + dy * dy || 1, t = clamp(((x - g.x1) * dx + (y - g.y1) * dy) / L2, 0, 1), px = g.x1 + dx * t, py = g.y1 + dy * t; return { x: px, y: py, d: Math.hypot(x - px, y - py) }; }
-function luHwNearest(x, y, maxD) { let best = null; for (const g of luHwQuery(x - maxD, y - maxD, x + maxD, y + maxD)) { const q = luSegNear(g, x, y); if (q.d < maxD && (!best || q.d < best.d)) best = q; } return best; }
+function luHwNearest(x, y, maxD) { let best = null; for (const g of luHwQuery(x - maxD, y - maxD, x + maxD, y + maxD)) { const q = luSegNear(g, x, y); if (q.d < maxD && (!best || q.d < best.d)) { best = q; q.g = g; } } return best; }
+// 막다른 길 정리: 끝이 다른 길 · 간선 · 도시 · 부지(마당 · 광산 · 농가) · 이웃 영토의 길(경계)에 닿지 않으면
+// 마지막 교차로 · 마지막 건물 앞까지 잘라낸다. 아무 데도 닿지 않고 건물도 없는 토막은 지운다 (빈 땅에 끝나는 둥근 끝이 없게)
+const k2 = x => (x * 7919) | 0;
+function luTrimDeadEnds(P, i, o, hwRoads) {
+  const R = P.roads; if (!R.length) return;
+  const areas = P.dec.filter(d => d.t === 'yard' || d.t === 'pit' || d.t === 'farmyard');
+  const touch = (g, x, y) => {
+    { const h = luHwNearest(x, y, HW_W / 2 + g.w / 2 + 20); if (h && h.d < (h.g ? h.g.w : 110) / 2 + g.w / 2 + 20) return true; }
+    if (R.some(h => h !== g && luSegNear(h, x, y).d < h.w / 2 + g.w / 2 + 12)) return true;
+    if (cityNear(x, y, 500)) return true;
+    { const j = sectorIdx(clamp(x, 0, WORLD - 1), clamp(y, 0, WORLD - 1)); if (j !== i && luZone(j) === 'urban') return true; } // 시가지 바둑판 길에 닿았다
+    if (areas.some(d => Math.abs(d.x - x) < d.w / 2 + 70 && Math.abs(d.y - y) < d.h / 2 + 70)) return true;
+    const e = 6; if (x < o.x + e || x > o.x + SECT - e || y < o.y + e || y > o.y + SECT - e) { const j = sectorIdx(clamp(x + (x < o.x + e ? -10 : x > o.x + SECT - e ? 10 : 0), 0, WORLD - 1), clamp(y + (y < o.y + e ? -10 : y > o.y + SECT - e ? 10 : 0), 0, WORLD - 1)); if (j !== i && luZone(j) !== 'wild') return true; }
+    return false;
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (const g of R.slice()) {
+      if (g.dead) continue;
+      const L = Math.hypot(g.x2 - g.x1, g.y2 - g.y1); if (L < 1) { g.dead = true; changed = true; continue; }
+      const ux = (g.x2 - g.x1) / L, uy = (g.y2 - g.y1) / L, at = t => [g.x1 + ux * t, g.y1 + uy * t];
+      const ok0 = touch(g, g.x1, g.y1), ok1 = touch(g, g.x2, g.y2); if (ok0 && ok1) continue;
+      // 이 길 위에서 붙잡는 지점: 다른 길과 만나는 곳 · 길가 건물 앞
+      const keep = [];
+      for (let t = 0; t <= L; t += 20) { const [x, y] = at(t); if (luHwNearest(x, y, 55 + g.w / 2) || R.some(h => h !== g && !h.dead && luSegNear(h, x, y).d < h.w / 2 + g.w / 2)) keep.push(t); }
+      for (const b of P.bld) { const T = BTYPES[b.type], t = (b.x - g.x1) * ux + (b.y - g.y1) * uy, px = g.x1 + ux * t, py = g.y1 + uy * t; if (t > -100 && t < L + 100 && Math.abs(b.x - px) < T.w / 2 + g.w / 2 + 140 && Math.abs(b.y - py) < T.h / 2 + g.w / 2 + 140) { keep.push(clamp(t - T.w / 2 - 30, 0, L), clamp(t + T.w / 2 + 30, 0, L)); } }
+      for (const d of P.dec) if ((d.t === 'field' || d.t === 'yard' || d.t === 'farmyard' || d.t === 'park') && d.w !== undefined) { const t = (d.x - g.x1) * ux + (d.y - g.y1) * uy, px = g.x1 + ux * t, py = g.y1 + uy * t; if (Math.abs(d.x - px) < d.w / 2 + g.w / 2 + 40 && Math.abs(d.y - py) < d.h / 2 + g.w / 2 + 40) keep.push(clamp(t - (Math.abs(ux) > 0.7 ? d.w : d.h) / 2, 0, L), clamp(t + (Math.abs(ux) > 0.7 ? d.w : d.h) / 2, 0, L)); } // 밭 · 마당 진입
+      if (!keep.length) { g.dead = true; changed = true; continue; }
+      const t0 = ok0 ? 0 : Math.max(0, Math.min(...keep) - g.w / 2), t1 = ok1 ? L : Math.min(L, Math.max(...keep) + g.w / 2);
+      if (t1 - t0 < 60) { g.dead = true; changed = true; continue; }
+      if (t0 > 1 || t1 < L - 1) { const [a, b] = at(t0), [c, d] = at(t1); g.x1 = a; g.y1 = b; g.x2 = c; g.y2 = d; changed = true; }
+    }
+    if (!changed) break;
+  }
+  if (R.some(g => g.dead)) { P.roads = R.filter(g => !g.dead); P.dec = P.dec.filter(d => !d.dead); P.keep = P.keep.filter(k => !(k.seg && k.seg.dead)); }
+}
 // 도로(폭 있는 선분)가 사각형(중심 x,y · w×h)과 겹치는가
 function luSegRect(g, x, y, w, h, pad) {
   const hx = w / 2 + g.w / 2 + pad, hy = h / 2 + g.w / 2 + pad;
@@ -159,13 +246,14 @@ function luPlan(i) {
   P = { zone, key, dec: [], bld: [], obs: [], keep: [], roads: [] }; LU_PLAN.set(i, P);
   if (zone === 'wild') return P;
   const inS = (x, y, m) => x > o.x + m && x < o.x + SECT - m && y > o.y + m && y < o.y + SECT - m;
-  const baseOk = (x, y) => luDry(x, y, 25) && !cityNear(x, y, 200) && !luLegacy(x, y) && !(typeof railStationHit === 'function' && railStationHit(x, y, 30, true));
+  const baseOk = (x, y) => luDry(x, y, 25) && !cityNear(x, y, 200) && !luLegacy(x, y) && !(typeof railStationHit === 'function' && railStationHit(x, y, 55, true)); // 길 폭 절반 + 여유
   const hwNear = (x, y) => !!luHwNearest(x, y, HW_W / 2 + 60);
   const roadOk = (x, y) => baseOk(x, y) && !hwNear(x, y); // 작은 길은 간선 위 · 옆을 달리지 않는다 (만나기만 한다)
   // 연결로는 자기 영토와 황야만 지난다 (다른 마을 · 농지의 건물 · 밭을 가로지르지 않게 — 이웃은 자기 연결로가 있다)
-  const lineOk = (x1, y1, x2, y2) => { const L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(L / 60)); for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; if (!roadOk(x, y)) return false; const j = sectorIdx(x, y); if (j !== i && luZone(j) !== 'wild') return false; } return true; };
+  const lineOk = (x1, y1, x2, y2) => { const L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(L / 60)); for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n; if (!roadOk(x, y)) return false; if (P.bld.some(b => Math.abs(b.x - x) < BTYPES[b.type].w / 2 + 50 && Math.abs(b.y - y) < BTYPES[b.type].h / 2 + 60)) return false; if (k === n) continue; const j = sectorIdx(x, y); if (j !== i && luZone(j) !== 'wild') return false; } return true; };
   const pushRoad = (x1, y1, x2, y2, w, t) => { const g = { t, x1, y1, x2, y2, w }; P.dec.push(g); P.roads.push(g); P.keep.push({ seg: g }); return g; };
   // 골목: 기준점(ax, ay)을 품은 마른 땅 구간만 남긴다 (토막 나지 않는다). 너무 짧으면 버린다
+  const hwRoads = luHwQuery(o.x - 600, o.y - 600, o.x + SECT + 600, o.y + SECT + 600);
   const street = (x1, y1, x2, y2, w, t, ax, ay) => {
     const L = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.ceil(L / 60)), ok = []; for (let k = 0; k <= n; k++) ok.push(roadOk(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n));
     let k0 = Math.round(clamp(ax === undefined ? 0.5 : (Math.abs(x2 - x1) > Math.abs(y2 - y1) ? (ax - x1) / (x2 - x1 || 1) : (ay - y1) / (y2 - y1 || 1)), 0, 1) * n);
@@ -176,6 +264,8 @@ function luPlan(i) {
     for (let s = 0; s < 2 && a > 0 && hwNear(...P_(a - 1)) && baseOk(...P_(a - 1)); s++) a--;
     for (let s = 0; s < 2 && b < n && hwNear(...P_(b + 1)) && baseOk(...P_(b + 1)); s++) b++;
     if ((b - a) * L / n < 240) return null;
+    // 간선과 나란히(20° 안) 450 안쪽을 달리는 골목은 만들지 않는다 — 간선 옆에 붙은 평행 도로 · U자 끝이 생기지 않게
+    { const ang = Math.atan2(y2 - y1, x2 - x1); let par = 0, tot = 0; for (let k = a; k <= b; k += 4) { tot++; const [px, py] = P_(k); for (const h of hwRoads) { let da = Math.abs(ang - h.a) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da; if (da < 0.35 && luSegNear(h, px, py).d < 450) { par++; break; } } } if (tot && par / tot > 0.25) return null; }
     return pushRoad(x1 + (x2 - x1) * a / n, y1 + (y2 - y1) * a / n, x1 + (x2 - x1) * b / n, y1 + (y2 - y1) * b / n, w, t || 'street');
   };
   // 연결로: 기준점에서 가장 가까운 간선까지 ㄱ자(가로 → 세로 또는 세로 → 가로). 막히면 곧은 길, 그것도 막히면 연결 없음
@@ -188,15 +278,15 @@ function luPlan(i) {
     return null;
   };
   const connect1 = (ax, ay) => {
-    const H = luHwNearest(ax, ay, 9000); if (!H) return null; if (H.d < HW_W / 2 + 10) return H;
-    const tries = [], lx = Math.round(ax / LANE) * LANE, ly = Math.round(ay / LANE) * LANE, sx = Math.sign(H.x - ax) || 1, sy = Math.sign(H.y - ay) || 1;
-    for (const [vert, dir] of [[true, sy], [false, sx], [true, -sy], [false, -sx]]) {
-      const x0 = vert ? lx : ax, y0 = vert ? ay : ly; if (!lineOk(ax, ay, x0, y0)) continue;
+    const H = luHwNearest(ax, ay, 6000) || { x: ax + 1, y: ay + 1, d: 1e9 }; if (H.d < HW_W / 2 + 10) return H;
+    const tries = [], lx0 = Math.round(ax / LANE) * LANE, ly0 = Math.round(ay / LANE) * LANE, sx = Math.sign(H.x - ax) || 1, sy = Math.sign(H.y - ay) || 1;
+    for (const [vert, dir, edge] of [[true, sy], [false, sx], [true, -sy], [false, -sx], [true, sy, 1], [false, sx, 1], [true, -sy, 1], [false, -sx, 1]]) { const lx = edge ? Math.round(ax / SECT) * SECT : lx0, ly = edge ? Math.round(ay / SECT) * SECT : ly0;
+      const x0 = vert ? lx : ax, y0 = vert ? ay : ly, edgeLane = vert ? Math.abs(x0 % SECT) < 1 : Math.abs(y0 % SECT) < 1; if (!lineOk(ax, ay, x0, y0)) continue;
       // 자기 영토의 길과 나란히 겹치면 안 된다 (진입로 시작 40 · 차선 시작 150 이후로 검사)
-      const own = (x, y) => P.roads.some(g => luSegNear(g, x, y).d < g.w / 2 + CW / 2 + 30);
+      const own = (x, y) => P.roads.some(g => { const gv = Math.abs(g.x2 - g.x1) < 1, gh = Math.abs(g.y2 - g.y1) < 1; if (vert ? gh : gv) return false; /* 직각으로 건너는 길 = 교차로 */ if (vert ? gv && Math.abs(g.x1 - x0) < 2 : gh && Math.abs(g.y1 - y0) < 2) return false; /* 같은 선 = 이어지는 길 */ return luSegNear(g, x, y).d < g.w / 2 + CW / 2 + 30; });
       let clash = false; { const Ls = Math.hypot(x0 - ax, y0 - ay); for (let d = 40; d < Ls && !clash; d += 30) if (own(ax + (x0 - ax) * d / Ls, ay + (y0 - ay) * d / Ls)) clash = true; }
       if (clash) continue;
-      let hit = null; for (let d = 50; d <= 9000; d += 50) { const x = vert ? x0 : x0 + dir * d, y = vert ? y0 + dir * d : y0; if (luHwNearest(x, y, HW_W / 2)) { hit = { x, y, d }; break; } if (!baseOk(x, y) || (d > 150 && own(x, y))) break; if (hwNear(x, y) && !luHwNearest(x + (vert ? 0 : dir * 120), y + (vert ? dir * 120 : 0), HW_W / 2)) break; const j = sectorIdx(x, y); if (j !== i && luZone(j) !== 'wild') break; }
+      let hit = null; for (let d = 50; d <= 6000; d += 50) { const x = vert ? x0 : x0 + dir * d, y = vert ? y0 + dir * d : y0; if (luHwNearest(x, y, HW_W / 2)) { hit = { x, y, d }; break; } const j = sectorIdx(x, y); if (j !== i) { const zj = luZone(j); if (zj === 'urban') { hit = { x, y, d }; break; } if (zj !== 'wild' && !(LU_EDGE_Z.has(zj) && edgeLane)) break; } if (!baseOk(x, y) || (d > 150 && own(x, y))) break; if (hwNear(x, y) && !luHwNearest(x + (vert ? 0 : dir * 120), y + (vert ? dir * 120 : 0), HW_W / 2)) break; }
       if (hit) tries.push({ x0, y0, hit, L: hit.d + Math.abs(x0 - ax) + Math.abs(y0 - ay) });
     }
     if (!tries.length) return null;
@@ -204,18 +294,18 @@ function luPlan(i) {
     if (Math.hypot(T.x0 - ax, T.y0 - ay) > 5) pushRoad(ax, ay, T.x0, T.y0, CW, 'street');
     pushRoad(T.x0, T.y0, T.hit.x, T.hit.y, CW, 'street'); return T.hit;
   };
-  const hwRoads = luHwQuery(o.x - 300, o.y - 300, o.x + SECT + 300, o.y + SECT + 300);
   const roadHit = (x, y, w, h, pad) => P.roads.some(g => luSegRect(g, x, y, w, h, pad)) || hwRoads.some(g => luSegRect(g, x, y, w, h, pad));
-  const areaHit = (x, y, w, h, pad, yardOk) => P.dec.some(d => d.w !== undefined && d.x !== undefined && d.t !== 'street' && d.t !== 'dirt' && !(yardOk && d.t === 'yard') && Math.abs(d.x - x) < (d.w + w) / 2 + pad && Math.abs(d.y - y) < (d.h + h) / 2 + pad);
+  const areaHit = (x, y, w, h, pad, yardOk) => P.dec.some(d => d.w !== undefined && d.x !== undefined && d.t !== 'street' && d.t !== 'dirt' && d.t !== 'soil' && d.t !== 'trees' && d.t !== 'canal' && !(yardOk && d.t === 'yard') && Math.abs(d.x - x) < (d.w + w) / 2 + pad && Math.abs(d.y - y) < (d.h + h) / 2 + pad);
   const bldHit = (x, y, w, h, pad) => P.bld.some(b => Math.abs(b.x - x) < (BTYPES[b.type].w + w) / 2 + pad && Math.abs(b.y - y) < (BTYPES[b.type].h + h) / 2 + 40 + pad);
   const dryRect = (x, y, w, h) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].every(([a, b]) => luFree(x + a * w / 2, y + b * h / 2, 20));
+  const EDGE = LU_EDGE_Z.has(zone) ? 55 : 0, boxIn = (x, y, w, h) => x - w / 2 > o.x + EDGE && x + w / 2 < o.x + SECT - EDGE && y - h / 2 > o.y + EDGE && y + h / 2 < o.y + SECT - EDGE;
   const lot = (type, x, y) => {
-    const T = BTYPES[type]; if (!T || !inS(x, y, Math.max(T.w, T.h) / 2 + 20)) return false;
+    const T = BTYPES[type]; if (!T || !inS(x, y, Math.max(T.w, T.h) / 2 + 20) || (EDGE && !boxIn(x, y + 20, T.w, T.h + 40))) return false;
     if (!dryRect(x, y + 10, T.w, T.h + 40) || bldHit(x, y, T.w, T.h, 26) || roadHit(x, y, T.w, T.h, 8) || areaHit(x, y, T.w, T.h, 16, true)) return false;
     P.bld.push({ type, x: Math.round(x), y: Math.round(y), k: P.bld.length }); return true;
   };
   const rect = (t, x, y, w, h, extra) => {
-    if (!inS(x, y, Math.min(w, h) / 2 - 1) || !dryRect(x, y, w, h) || roadHit(x, y, w, h, 10) || bldHit(x, y, w, h, 20) || areaHit(x, y, w, h, 14, false)) return false;
+    if (!inS(x, y, Math.min(w, h) / 2 - 1) || (EDGE && !boxIn(x, y, w, h)) || !dryRect(x, y, w, h) || roadHit(x, y, w, h, 10) || bldHit(x, y, w, h, 20) || areaHit(x, y, w, h, extra && extra.pad !== undefined ? extra.pad : 14, false)) return false;
     P.dec.push(Object.assign({ t, x, y, w, h }, extra || {})); P.keep.push({ x, y, w, h }); return true;
   };
   const pick = w => { let s = 0; for (const k in w) s += w[k]; let r = rng() * s; for (const k in w) { r -= w[k]; if (r <= 0) return k; } return Object.keys(w)[0]; };
@@ -271,26 +361,44 @@ function luPlan(i) {
       }
     }
   } else if (zone === 'farm') {
-    // 농지대: 공용 차선 위 농로 격자(가로 두 줄 + 서쪽 경계 세로 한 줄) — 이웃 농지 영토의 농로와 그대로 이어진다.
-    // 농로 사이 구획을 반듯한 밭으로 가득 채우고, 한 구획에는 농가 · 창고.
-    const B = SECT / 3, crops = key === 'flooded' ? ['paddy', 'paddy', 'veg', 'paddy'] : key === 'desert' ? ['orchard', 'dry', 'dry', 'veg'] : ['grain', 'veg', 'orchard', 'grain', 'grain'];
+    // 농지대: 공용 차선 위 농로 격자(가로 두 줄 + 서쪽 경계 세로 한 줄) — 이웃 농지 영토의 농로 · 밭과 그대로 이어진다.
+    // 바닥 전체가 경작지 흙(물 · 도시 제외), 구획은 두렁으로만 나뉜 밭으로 가득, 같은 작물은 여러 필지에 걸쳐 이어진다.
+    // 서쪽 농로를 따라 방풍림, 남쪽 농로를 따라 용수로, 한 구획에 농가 마당(집 · 창고 · 사일로 · 건초).
+    const B = SECT / 3, sd0 = (rng() * 1e9) | 0;
+    const cropsBy = { flooded: ['paddy', 'paddy', 'paddy', 'veg'], desert: ['orchard', 'dry', 'dry', 'grain', 'green'], blight: ['grain', 'grain', 'veg', 'orchard', 'green', 'dry'] }, crops = cropsBy[key] || ['grain', 'grain', 'veg', 'orchard', 'green'];
+    const soil = []; for (let yy = o.y; yy < o.y + SECT; yy += 100) { let run = null; for (let xx = o.x; xx < o.x + SECT; xx += 100) { const ok = !ATLAS.water(xx + 50, yy + 50) && !cityNear(xx + 50, yy + 50, 150) && !luLegacy(xx + 50, yy + 50); if (ok) { if (run) run[2] = xx + 100; else run = [xx, yy, xx + 100]; } else if (run) { soil.push(run); run = null; } } if (run) soil.push(run); }
+    if (soil.length) P.dec.push({ t: 'soil', runs: soil, x: c.x, y: c.y, w: SECT, h: SECT, s: sd0 });
     const hs = [1, 2].map(k => street(o.x, o.y + k * B, o.x + SECT, o.y + k * B, 60, 'dirt', c.x, o.y + k * B));
     const vs = street(o.x, o.y, o.x, o.y + SECT, 60, 'dirt', o.x, c.y);
     const main = hs.find(Boolean) || vs;
     if (main) {
       connect(main.x1 === main.x2 ? main.x1 : c.x, main.y1 === main.y2 ? main.y1 : c.y);
-      const fk = (rng() * 3) | 0; let farm = 0;
-      // 구획: 가로 띠 3개(차선 사이), 서쪽 세로 농로 옆은 비운다
+      // 방풍림 (서쪽 농로 동쪽 가)
+      if (vs) { const pts = []; for (let yy = Math.min(vs.y1, vs.y2) + 20; yy < Math.max(vs.y1, vs.y2) - 20; yy += 34) { if ([1, 2].some(k => Math.abs(yy - (o.y + k * B)) < 60)) continue; const tx = o.x + 30 + 18; if (roadOk(tx, yy) && luFree(tx, yy, 16)) pts.push([tx, yy, 12 + rng() * 6]); } if (pts.length) P.dec.push({ t: 'trees', pts, x: o.x + 48, y: c.y, w: 40, h: SECT, s: sd0 + 7 }); }
+      // 용수로 (남쪽 농로 아래)
+      if (hs[1] && (key === 'flooded' || rng() < 0.6)) { const cy = o.y + 2 * B + 30 + 12, runs = []; let r0 = null; for (let xx = o.x + 60; xx <= o.x + SECT; xx += 40) { const ok = luDry(xx, cy, 8) && !hwNear(xx, cy); if (ok) { if (r0) r0[1] = xx; else r0 = [xx, xx]; } else if (r0) { if (r0[1] - r0[0] > 80) runs.push(r0); r0 = null; } } if (r0 && r0[1] - r0[0] > 80) runs.push(r0); if (runs.length) P.dec.push({ t: 'canal', runs, cy, x: c.x, y: cy, w: SECT, h: 14 }); }
+      const fk = (rng() * 3) | 0;
       const bands = [[o.y, o.y + B], [o.y + B, o.y + 2 * B], [o.y + 2 * B, o.y + SECT]];
       bands.forEach(([ya, yb], bi) => {
-        const top = ya + (bi > 0 ? 30 + 22 : 22), bot = yb - (bi < 2 ? 30 + 22 : 22), dep = bot - top;
-        if (bi === fk && hs[Math.min(bi, 1)] && !farm) farm = alongLots(hs[Math.min(bi, 1)], { house: 1 }, 1) + alongLots(hs[Math.min(bi, 1)], { garage: 1 }, 1);
-        for (let x = o.x + 30 + 22; x < o.x + SECT - 120;) {
-          const w = Math.min(o.x + SECT - 18 - x, 240 + rng() * 220), cx = x + w / 2, crop = crops[(rng() * crops.length) | 0], sd = (rng() * 1e9) | 0;
-          if (!rect('field', cx, top + dep / 2, w, dep, { crop, s: sd, rot: 1 })) { // 막히면(도로 · 건물 · 물) 위아래 반쪽씩
-            rect('field', cx, top + dep / 4 - 6, w, dep / 2 - 12, { crop, s: sd, rot: 1 }); rect('field', cx, top + dep * 3 / 4 + 6, w, dep / 2 - 12, { crop, s: sd + 1, rot: 1 });
+        const top = ya + (bi > 0 ? (bi === 2 ? 30 + 26 : 30 + 14) : 60), bot = yb - (bi < 2 ? 30 + 14 : 60), dep = bot - top;
+        if (bi === fk && hs[Math.min(bi, 1)]) {
+          const road = hs[Math.min(bi, 1)], n0 = P.bld.length; alongLots(road, { house: 1 }, 1); alongLots(road, { garage: 1 }, 1);
+          const nb = P.bld.slice(n0); if (nb.length) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const q of nb) { const T = BTYPES[q.type]; x0 = Math.min(x0, q.x - T.w / 2); x1 = Math.max(x1, q.x + T.w / 2); y0 = Math.min(y0, q.y - T.h / 2); y1 = Math.max(y1, q.y + T.h / 2 + 40); }
+            x0 -= 50; x1 += 150; y0 -= 40; y1 += 10;
+            for (const g of P.roads.concat(hwRoads)) { if (!luSegRect(g, (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 0)) continue; const e = g.w / 2 + 6; // 마당이 길 위로 넘어가지 않게 길 가장자리까지 깎는다
+              if (Math.abs(g.y2 - g.y1) < 1) { if (g.y1 >= (y0 + y1) / 2) y1 = Math.min(y1, g.y1 - e); else y0 = Math.max(y0, g.y1 + e); } else if (Math.abs(g.x2 - g.x1) < 1) { if (g.x1 >= (x0 + x1) / 2) x1 = Math.min(x1, g.x1 - e); else x0 = Math.max(x0, g.x1 + e); } }
+            const yx = (x0 + x1) / 2, yy = (y0 + y1) / 2; if (x1 - x0 > 200 && y1 - y0 > 140 && !P.roads.concat(hwRoads).some(g => luSegRect(g, yx, yy, x1 - x0, y1 - y0, 0))) P.dec.push({ t: 'farmyard', x: yx, y: yy, w: x1 - x0, h: y1 - y0, s: sd0 + 3 }); P.keep.push({ x: yx, y: yy, w: x1 - x0, h: y1 - y0 });
+            const sx = x1 - 55, sy = y0 + 60; if (luFree(sx, sy, 40) && !bldHit(sx, sy, 80, 80, 4)) P.obs.push({ x: sx, y: sy, r: 34, kind: 'tank' }); } // 사일로
+        }
+        let x = o.x + 30 + 40, crop = crops[(rng() * crops.length) | 0], left = 0, sd = (rng() * 1e9) | 0;
+        while (x < o.x + SECT - 150) {
+          if (left-- <= 0) { crop = crops[(rng() * crops.length) | 0]; left = 1 + ((rng() * 3) | 0); sd = (rng() * 1e9) | 0; }
+          const w = Math.min(o.x + SECT - 58 - x, 260 + rng() * 200), cx = x + w / 2;
+          const F = (fx, fy, fw, fh, k) => rect('field', fx, fy, fw, fh, { crop, s: sd + k, rot: 1, pad: 2 });
+          if (!F(cx, top + dep / 2, w, dep, x | 0)) { // 물가 · 건물 옆: 위아래 반쪽 → 그래도 안 되면 네 조각
+            for (const [fy, fh] of [[top + dep / 4 - 4, dep / 2 - 8], [top + dep * 3 / 4 + 4, dep / 2 - 8]]) if (!F(cx, fy, w, fh, fy | 0)) { F(cx - w / 4 - 3, fy, w / 2 - 6, fh, 7); F(cx + w / 4 + 3, fy, w / 2 - 6, fh, 9); }
           }
-          x += w + 18;
+          x += w + 10; // 두렁
         }
       });
     }
@@ -308,19 +416,60 @@ function luPlan(i) {
         if (!rect('yard', yx, yy, 620, 440, { s: (rng() * 1e9) | 0 }) && !rect('yard', yx, yy, 520, 380, { s: (rng() * 1e9) | 0 })) continue;
         pushRoad(px + dx * R * 0.7, py + dy * R * 0.5, yx - dx * 260, yy - dy * 190, 60, 'dirt');
         if (p2) pushRoad(p2.x, p2.y + p2.R * 0.75 * (p2.y < yy ? 1 : -1) * 0.7, yx, yy + (p2.y < yy ? -190 : 190), 60, 'dirt');
-        connect(yx, yy + 190);
+        connect(yx + dx * 320, yy + dy * 230) || connect(yx - dy * 320, yy - dx * 230) || connect(yx + dy * 320, yy + dx * 230); // 선광 부지 바깥쪽(구덩이 반대편)에서 큰길로
         lot('garage', yx - 130, yy - 50) || lot('garage', yx + 130, yy - 50); lot('power', yx + 110, yy + 40) || lot(rng() < 0.5 ? 'bunker' : 'comms', yx + 150, yy + 60);
+        // 컨베이어(구덩이 가장자리 → 선광장) · 광석 더미 · 침전지(광미 댐)
+        P.dec.push({ t: 'conveyor', x1: px + dx * R * 0.55, y1: py + dy * R * 0.4, x2: yx - dx * 200 + dy * 120, y2: yy - dy * 150 + dx * 110, w: 22, s: 1, deco: 1 });
+        for (let k = 0; k < 3; k++) { const sx = yx + dy * (k - 1) * 120 + dx * 180, sy = yy + dx * (k - 1) * 110 + dy * 140; if (!bldHit(sx, sy, 90, 90, 6) && !roadHit(sx, sy, 90, 90, 4)) P.dec.push({ t: 'ore', x: sx, y: sy, w: 90, h: 90, s: (rng() * 1e9) | 0, col: crystal ? 1 : 0 }); }
+        { const tx = px - dx * (R + 420), ty = py - dy * (R * 0.75 + 380); rect('pond', tx, ty, 560, 380, { s: (rng() * 1e9) | 0 }); }
         break;
       }
-      for (let k = 0; k < 9; k++) { const q = pits[k % pits.length], a = rng() * TAU, d = q.R + 140 + rng() * 220, x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d * 0.8, r = 46 + rng() * 40; if (inS(x, y, r + 20) && luFree(x, y, r) && !roadHit(x, y, r * 2, r * 2, 10) && !areaHit(x, y, r * 2, r * 2, 10, false) && !bldHit(x, y, r * 2, r * 2, 10)) P.obs.push({ x, y, r, kind: crystal ? 'crystalB' : 'rock' }); }
+      for (let k = 0; k < 9; k++) { const q = pits[k % pits.length], a = rng() * TAU, d = q.R + 140 + rng() * 220, x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d * 0.8, r = 46 + rng() * 40; if (inS(x, y, r + 75) && luFree(x, y, r) && !roadHit(x, y, r * 2, r * 2, 10) && !areaHit(x, y, r * 2, r * 2, 10, false) && !bldHit(x, y, r * 2, r * 2, 10)) P.obs.push({ x, y, r, kind: crystal ? 'crystalB' : 'rock' }); }
     }
   } else if (zone === 'industrial') {
-    const A = anchor(c.x + (rng() - 0.5) * 300, c.y + (rng() - 0.5) * 300);
-    if (A && (rect('yard', A.x, A.y, 1200, 860, { s: (rng() * 1e9) | 0 }) || rect('yard', A.x, A.y, 860, 640, { s: (rng() * 1e9) | 0 }))) {
-      const Y = P.dec[P.dec.length - 1], sy = Y.y + Y.h / 2 + 70;
-      const g = street(Y.x - Y.w / 2 - 100, sy, Y.x + Y.w / 2 + 100, sy, 100, 'street', Y.x, sy); if (g) connect(Y.x, sy);
-      lot('factory', Y.x - Y.w / 4, Y.y - Y.h / 4); lot('factory', Y.x + Y.w / 4, Y.y - Y.h / 4); lot('power', Y.x - Y.w / 4, Y.y + Y.h / 5) || lot('garage', Y.x - Y.w / 4, Y.y + Y.h / 5); lot('garage', Y.x + Y.w / 4, Y.y + Y.h / 5);
-      for (let k = 0; k < 4; k++) { const x = Y.x - Y.w / 2 + 70 + k * 120, y = Y.y + Y.h / 2 - 60; if (luFree(x, y, 50) && !bldHit(x, y, 100, 100, 6)) P.obs.push({ x, y, r: 46, kind: 'tank' }); }
+    // 산업단지: 영토 1/3 차선 위 단지 도로(가로 1 · 세로 1, 폭 100) → 네 구획마다 담장 친 공장 부지
+    //  공장 · 정비고 · 주차장 건물 + 저장 탱크 무리 · 굴뚝 · 컨테이너 야적장 (실제 산업단지 구획처럼)
+    const B = SECT / 3, sd0 = (rng() * 1e9) | 0, vk = rng() < 0.5 ? 1 : 2;
+    const hs = street(o.x + 55, o.y + B * 2, o.x + SECT - 55, o.y + B * 2, 100, 'street', c.x, o.y + B * 2);
+    const vs = street(o.x + vk * B, o.y + 55, o.x + vk * B, o.y + SECT - 55, 100, 'street', o.x + vk * B, c.y);
+    const main = hs || vs;
+    if (main) {
+      connect(main === hs ? c.x : o.x + vk * B, main === hs ? o.y + B * 2 : c.y);
+      const xs = [[o.x + 60, o.x + vk * B - 60], [o.x + vk * B + 60, o.x + SECT - 60]], ys = [[o.y + 60, o.y + B * 2 - 60], [o.y + B * 2 + 60, o.y + SECT - 60]];
+      for (const [x0, x1] of xs) for (const [y0, y1] of ys) {
+        const w = x1 - x0, h = y1 - y0; if (w < 380 || h < 300) continue;
+        const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, kind = rng();
+        if (!rect('yard', cx, cy, w, h, { s: (rng() * 1e9) | 0, fence: true }) && !rect('yard', cx, cy, w * 0.8, h * 0.8, { s: (rng() * 1e9) | 0, fence: true })) continue;
+        const Y = P.dec[P.dec.length - 1], gx0 = Y.x - Y.w / 2, gy0 = Y.y - Y.h / 2;
+        // 문(아래쪽)이 단지 도로를 보도록 위쪽 줄에 건물
+        let bx = gx0 + 230; const n0 = P.bld.length;
+        for (const t of kind < 0.6 ? ['factory', 'factory', 'garage'] : ['factory', 'parking', 'power']) { const T = BTYPES[t]; if (bx + T.w / 2 > gx0 + Y.w - 30) break; if (lot(t, bx, gy0 + T.h / 2 + 30)) bx += T.w + 50; else bx += 120; }
+        // 아래쪽: 탱크 무리 · 컨테이너 · 굴뚝
+        const ly = gy0 + Y.h - 110;
+        if (kind < 0.35) { for (let k = 0; k < 6; k++) { const x = gx0 + 80 + k * 110; if (x > gx0 + Y.w - 70) break; if (luFree(x, ly, 50) && !bldHit(x, ly, 100, 100, 6)) P.obs.push({ x, y: ly, r: 46, kind: 'tank' }); } }
+        else { const cw = Math.min(Y.w - 120, 520); if (!bldHit(gx0 + 60 + cw / 2, ly, cw, 150, 6)) P.dec.push({ t: 'containers', x: gx0 + 60 + cw / 2, y: ly, w: cw, h: 150, s: (rng() * 1e9) | 0 }); }
+        if (P.bld.length === n0) { const k = P.dec.indexOf(Y); P.dec.splice(k, 1); P.keep = P.keep.filter(q => !(q.x === Y.x && q.y === Y.y && q.w === Y.w)); continue; } // 건물 없는 빈 부지는 두지 않는다
+        if (P.bld.length > n0 && rng() < 0.7) { const x = gx0 + Y.w - 80, y = gy0 + Y.h - 100; if (!bldHit(x, y, 90, 90, 4)) { P.dec.push({ t: 'stack', x, y, w: 70, h: 70, s: sd0 + k2(x) }); P.obs.push({ x, y, r: 30, kind: 'struct' }); } }
+      }
+    }
+  } else if (zone === 'power') {
+    // 발전소 지대(해안 화력 발전소): 진입로 → 담장 친 발전소 부지 — 터빈동(발전 건물) 2 · 냉각탑 2 · 굴뚝 · 변전소(개폐소) · 저탄장, 송전탑 줄
+    const B = SECT / 3, vk = rng() < 0.5 ? 1 : 2;
+    const g0 = street(o.x + 55, o.y + B * 2, o.x + SECT - 55, o.y + B * 2, 100, 'street', c.x, o.y + B * 2) || street(o.x + vk * B, o.y + 55, o.x + vk * B, o.y + SECT - 55, 100, 'street', o.x + vk * B, c.y);
+    if (g0) {
+      const hz = g0.y1 === g0.y2; connect(hz ? c.x : g0.x1, hz ? g0.y1 : c.y);
+      const cx = hz ? c.x : (g0.x1 < c.x ? g0.x1 + 760 : g0.x1 - 760), cy = hz ? g0.y1 - 520 : c.y;
+      if (rect('yard', cx, cy, 1300, 860, { s: (rng() * 1e9) | 0, fence: true }) || rect('yard', cx, cy, 1000, 700, { s: (rng() * 1e9) | 0, fence: true })) {
+        const Y = P.dec[P.dec.length - 1], x0 = Y.x - Y.w / 2, y0 = Y.y - Y.h / 2;
+        lot('power', x0 + 240, y0 + Y.h - 190) ; lot('power', x0 + 690, y0 + Y.h - 190) || lot('factory', x0 + 690, y0 + Y.h - 200);
+        for (const [fx, r] of [[0.18, 150], [0.47, 150]]) { const x = x0 + Y.w * fx + 60, y = y0 + 190; if (bldHit(x, y, r * 2, r * 2, 6)) continue; P.dec.push({ t: 'cooling', x, y, w: r * 2, h: r * 2, s: (rng() * 1e9) | 0 }); P.obs.push({ x, y, r: r - 10, kind: 'struct' }); }
+        { const x = x0 + Y.w * 0.72, y = y0 + 150; if (!bldHit(x, y, 90, 90, 6)) { P.dec.push({ t: 'stack', x, y, w: 90, h: 90, s: 7 }); P.obs.push({ x, y, r: 40, kind: 'struct' }); } }
+        if (!bldHit(x0 + Y.w - 170, y0 + Y.h / 2, 260, Y.h - 120, 6)) P.dec.push({ t: 'switch', x: x0 + Y.w - 170, y: y0 + Y.h / 2, w: 260, h: Y.h - 120, s: (rng() * 1e9) | 0 });
+        if (!bldHit(x0 + Y.w * 0.72, y0 + Y.h * 0.55, 220, 160, 6)) P.dec.push({ t: 'coal', x: x0 + Y.w * 0.72, y: y0 + Y.h * 0.55, w: 220, h: 160, s: (rng() * 1e9) | 0 });
+        // 송전탑: 변전소에서 영토 끝까지 한 줄 (간선 · 다른 길 위는 건너뜀)
+        const pts = [], dir = Y.x < c.x ? -1 : 1, py = y0 + Y.h / 2; for (let x = x0 + Y.w - 40; x > o.x + 60 && x < o.x + SECT - 60; x += 260) { if (Math.abs(x - (x0 + Y.w - 170)) < 160) continue; if (!luFree(x, py, 24) || P.roads.some(g => luSegNear(g, x, py).d < g.w / 2 + 30) || luHwNearest(x, py, 120)) continue; if (x > x0 - 20 && x < x0 + Y.w + 20) continue; pts.push([x, py]); }
+        if (pts.length) P.dec.push({ t: 'pylons', pts, y: py, x: c.x, w: SECT, h: 60 });
+      }
     }
   } else if (zone === 'outpost' || zone === 'ruins') {
     const A = anchor(c.x + (rng() - 0.5) * 500, c.y + (rng() - 0.5) * 500);
@@ -330,11 +479,14 @@ function luPlan(i) {
       lot(mix[0], A.x - 170, A.y - 90); lot(mix[1], A.x + 190, A.y - 70); if (mix[2]) lot(mix[2], A.x, A.y + 150);
     }
   }
+  luTrimDeadEnds(P, i, o, hwRoads);
   return P;
 }
 // ---------- 영토를 불러올 때 (owLoad 에서 지형보다 먼저) ----------
 function luLoad(i, rec, fits, circ, keep) {
   const o = sectorOrigin(i); for (const g of luHwQuery(o.x - 200, o.y - 200, o.x + SECT + 200, o.y + SECT + 200)) keep.push({ seg: g }); // 간선 위에는 지형 장애물 없음
+  // 이웃 영토의 연결로가 이 영토를 지나가면 그 위도 비운다 (바위 · 풀숲이 길을 막지 않게)
+  { const gx = i % GW, gy = (i / GW) | 0; for (let y = Math.max(0, gy - 3); y <= Math.min(GH - 1, gy + 3); y++) for (let x = Math.max(0, gx - 3); x <= Math.min(GW - 1, gx + 3); x++) { const j = y * GW + x; if (j === i || luZone(j) === 'wild') continue; for (const g of luPlan(j).roads) if (Math.max(g.x1, g.x2) + g.w > o.x && Math.min(g.x1, g.x2) - g.w < o.x + SECT && Math.max(g.y1, g.y2) + g.w > o.y && Math.min(g.y1, g.y2) - g.w < o.y + SECT) keep.push({ seg: g }); } }
   const P = luPlan(i); if (P.zone === 'wild') return;
   const list = [];
   for (const q of P.bld) {
@@ -354,7 +506,7 @@ function luLoad(i, rec, fits, circ, keep) {
   }
 }
 // ---------- 지형 청크 굽기 (bakeChunk 에서) ----------
-const LU_CROP = { grain: ['#8a7a3a', '#9c8a44', '#6e6430'], veg: ['#3e5a2a', '#4f6e32', '#2f4622'], orchard: ['#3a4a26', '#24351a', '#4a5a30'], dry: ['#7a6a46', '#8a7a52', '#5e5236'], paddy: ['#3a5a52', '#4a6e5a', '#2c463e'] };
+const LU_CROP = { green: ['#5a4a34', '#dfe6e4', '#a8b8b0'], grain: ['#8a7a3a', '#9c8a44', '#6e6430'], veg: ['#3e5a2a', '#4f6e32', '#2f4622'], orchard: ['#3a4a26', '#24351a', '#4a5a30'], dry: ['#7a6a46', '#8a7a52', '#5e5236'], paddy: ['#3a5a52', '#4a6e5a', '#2c463e'] };
 function luBake(g, x0, y0) {
   const x1 = x0 + GCH, y1 = y0 + GCH, inB = d => { const b = d.x1 !== undefined ? [Math.min(d.x1, d.x2) - d.w, Math.min(d.y1, d.y2) - d.w, Math.max(d.x1, d.x2) + d.w, Math.max(d.y1, d.y2) + d.w] : [d.x - d.w / 2 - 20, d.y - d.h / 2 - 20, d.x + d.w / 2 + 20, d.y + d.h / 2 + 20]; return !(b[2] < x0 || b[0] > x1 || b[3] < y0 || b[1] > y1); };
   const snowAt = (x, y) => { const k = secTerrKey(sectorIdx(x, y)); return k === 'snowpeak' || k === 'crystal'; };
@@ -363,7 +515,7 @@ function luBake(g, x0, y0) {
   for (let gy = Math.max(0, gy0 - 3); gy <= Math.min(GH - 1, gy1 + 3); gy++) for (let gx = Math.max(0, gx0 - 3); gx <= Math.min(GW - 1, gx1 + 3); gx++) {
     const near = gx >= gx0 && gx <= gx1 && gy >= gy0 && gy <= gy1; // 연결로만 이웃 영토 밖으로 나간다
     const P = luPlan(gy * GW + gx); if (P.zone === 'wild') continue;
-    for (const d of P.dec) { if (!inB(d)) continue; if (d.x1 !== undefined) roads.push(d); else if (near) areas.push(d); }
+    for (const d of P.dec) { if (!inB(d)) continue; if (d.x1 !== undefined && !d.deco) roads.push(d); else if (near) areas.push(d); }
   }
   for (const d of areas) luDraw(g, d, snowAt(d.x, d.y));
   for (const d of luHwQuery(x0 - 200, y0 - 200, x1 + 200, y1 + 200)) if (inB(d)) roads.push(d);
@@ -382,20 +534,30 @@ function luDrawRoads(g, roads, snowAt) {
   pass(paved, d => sn.get(d) ? '#8a9098' : '#6a665c', d => d.w + 22); // 보도
   pass(paved, () => '#26262a', d => d.w + 3);                        // 가장자리 선 (합친 바깥 테두리만 남는다)
   pass(paved, d => sn.get(d) ? '#5c6068' : '#3a3a3c', d => d.w - 3); // 포장면
-  // 중앙선: 방향을 정규화한 전역 위상으로 끊어 그려 같은 선 위 도로는 점선이 정확히 겹친다. 다른 방향 도로 안(교차로)은 비운다
-  g.globalAlpha = 0.7; g.strokeStyle = '#c8b060'; g.lineWidth = 4; g.lineCap = 'butt'; g.beginPath();
-  for (const d of paved) {
-    let ux = d.x2 - d.x1, uy = d.y2 - d.y1; const Ln = Math.hypot(ux, uy); if (Ln < 1) continue; ux /= Ln; uy /= Ln; if (ux < -1e-6 || (Math.abs(ux) < 1e-6 && uy < 0)) { ux = -ux; uy = -uy; }
-    const ang = Math.atan2(uy, ux), cross = paved.filter(e => { if (e === d) return false; let da = Math.abs(ang - Math.atan2(e.y2 - e.y1, e.x2 - e.x1)) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da; return da > 0.3 && !(Math.max(e.x1, e.x2) + e.w < Math.min(d.x1, d.x2) || Math.min(e.x1, e.x2) - e.w > Math.max(d.x1, d.x2) || Math.max(e.y1, e.y2) + e.w < Math.min(d.y1, d.y2) || Math.min(e.y1, e.y2) - e.w > Math.max(d.y1, d.y2)); });
-    const sx = d.x1, sy = d.y1, dirS = (d.x2 - d.x1) * ux + (d.y2 - d.y1) * uy > 0 ? 1 : -1, u0 = sx * ux + sy * uy;
-    for (let t = 0; t < Ln; ) { // t = 시작점에서 거리
-      const u = u0 + dirS * t, ph = ((u % 66) + 66) % 66, on = ph < 36, rem = dirS > 0 ? (on ? 36 - ph : 66 - ph) : (on ? ph || 36 : ph - 36 || 30), step = Math.min(Ln - t, Math.max(1, rem));
-      if (on) { const ax = sx + (d.x2 - d.x1) / Ln * t, ay = sy + (d.y2 - d.y1) / Ln * t, bx = sx + (d.x2 - d.x1) / Ln * (t + step), by = sy + (d.y2 - d.y1) / Ln * (t + step), mx = (ax + bx) / 2, my = (ay + by) / 2;
-        if (!cross.some(e => luSegNear(e, mx, my).d < e.w / 2 + 10)) { g.moveTo(ax, ay); g.lineTo(bx, by); } }
-      t += step;
+  // 노면 표시 (대한민국 기준): 중앙선 노란색 — 고속도로 · 국도는 노란 겹실선, 골목은 노란 점선 / 차선 흰 점선 / 길가장자리 흰 실선
+  //  방향을 정규화한 전역 위상으로 끊어 그려 같은 선 위 도로는 선이 정확히 이어진다. 다른 방향 도로 안(교차로)은 비운다
+  const crossOf = new Map(), crossFor = d => { let c = crossOf.get(d); if (c) return c; const ang = Math.atan2(d.y2 - d.y1, d.x2 - d.x1); c = paved.filter(e => { if (e === d) return false; let da = Math.abs(ang - Math.atan2(e.y2 - e.y1, e.x2 - e.x1)) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da; return da > 0.3 && !(Math.max(e.x1, e.x2) + e.w < Math.min(d.x1, d.x2) || Math.min(e.x1, e.x2) - e.w > Math.max(d.x1, d.x2) || Math.max(e.y1, e.y2) + e.w < Math.min(d.y1, d.y2) || Math.min(e.y1, e.y2) - e.w > Math.max(d.y1, d.y2)); }); crossOf.set(d, c); return c; };
+  const mark = (list, off, on, per) => { // off: 중심에서 수직 거리(정규화 방향 기준), on/per: 점선(per 0 = 실선)
+    for (const d of list) {
+      let ux = d.x2 - d.x1, uy = d.y2 - d.y1; const Ln = Math.hypot(ux, uy); if (Ln < 1) continue; ux /= Ln; uy /= Ln; if (ux < -1e-6 || (Math.abs(ux) < 1e-6 && uy < 0)) { ux = -ux; uy = -uy; }
+      const o = typeof off === 'function' ? off(d) : off, nx = -uy * o, ny = ux * o, cross = crossFor(d), fx = (d.x2 - d.x1) / Ln, fy = (d.y2 - d.y1) / Ln, dirS = fx * ux + fy * uy > 0 ? 1 : -1, u0 = d.x1 * ux + d.y1 * uy;
+      for (let t = 0; t < Ln; ) {
+        let step, onNow = true;
+        if (per) { const u = u0 + dirS * t, ph = ((u % per) + per) % per; onNow = ph < on; const rem = dirS > 0 ? (onNow ? on - ph : per - ph) : (onNow ? ph || on : ph - on || per - on); step = Math.min(Ln - t, Math.max(1, rem)); }
+        else step = Math.min(Ln - t, 40);
+        if (onNow) { const ax = d.x1 + fx * t + nx, ay = d.y1 + fy * t + ny, bx = d.x1 + fx * (t + step) + nx, by = d.y1 + fy * (t + step) + ny, mx = (ax + bx) / 2, my = (ay + by) / 2;
+          if (!cross.some(e => luSegNear(e, mx, my).d < e.w / 2 + 6)) { g.moveTo(ax, ay); g.lineTo(bx, by); } }
+        t += step;
+      }
     }
-  }
-  g.stroke(); g.restore();
+  };
+  const big = paved.filter(d => d.t === 'hw'), hwy = big.filter(d => d.w >= HW_W), small = paved.filter(d => d.t !== 'hw');
+  g.lineCap = 'butt';
+  g.globalAlpha = 0.85; g.strokeStyle = '#d9b43a'; g.lineWidth = 3.5; g.beginPath(); mark(big, 5, 0, 0); mark(big, -5, 0, 0); g.stroke(); // 노란 겹실선
+  g.globalAlpha = 0.7; g.lineWidth = 4; g.beginPath(); mark(small, 0, 36, 66); g.stroke();                                           // 골목 노란 점선
+  g.globalAlpha = 0.7; g.strokeStyle = '#e8e8e2'; g.lineWidth = 3; g.beginPath(); mark(hwy, d => d.w / 4 + 2, 40, 100); mark(hwy, d => -d.w / 4 - 2, 40, 100); g.stroke(); // 차선 흰 점선 (편도 2차로)
+  g.globalAlpha = 0.6; g.lineWidth = 3; g.beginPath(); mark(big, d => d.w / 2 - 9, 0, 0); mark(big, d => -d.w / 2 + 9, 0, 0); g.stroke(); // 길가장자리 흰 실선
+  g.restore();
 }
 function luDraw(g, d, snow) {
   g.save();
@@ -407,16 +569,46 @@ function luDraw(g, d, snow) {
     if (st) { g.globalAlpha = 0.7; g.strokeStyle = '#c8b060'; g.lineWidth = 4; g.setLineDash([36, 30]); g.beginPath(); g.moveTo(d.x1, d.y1); g.lineTo(d.x2, d.y2); g.stroke(); g.setLineDash([]);
       g.globalAlpha = 0.25; g.strokeStyle = '#000'; g.lineWidth = 2; for (const s of [-1, 1]) { const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1) || 1, nx = -(d.y2 - d.y1) / L * s * d.w / 2, ny = (d.x2 - d.x1) / L * s * d.w / 2; g.beginPath(); g.moveTo(d.x1 + nx, d.y1 + ny); g.lineTo(d.x2 + nx, d.y2 + ny); g.stroke(); } }
     else { g.globalAlpha = 0.35; g.strokeStyle = '#3e3020'; g.lineWidth = 6; const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1) || 1, nx = -(d.y2 - d.y1) / L * d.w * 0.22, ny = (d.x2 - d.x1) / L * d.w * 0.22; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(d.x1 + nx * s, d.y1 + ny * s); g.lineTo(d.x2 + nx * s, d.y2 + ny * s); g.stroke(); } } // 바퀴 자국
+  } else if (d.t === 'soil') { // 경작지 바닥: 물 · 도시를 뺀 칸만 — 밭 사이 두렁 · 길섶까지 같은 흙
+    const r = mulberry32(d.s); g.globalAlpha = 0.92; g.fillStyle = snow ? '#a2a6a8' : '#54452f';
+    for (const [x0, y0, x1] of d.runs) g.fillRect(x0, y0, x1 - x0, 100);
+    g.globalAlpha = 0.18; for (let k = 0; k < 90; k++) { const q = d.runs[(r() * d.runs.length) | 0], px = q[0] + r() * (q[2] - q[0]), py = q[1] + r() * 100; g.fillStyle = r() < 0.5 ? '#2e2418' : '#7a6646'; g.beginPath(); g.ellipse(px, py, 20 + r() * 40, 8 + r() * 16, r() * 3, 0, TAU); g.fill(); }
+  } else if (d.t === 'trees') { // 방풍림
+    for (const [x, y, rr] of d.pts) { g.globalAlpha = 0.35; g.fillStyle = '#000'; g.beginPath(); g.arc(x + 6, y + 8, rr + 2, 0, TAU); g.fill(); }
+    for (const [x, y, rr] of d.pts) { g.globalAlpha = 1; g.fillStyle = snow ? '#7e9088' : '#2c4222'; g.beginPath(); g.arc(x, y, rr + 2, 0, TAU); g.fill(); g.fillStyle = snow ? '#c8d4d0' : '#3e5a2c'; g.beginPath(); g.arc(x - 2, y - 3, rr * 0.75, 0, TAU); g.fill(); g.fillStyle = snow ? '#eef2f0' : '#557a3a'; g.beginPath(); g.arc(x - 4, y - 6, rr * 0.35, 0, TAU); g.fill(); }
+  } else if (d.t === 'canal') { // 용수로
+    for (const [x0, x1] of d.runs) { g.globalAlpha = 1; g.fillStyle = '#3a2e20'; g.fillRect(x0, d.cy - 9, x1 - x0, 18); g.fillStyle = snow ? '#c8dce4' : '#3a6a7a'; g.fillRect(x0, d.cy - 6, x1 - x0, 12); g.globalAlpha = 0.5; g.fillStyle = '#9ad0e0'; for (let xx = x0 + 10; xx < x1 - 20; xx += 46) g.fillRect(xx, d.cy - 3, 18, 2); }
+  } else if (d.t === 'farmyard') { // 농가 마당: 다진 흙 · 건초 더미 · 울타리
+    const r = mulberry32(d.s), x = d.x - d.w / 2, y = d.y - d.h / 2;
+    g.globalAlpha = 0.95; g.fillStyle = snow ? '#b0b2b0' : '#7a6448'; g.fillRect(x, y, d.w, d.h);
+    g.globalAlpha = 0.25; for (let k = 0; k < 14; k++) { g.fillStyle = r() < 0.5 ? '#3e3020' : '#9a8460'; g.beginPath(); g.ellipse(x + r() * d.w, y + r() * d.h, 14 + r() * 24, 6 + r() * 10, r() * 3, 0, TAU); g.fill(); }
+    for (let k = 0; k < 4; k++) { const hx = x + d.w - 30 - (k % 2) * 34, hy = y + d.h - 40 - ((k / 2) | 0) * 34; g.globalAlpha = 0.4; g.fillStyle = '#000'; g.beginPath(); g.arc(hx + 4, hy + 5, 15, 0, TAU); g.fill(); g.globalAlpha = 1; g.fillStyle = snow ? '#e4e0d0' : '#c8a84a'; g.beginPath(); g.arc(hx, hy, 14, 0, TAU); g.fill(); g.strokeStyle = '#8a6e2a'; g.lineWidth = 2; g.beginPath(); g.arc(hx, hy, 8, 0, TAU); g.stroke(); }
+    g.globalAlpha = 0.9; g.strokeStyle = '#4a3622'; g.lineWidth = 4; g.strokeRect(x, y, d.w, d.h); g.fillStyle = '#4a3622'; for (let xx = x; xx <= x + d.w; xx += 40) { g.fillRect(xx - 3, y - 3, 6, 6); g.fillRect(xx - 3, y + d.h - 3, 6, 6); }
   } else if (d.t === 'field') {
-    const C = LU_CROP[d.crop] || LU_CROP.veg, r = mulberry32(d.s), x = d.x - d.w / 2, y = d.y - d.h / 2;
-    g.fillStyle = snow ? '#9aa0a0' : C[0]; g.globalAlpha = 0.9; g.fillRect(x, y, d.w, d.h);
-    g.globalAlpha = 0.6;
-    if (d.crop === 'orchard') { for (let yy = y + 30; yy < y + d.h - 20; yy += 54) for (let xx = x + 30; xx < x + d.w - 20; xx += 54) { g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.arc(xx + 4, yy + 5, 17, 0, TAU); g.fill(); g.fillStyle = C[1 + ((r() * 2) | 0)]; g.beginPath(); g.arc(xx, yy, 16 + r() * 4, 0, TAU); g.fill(); } }
-    else if (d.crop === 'paddy') { g.fillStyle = 'rgba(120,170,180,0.35)'; g.fillRect(x + 8, y + 8, d.w - 16, d.h - 16); g.strokeStyle = '#4a3a26'; g.lineWidth = 7; g.globalAlpha = 0.8; g.strokeRect(x + 3, y + 3, d.w - 6, d.h - 6); g.fillStyle = C[1]; g.globalAlpha = 0.7; for (let yy = y + 20; yy < y + d.h - 12; yy += 22) for (let xx = x + 18; xx < x + d.w - 12; xx += 22) g.fillRect(xx, yy, 4, 7); }
-    else { g.strokeStyle = C[d.crop === 'dry' ? 2 : 1]; g.lineWidth = d.crop === 'grain' ? 5 : 9; const vert = d.rot ? 0 : 1; if (vert) for (let xx = x + 12; xx < x + d.w - 6; xx += 18) { g.beginPath(); g.moveTo(xx, y + 6); g.lineTo(xx, y + d.h - 6); g.stroke(); } else for (let yy = y + 12; yy < y + d.h - 6; yy += 18) { g.beginPath(); g.moveTo(x + 6, yy); g.lineTo(x + d.w - 6, yy); g.stroke(); }
-      if (d.crop !== 'grain') { g.fillStyle = C[2]; for (let k = 0; k < d.w * d.h / 2600; k++) { g.beginPath(); g.arc(x + 8 + r() * (d.w - 16), y + 8 + r() * (d.h - 16), 3 + r() * 4, 0, TAU); g.fill(); } } }
-    // 울타리 · 두렁
-    g.globalAlpha = 0.85; g.strokeStyle = '#3a2c1c'; g.lineWidth = 3; g.setLineDash([14, 8]); g.strokeRect(x, y, d.w, d.h); g.setLineDash([]);
+    const C = LU_CROP[d.crop] || LU_CROP.veg, r = mulberry32(d.s), x = d.x - d.w / 2, y = d.y - d.h / 2, W = d.w, H = d.h;
+    // 바탕 (길이 방향으로 살짝 짙어졌다 옅어지는 색)
+    g.globalAlpha = 1; const gr = g.createLinearGradient(x, y, x, y + H); gr.addColorStop(0, snow ? '#a8aeae' : C[0]); gr.addColorStop(0.5, snow ? '#b6bcbc' : C[1]); gr.addColorStop(1, snow ? '#a0a6a6' : C[0]); g.fillStyle = gr; g.fillRect(x, y, W, H);
+    if (d.crop === 'grain') { // 밀 · 보리: 촘촘한 이랑 + 바람 자국
+      g.globalAlpha = 0.45; g.strokeStyle = snow ? '#8e9494' : C[2]; g.lineWidth = 2; g.beginPath(); for (let xx = x + 6; xx < x + W - 3; xx += 9) { g.moveTo(xx, y + 4); g.lineTo(xx, y + H - 4); } g.stroke();
+      g.globalAlpha = 0.16; g.fillStyle = '#f0e0a0'; for (let k = 0; k < W * H / 30000; k++) { g.beginPath(); g.ellipse(x + 30 + r() * (W - 60), y + 30 + r() * (H - 60), 30 + r() * 50, 10 + r() * 14, 0.4, 0, TAU); g.fill(); }
+    } else if (d.crop === 'veg') { // 채소: 고랑 + 줄마다 포기
+      g.globalAlpha = 0.55; g.strokeStyle = '#3a2a1a'; g.lineWidth = 5; g.beginPath(); for (let xx = x + 10; xx < x + W - 4; xx += 20) { g.moveTo(xx, y + 6); g.lineTo(xx, y + H - 6); } g.stroke();
+      g.globalAlpha = 0.95; for (let xx = x + 20; xx < x + W - 8; xx += 20) for (let yy = y + 14; yy < y + H - 10; yy += 16) { g.fillStyle = snow ? '#d8e0dc' : (r() < 0.5 ? C[1] : C[2]); g.beginPath(); g.arc(xx, yy, 5 + r() * 1.5, 0, TAU); g.fill(); }
+    } else if (d.crop === 'orchard') { // 과수원: 줄 맞춘 나무 + 그늘 + 열매
+      g.globalAlpha = 0.5; g.fillStyle = '#3a2e1e'; g.fillRect(x, y, W, H);
+      for (let yy = y + 28; yy < y + H - 18; yy += 50) for (let xx = x + 28; xx < x + W - 18; xx += 50) { g.globalAlpha = 0.35; g.fillStyle = '#000'; g.beginPath(); g.arc(xx + 5, yy + 7, 18, 0, TAU); g.fill(); g.globalAlpha = 1; g.fillStyle = snow ? '#8a9a94' : C[1]; g.beginPath(); g.arc(xx, yy, 17, 0, TAU); g.fill(); g.fillStyle = snow ? '#dfe6e2' : C[2]; g.beginPath(); g.arc(xx - 4, yy - 5, 9, 0, TAU); g.fill(); if (!snow && r() < 0.6) { g.fillStyle = r() < 0.5 ? '#c8402a' : '#e0a030'; for (let f = 0; f < 3; f++) { g.beginPath(); g.arc(xx - 9 + r() * 18, yy - 9 + r() * 18, 2.2, 0, TAU); g.fill(); } } }
+    } else if (d.crop === 'paddy') { // 논: 물 + 볏모 줄 + 반사
+      g.globalAlpha = 0.85; g.fillStyle = snow ? '#c8d8de' : '#3e6670'; g.fillRect(x + 6, y + 6, W - 12, H - 12);
+      g.globalAlpha = 0.25; g.fillStyle = '#cfe8f0'; for (let k = 0; k < 4; k++) g.fillRect(x + 20 + r() * (W - 80), y + 20 + r() * (H - 40), 40 + r() * 40, 3);
+      g.globalAlpha = 0.9; g.fillStyle = snow ? '#9aa8a4' : '#6a9a4a'; for (let yy = y + 16; yy < y + H - 10; yy += 16) for (let xx = x + 14; xx < x + W - 10; xx += 16) g.fillRect(xx - 1.5, yy - 3, 3, 6);
+    } else if (d.crop === 'green') { // 비닐하우스 줄
+      for (let xx = x + 10; xx + 52 < x + W - 4; xx += 66) { g.globalAlpha = 0.35; g.fillStyle = '#000'; g.fillRect(xx + 5, y + 12, 52, H - 20); g.globalAlpha = 0.85; g.fillStyle = snow ? '#f0f4f4' : '#d6e2de'; g.fillRect(xx, y + 8, 52, H - 20); g.globalAlpha = 0.5; g.fillStyle = '#ffffff'; g.fillRect(xx + 8, y + 8, 10, H - 20); g.strokeStyle = '#8a9a94'; g.lineWidth = 1.5; g.beginPath(); for (let yy = y + 20; yy < y + H - 14; yy += 24) { g.moveTo(xx, yy); g.lineTo(xx + 52, yy); } g.stroke(); }
+    } else { // 건조 작물 · 갈아엎은 밭
+      g.globalAlpha = 0.5; for (let xx = x + 6, k = 0; xx < x + W - 3; xx += 8, k++) { g.fillStyle = k % 2 ? '#3e3222' : '#8a7652'; g.fillRect(xx, y + 4, 4, H - 8); }
+      g.globalAlpha = 0.8; g.fillStyle = snow ? '#c0c4c4' : C[2]; for (let k = 0; k < W * H / 3500; k++) { g.beginPath(); g.arc(x + 8 + r() * (W - 16), y + 8 + r() * (H - 16), 2 + r() * 3, 0, TAU); g.fill(); }
+    }
+    // 두렁 (흙둑) — 점선 울타리 대신
+    g.globalAlpha = 0.9; g.strokeStyle = snow ? '#b8bcbc' : '#6a5438'; g.lineWidth = 6; g.strokeRect(x - 2, y - 2, W + 4, H + 4); g.globalAlpha = 0.35; g.strokeStyle = '#2a2014'; g.lineWidth = 1.5; g.strokeRect(x + 1, y + 1, W - 2, H - 2);
   } else if (d.t === 'yard') {
     const r = mulberry32(d.s), x = d.x - d.w / 2, y = d.y - d.h / 2;
     g.fillStyle = snow ? '#7e848a' : '#57544e'; g.globalAlpha = 0.92; g.fillRect(x, y, d.w, d.h);
@@ -428,11 +620,53 @@ function luDraw(g, d, snow) {
     g.globalAlpha = 0.9; g.fillStyle = snow ? '#9aa4a8' : '#3c4e2c'; g.fillRect(x, y, d.w, d.h);
     g.strokeStyle = '#7a7466'; g.lineWidth = 16; g.globalAlpha = 0.8; g.beginPath(); g.moveTo(x, d.y); g.lineTo(x + d.w, d.y); g.moveTo(d.x, y); g.lineTo(d.x, y + d.h); g.stroke();
     for (let k = 0; k < 10; k++) { const px = x + 30 + r() * (d.w - 60), py = y + 30 + r() * (d.h - 60); if (Math.abs(px - d.x) < 24 || Math.abs(py - d.y) < 24) continue; g.globalAlpha = 0.35; g.fillStyle = '#000'; g.beginPath(); g.arc(px + 5, py + 6, 22, 0, TAU); g.fill(); g.globalAlpha = 0.85; g.fillStyle = r() < 0.5 ? '#2e4422' : '#3e5a2a'; g.beginPath(); g.arc(px, py, 20 + r() * 6, 0, TAU); g.fill(); }
-  } else if (d.t === 'pit') {
-    const r = mulberry32(d.s), cols = d.crystal ? ['#6a7090', '#56607e', '#44506c', '#323c58', '#26304a'] : ['#6a5a48', '#58493a', '#47392d', '#372c22', '#2a2119'];
-    for (let k = 0; k < 5; k++) { const f = 1 - k * 0.18; g.globalAlpha = 0.95; g.fillStyle = cols[k]; g.beginPath(); g.ellipse(d.x, d.y + k * 6, d.w / 2 * f, d.h / 2 * f, 0, 0, TAU); g.fill(); g.globalAlpha = 0.4; g.strokeStyle = d.crystal ? '#a8b8e0' : '#8a7458'; g.lineWidth = 3; g.stroke(); }
-    if (d.crystal) { g.globalAlpha = 0.8; for (let k = 0; k < 14; k++) { const a = r() * TAU, rr = r() * 0.55; g.fillStyle = r() < 0.5 ? '#9fd8ff' : '#c4a8ff'; const x = d.x + Math.cos(a) * d.w / 2 * rr, y = d.y + Math.sin(a) * d.h / 2 * rr; g.beginPath(); g.moveTo(x, y - 12); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.fill(); } }
-    g.globalAlpha = 0.5; g.fillStyle = '#1a1410'; g.beginPath(); g.ellipse(d.x, d.y + 30, d.w * 0.09, d.h * 0.08, 0, 0, TAU); g.fill(); // 갱구
+  } else if (d.t === 'pit') { // 노천 광산: 계단식 벤치 · 나선형 운반로 · 바닥 물웅덩이 · 덤프트럭 · 굴착기
+    const r = mulberry32(d.s), cols = d.crystal ? ['#6a7090', '#5e6686', '#525a7a', '#464e6e', '#3a4262', '#2e3656'] : ['#7a6a54', '#6c5c48', '#5e4f3d', '#504233', '#43362a', '#362b21'], N = cols.length, rx = d.w / 2, ry = d.h / 2;
+    g.globalAlpha = 0.5; g.fillStyle = '#2a2218'; g.beginPath(); g.ellipse(d.x + 10, d.y + 14, rx + 16, ry + 14, 0, 0, TAU); g.fill();
+    for (let k = 0; k < N; k++) { const f = 1 - k * 0.15, cy = d.y + k * 8; g.globalAlpha = 1; g.fillStyle = cols[k]; g.beginPath(); g.ellipse(d.x, cy, rx * f, ry * f, 0, 0, TAU); g.fill();
+      g.globalAlpha = 0.55; g.strokeStyle = d.crystal ? '#b8c8f0' : '#9a8466'; g.lineWidth = 4; g.beginPath(); g.ellipse(d.x, cy - 2, rx * f - 2, ry * f - 2, 0, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); // 벤치 윗면 빛
+      g.globalAlpha = 0.35; g.strokeStyle = '#1a140e'; g.lineWidth = 3; g.beginPath(); g.ellipse(d.x, cy + 2, rx * f, ry * f, 0, Math.PI * 0.05, Math.PI * 0.95); g.stroke();
+      g.globalAlpha = 0.22; g.fillStyle = '#1e1810'; for (let q = 0; q < 10; q++) { const a = r() * TAU; g.beginPath(); g.ellipse(d.x + Math.cos(a) * rx * f * 0.92, cy + Math.sin(a) * ry * f * 0.92, 6 + r() * 8, 3 + r() * 4, a, 0, TAU); g.fill(); } }
+    // 나선형 운반로 (가장자리에서 바닥까지 감겨 내려간다)
+    g.globalAlpha = 0.85; g.strokeStyle = d.crystal ? '#8a92b4' : '#9a8668'; g.lineWidth = 20; g.lineCap = 'round'; g.beginPath();
+    const a0 = r() * TAU; for (let t = 0; t <= 1.001; t += 0.02) { const f = 1 - t * 0.78, a = a0 + t * Math.PI * 2.6, x = d.x + Math.cos(a) * rx * f * 0.93, y = d.y + t * N * 8 + Math.sin(a) * ry * f * 0.93; t ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+    g.globalAlpha = 0.35; g.strokeStyle = '#2a2016'; g.lineWidth = 3; g.setLineDash([10, 10]); g.stroke(); g.setLineDash([]);
+    // 바닥: 고인 물
+    g.globalAlpha = 0.85; g.fillStyle = d.crystal ? '#5a8ab8' : '#3e5a5a'; g.beginPath(); g.ellipse(d.x + rx * 0.05, d.y + N * 8, rx * 0.16, ry * 0.14, 0, 0, TAU); g.fill(); g.globalAlpha = 0.35; g.fillStyle = '#cfe8f0'; g.fillRect(d.x - rx * 0.06, d.y + N * 8 - 4, rx * 0.12, 3);
+    if (d.crystal) { g.globalAlpha = 0.85; for (let k = 0; k < 16; k++) { const a = r() * TAU, rr = 0.3 + r() * 0.5; g.fillStyle = r() < 0.5 ? '#9fd8ff' : '#c4a8ff'; const x = d.x + Math.cos(a) * rx * rr, y = d.y + Math.sin(a) * ry * rr; g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x + 7, y); g.lineTo(x, y + 7); g.lineTo(x - 7, y); g.closePath(); g.fill(); } }
+    // 덤프트럭 · 굴착기
+    for (let k = 0; k < 3; k++) { const t = 0.2 + k * 0.28, f = 1 - t * 0.78, a = a0 + t * Math.PI * 2.6, x = d.x + Math.cos(a) * rx * f * 0.93, y = d.y + t * N * 8 + Math.sin(a) * ry * f * 0.93; g.save(); g.translate(x, y); g.rotate(a + Math.PI / 2); g.globalAlpha = 0.4; g.fillStyle = '#000'; g.fillRect(-15, -9, 34, 22); g.globalAlpha = 1; g.fillStyle = '#d8a020'; g.fillRect(-18, -11, 26, 22); g.fillStyle = '#6a5a3a'; g.fillRect(-15, -8, 20, 16); g.fillStyle = '#c89018'; g.fillRect(9, -9, 10, 18); g.fillStyle = '#2a3a4a'; g.fillRect(12, -6, 5, 12); g.restore(); }
+    { const x = d.x - rx * 0.12, y = d.y + N * 8 - ry * 0.12; g.globalAlpha = 1; g.fillStyle = '#e0a828'; g.fillRect(x - 14, y - 12, 28, 24); g.fillStyle = '#2a2a2a'; g.fillRect(x - 18, y - 14, 36, 5); g.fillRect(x - 18, y + 9, 36, 5); g.strokeStyle = '#c89018'; g.lineWidth = 6; g.beginPath(); g.moveTo(x + 6, y); g.lineTo(x + 34, y - 18); g.lineTo(x + 48, y - 4); g.stroke(); g.fillStyle = '#5a5a5a'; g.fillRect(x + 42, y - 8, 12, 12); }
+  } else if (d.t === 'conveyor') { // 벨트 컨베이어 (받침대 + 벨트 + 광석)
+    const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1), a = Math.atan2(d.y2 - d.y1, d.x2 - d.x1); g.save(); g.translate(d.x1, d.y1); g.rotate(a);
+    g.globalAlpha = 0.4; g.fillStyle = '#000'; g.fillRect(6, -6, L, 26); g.globalAlpha = 1; g.fillStyle = '#4a4a4e'; for (let x = 10; x < L; x += 60) g.fillRect(x, -16, 8, 32);
+    g.fillStyle = '#6a6e74'; g.fillRect(0, -11, L, 22); g.fillStyle = '#2a2a2c'; g.fillRect(0, -7, L, 14); g.fillStyle = snow ? '#c8ccd0' : '#7a6248'; for (let x = 8; x < L - 8; x += 22) g.fillRect(x, -4, 12, 8); g.restore();
+  } else if (d.t === 'ore') { // 광석 더미 (원뿔)
+    const gr = g.createRadialGradient(d.x - d.w * 0.15, d.y - d.h * 0.15, 4, d.x, d.y, d.w / 2); gr.addColorStop(0, d.col ? '#a8b8e8' : '#9a8a6a'); gr.addColorStop(1, d.col ? '#46507a' : '#4a3e2c');
+    g.globalAlpha = 0.4; g.fillStyle = '#000'; g.beginPath(); g.arc(d.x + 8, d.y + 10, d.w / 2, 0, TAU); g.fill(); g.globalAlpha = 1; g.fillStyle = gr; g.beginPath(); g.arc(d.x, d.y, d.w / 2, 0, TAU); g.fill();
+  } else if (d.t === 'pond') { // 침전지(광미 댐): 흙둑 + 탁한 물
+    const x = d.x - d.w / 2, y = d.y - d.h / 2; g.globalAlpha = 1; g.fillStyle = '#5a4a36'; g.beginPath(); g.roundRect(x, y, d.w, d.h, 60); g.fill(); g.fillStyle = snow ? '#c8d8de' : '#7a8a6a'; g.beginPath(); g.roundRect(x + 22, y + 22, d.w - 44, d.h - 44, 44); g.fill(); g.globalAlpha = 0.35; g.fillStyle = '#c8d0a0'; g.beginPath(); g.roundRect(x + 40, y + d.h * 0.55, d.w * 0.5, d.h * 0.25, 30); g.fill();
+  } else if (d.t === 'containers') { // 컨테이너 야적장 (2단 쌓기)
+    const r = mulberry32(d.s), cs = ['#a8402a', '#2a5a8a', '#3a7a4a', '#c88a2a', '#6a6e74', '#8a2a3a'], x0 = d.x - d.w / 2, y0 = d.y - d.h / 2;
+    g.globalAlpha = 1; for (let row = 0; row < 2; row++) for (let x = x0; x + 120 <= x0 + d.w; x += 128) { if (r() < 0.12) continue; const y = y0 + row * 72, col = cs[(r() * cs.length) | 0]; g.globalAlpha = 0.4; g.fillStyle = '#000'; g.fillRect(x + 5, y + 7, 120, 60); g.globalAlpha = 1; g.fillStyle = col; g.fillRect(x, y, 120, 60); g.fillStyle = 'rgba(0,0,0,0.22)'; for (let k = 6; k < 120; k += 10) g.fillRect(x + k, y + 3, 3, 54); g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(x, y, 120, 5); if (r() < 0.4) { g.fillStyle = cs[(r() * cs.length) | 0]; g.fillRect(x + 4, y + 4, 112, 52); g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(x + 4, y + 4, 112, 6); } }
+  } else if (d.t === 'stack') { // 굴뚝 (적백 줄무늬 꼭대기 + 연기)
+    const R = d.w / 2; g.globalAlpha = 0.45; g.fillStyle = '#000'; g.beginPath(); g.ellipse(d.x + R * 1.6, d.y + R * 1.2, R * 2.2, R * 0.9, 0.5, 0, TAU); g.fill();
+    g.globalAlpha = 1; g.fillStyle = '#8a8a86'; g.beginPath(); g.arc(d.x, d.y, R, 0, TAU); g.fill(); g.strokeStyle = '#c8302a'; g.lineWidth = R * 0.35; g.beginPath(); g.arc(d.x, d.y, R * 0.8, 0, TAU); g.stroke(); g.strokeStyle = '#e8e8e4'; g.lineWidth = R * 0.18; g.beginPath(); g.arc(d.x, d.y, R * 0.55, 0, TAU); g.stroke(); g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(d.x, d.y, R * 0.42, 0, TAU); g.fill();
+    g.globalAlpha = 0.18; g.fillStyle = '#d8d8d8'; for (let k = 1; k < 5; k++) { g.beginPath(); g.arc(d.x + k * R * 0.9, d.y - k * R * 0.5, R * (0.5 + k * 0.25), 0, TAU); g.fill(); }
+  } else if (d.t === 'cooling') { // 냉각탑 (쌍곡면 — 위에서 본 둥근 테 + 안쪽 그늘 + 수증기)
+    const R = d.w / 2; g.globalAlpha = 0.45; g.fillStyle = '#000'; g.beginPath(); g.arc(d.x + 18, d.y + 22, R, 0, TAU); g.fill();
+    const gr = g.createRadialGradient(d.x - R * 0.3, d.y - R * 0.3, R * 0.2, d.x, d.y, R); gr.addColorStop(0, '#d8d6d0'); gr.addColorStop(1, '#8a8882'); g.globalAlpha = 1; g.fillStyle = gr; g.beginPath(); g.arc(d.x, d.y, R, 0, TAU); g.fill();
+    g.fillStyle = '#3a3a3c'; g.beginPath(); g.arc(d.x, d.y, R * 0.74, 0, TAU); g.fill(); g.fillStyle = '#26282a'; g.beginPath(); g.arc(d.x + R * 0.1, d.y + R * 0.1, R * 0.6, 0, TAU); g.fill();
+    g.globalAlpha = 0.28; g.fillStyle = '#f4f6f8'; for (let k = 0; k < 7; k++) { const a = k * 0.9; g.beginPath(); g.arc(d.x + Math.cos(a) * R * 0.3, d.y + Math.sin(a) * R * 0.3, R * 0.45, 0, TAU); g.fill(); }
+  } else if (d.t === 'switch') { // 변전소(개폐소): 자갈 바닥 + 변압기 줄 + 철골 + 전선
+    const r = mulberry32(d.s), x0 = d.x - d.w / 2, y0 = d.y - d.h / 2; g.globalAlpha = 1; g.fillStyle = '#7a7a74'; g.fillRect(x0, y0, d.w, d.h); g.globalAlpha = 0.3; g.fillStyle = '#4a4a46'; for (let k = 0; k < 40; k++) g.fillRect(x0 + r() * d.w, y0 + r() * d.h, 4, 4);
+    g.globalAlpha = 1; for (let y = y0 + 50; y < y0 + d.h - 30; y += 90) { for (let x = x0 + 40; x < x0 + d.w - 30; x += 70) { g.fillStyle = '#4a5a52'; g.fillRect(x - 16, y - 20, 32, 40); g.fillStyle = '#6a7a72'; g.fillRect(x - 12, y - 16, 24, 6); g.fillStyle = '#c8c8c0'; for (let q = -1; q <= 1; q++) g.fillRect(x + q * 9 - 2, y - 26, 4, 8); } g.strokeStyle = '#2a2a2a'; g.lineWidth = 1.5; for (let q = -1; q <= 1; q++) { g.beginPath(); g.moveTo(x0 + 10, y - 22 + q * 9); g.lineTo(x0 + d.w - 10, y - 22 + q * 9); g.stroke(); } }
+    g.strokeStyle = '#c8b020'; g.lineWidth = 4; g.setLineDash([16, 10]); g.strokeRect(x0 + 2, y0 + 2, d.w - 4, d.h - 4); g.setLineDash([]);
+  } else if (d.t === 'coal') { // 저탄장
+    const r = mulberry32(d.s); g.globalAlpha = 1; g.fillStyle = '#1e1e20'; g.beginPath(); g.ellipse(d.x, d.y, d.w / 2, d.h / 2, 0, 0, TAU); g.fill(); g.fillStyle = '#3a3a3e'; for (let k = 0; k < 30; k++) { const a = r() * TAU, rr = r(); g.beginPath(); g.arc(d.x + Math.cos(a) * d.w / 2 * rr * 0.9, d.y + Math.sin(a) * d.h / 2 * rr * 0.9, 3 + r() * 5, 0, TAU); g.fill(); }
+  } else if (d.t === 'pylons') { // 송전탑 줄 (철탑 발판 + 전선 3가닥)
+    g.globalAlpha = 0.85; g.strokeStyle = '#2a2a2c'; g.lineWidth = 1.5; for (const q of [-14, 0, 14]) { g.beginPath(); d.pts.forEach(([x, y], k) => k ? g.lineTo(x, y + q) : g.moveTo(x, y + q)); g.stroke(); }
+    for (const [x, y] of d.pts) { g.globalAlpha = 0.35; g.fillStyle = '#000'; g.fillRect(x - 12, y - 8, 30, 30); g.globalAlpha = 1; g.strokeStyle = '#8a8c90'; g.lineWidth = 3; g.strokeRect(x - 16, y - 16, 32, 32); g.beginPath(); g.moveTo(x - 16, y - 16); g.lineTo(x + 16, y + 16); g.moveTo(x + 16, y - 16); g.lineTo(x - 16, y + 16); g.stroke(); g.fillStyle = '#6a6c70'; g.fillRect(x - 4, y - 22, 8, 44); }
   }
   g.restore();
 }

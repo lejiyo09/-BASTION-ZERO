@@ -59,6 +59,14 @@ function railStLayout(st) {
 function civLayout0(c) { return mulberry32(0xc17 + c.k * 7919)() * Math.PI / 2; }
 const railStationAt = id => railStations().find(s => s.id === id) || null;
 function railNearStationBld(x, y, r) { for (const st of railStations()) { if (Math.abs(st.x - x) > r + 1200 || Math.abs(st.y - y) > r + 1200) continue; if (d2(x, y, st.bld.x, st.bld.y) < r * r) return true; } return false; }
+// 선로망의 끝(한 구간에만 붙은 꼭짓점) = 종착역. a: 선로가 끝나는 방향
+let RAIL_TERM = null;
+function railTermini() {
+  if (RAIL_TERM) return RAIL_TERM;
+  const cnt = new Map(), key = p => Math.round(p[0]) + ',' + Math.round(p[1]);
+  for (const T of ATLAS.TRACKS) for (const [p, q] of [[T.a, T.b], [T.b, T.a]]) { const k = key(p), e = cnt.get(k); if (e) e.n++; else cnt.set(k, { n: 1, x: p[0], y: p[1], a: Math.atan2(p[1] - q[1], p[0] - q[0]) }); }
+  return (RAIL_TERM = [...cnt.values()].filter(e => e.n === 1));
+}
 // ---------- 선로 ----------
 function railDrawTracks(c, v) {
   const lo = G.cam.z * DPR < 0.55, vis = [];
@@ -83,6 +91,20 @@ function railDrawTracks(c, v) {
   c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = lo ? 6 : 9; c.beginPath(); for (const T of vis) { segs(T.a, T.b, RAIL_G, 2, 3); segs(T.a, T.b, -RAIL_G, 2, 3); } c.stroke();
   c.strokeStyle = '#4a4640'; c.lineWidth = lo ? 5 : 7; c.beginPath(); for (const T of vis) { segs(T.a, T.b, RAIL_G); segs(T.a, T.b, -RAIL_G); } c.stroke();
   if (!lo) for (const col of ['#b4aea2', '#9a7464', '#5a5650']) { c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); for (const T of vis) { const st = T.lines.map(id => S.civ.rail[id].st), cc = st.includes('ok') ? '#b4aea2' : st.includes('damaged') ? '#9a7464' : '#5a5650'; if (cc !== col) continue; segs(T.a, T.b, RAIL_G); segs(T.a, T.b, -RAIL_G); } c.stroke(); }
+  // 종착역 끝: 차막이(노랑 · 검정 줄무늬 멈춤 틀) + 흙둔덕 — 선로가 그냥 끊긴 것처럼 보이지 않게
+  for (const E of railTermini()) {
+    if (E.x < v.x0 - 300 || E.x > v.x1 + 300 || E.y < v.y0 - 300 || E.y > v.y1 + 300) continue;
+    c.save(); c.translate(E.x, E.y); c.rotate(E.a);
+    c.fillStyle = '#4a3e30'; c.beginPath(); c.ellipse(70, 0, 60, 150, 0, 0, TAU); c.fill(); // 흙둔덕
+    c.fillStyle = '#6a5a46'; c.beginPath(); c.ellipse(64, 0, 40, 126, 0, 0, TAU); c.fill();
+    for (const o of [TRK, -TRK]) {
+      c.fillStyle = '#2a2622'; c.fillRect(-40, o - RAIL_G - 10, 46, RAIL_G * 2 + 20);           // 멈춤 틀 다리
+      c.fillStyle = '#e0b020'; c.fillRect(4, o - RAIL_G - 16, 22, RAIL_G * 2 + 32);              // 노란 범퍼 판
+      c.fillStyle = '#1e1a16'; for (let k = 0; k < 4; k++) c.fillRect(4, o - RAIL_G - 16 + k * (RAIL_G * 2 + 32) / 4 + 4, 22, 6);
+      c.fillStyle = '#d83a2a'; c.beginPath(); c.arc(30, o, 7, 0, TAU); c.fill();                  // 정지 신호등
+    }
+    c.restore();
+  }
   // 파손 구간
   for (const L of ATLAS.RAILS) {
     const q = S.civ.rail[L.id];
@@ -360,8 +382,7 @@ function railLegacyStationNear(x, y, r) { for (const k in RAIL_LINES) { const L 
 const railOccupiedAtlas = railOccupied;
 railOccupied = function (x, y, r) {
   const a = railOccupiedAtlas(x, y, r); if (a) return a;
-  if (railLegacyDist(x, y) < RAIL_LEG_HALF + r) return '궤도선과 겹친다 (궤도차가 지나가는 자리)';
-  const p = railLegacyStationNear(x, y, r); if (p) return '궤도역과 겹친다';
+  // 궤도차 폐지(2026-12-22): 옛 궤도선 자리에도 지을 수 있다
   return null;
 };
 function infraBad(x, y, r, s) {

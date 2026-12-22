@@ -16,7 +16,7 @@ const ADM_ACT = {
   res: () => { matGive({ scrap: 99999, alloy: 9999, crystal: 9999, bio: 9999, parts: 999, ess: 999 }); admSay('자원 지급 (고철 · 합금 · 결정 · 시료 · 고대 부품 · 마력 정수)'); },
   ammo: () => { for (const a of AMMO_ORDER) S.inv.ammo[a] = Math.max(S.inv.ammo[a], 9999); for (const c in FA_CAL) for (const l of FA_CAL[c].loads) if (l !== 'std') S.inv.ammoX[c + ':' + l] = Math.max(S.inv.ammoX[c + ':' + l] || 0, 999); refreshAmmoHud(); admSay('모든 탄약 · 모든 구경 특수 탄종 지급'); },
   kill: () => { let n = 0; const P = S.player; for (const e of G.enemies) if (!e.dead && d2(e.x, e.y, P.x, P.y) < 2500 * 2500) { hurtEnemy(e, 1e9, 'phys', 'p', { sx: P.x, sy: P.y }); n++; } admSay(`주변 적 ${n}마리 처치`); },
-  reveal: () => { forSectors((m, i) => revealSector(i)); S.atlasKnown = S.atlasKnown || {}; for (const c of ATLAS.CITIES) S.atlasKnown[c.id] = 1; admSay('전 지도 공개'); },
+  reveal: () => { S.fogAll = 1; G.fogWDirty = true; G.fogDirty = true; if (typeof fogWinRedraw === 'function') fogWinRedraw(); G.mapBase = null; forSectors((m, i) => revealSector(i)); S.atlasKnown = S.atlasKnown || {}; for (const c of ATLAS.CITIES) S.atlasKnown[c.id] = 1; admSay('전 지도 공개'); },
   research: () => {
     const R = S.research; let n = 0;
     for (const id in RESEARCH) { const D = RESEARCH[id]; if (D.tech) continue; if (D.bpStruct) { S.unlocks[D.bpStruct] = true; continue; } if (!R.done[id]) { R.done[id] = true; researchUnlockFx(id, true); n++; } }

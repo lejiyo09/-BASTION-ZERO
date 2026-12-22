@@ -412,7 +412,7 @@ function render(rdt, cg) {
   // 정적 장애물: 균열·건물 (지면 높이)
   obs = OBST.grid.query((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, Math.max(v.x1 - v.x0, v.y1 - v.y0) / 2 + 260, G.tmp3 || (G.tmp3 = []));
   for (const o of obs) {
-    if (o.c) { if (o.kind !== 'chasm' || o.x + o.r * 1.3 < v.x0 || o.x - o.r * 1.3 > v.x1 || o.y + o.r * 1.3 < v.y0 || o.y - o.r * 1.3 > v.y1) continue; spr(c, SPR.ob.chasm[o.seed % 3], o.x, o.y, (o.seed % 628) / 100, o.r / 80); if (o.seal) { c.strokeStyle = `rgba(194,122,255,${0.4 + Math.sin(G.t * 3 + o.x) * 0.2})`; c.lineWidth = 3; c.beginPath(); c.arc(o.x, o.y, o.r * 0.7, 0, TAU); c.stroke(); } continue; }
+    if (o.c) { if (o.kind !== 'chasm' || o.x + o.r * 1.3 < v.x0 || o.x - o.r * 1.3 > v.x1 || o.y + o.r * 1.3 < v.y0 || o.y - o.r * 1.3 > v.y1) continue; c.fillStyle = 'rgba(4,2,8,0.55)'; c.beginPath(); c.arc(o.x, o.y, o.r, 0, TAU); c.fill(); c.strokeStyle = 'rgba(230,200,160,0.35)'; c.lineWidth = 5; c.setLineDash([18, 12]); c.stroke(); c.setLineDash([]); /* 협곡 가장자리: 지나갈 수 없는 곳이 눈에 보이게 (어두운 지면 위 '투명벽' 방지) */ spr(c, SPR.ob.chasm[o.seed % 3], o.x, o.y, (o.seed % 628) / 100, o.r / 80); if (o.seal) { c.strokeStyle = `rgba(194,122,255,${0.4 + Math.sin(G.t * 3 + o.x) * 0.2})`; c.lineWidth = 3; c.beginPath(); c.arc(o.x, o.y, o.r * 0.7, 0, TAU); c.stroke(); } continue; }
     if (o.kind !== 'bldg') continue; // 진입 가능한 건물 · 실내 벽은 따로 그린다
     if (o.x + o.w / 2 < v.x0 || o.x - o.w / 2 > v.x1 || o.y + o.h / 2 < v.y0 || o.y - o.h / 2 > v.y1) continue;
     c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(o.x - o.w / 2 + 10, o.y - o.h / 2 + 14, o.w, o.h);

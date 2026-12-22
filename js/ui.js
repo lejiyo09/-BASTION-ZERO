@@ -258,7 +258,7 @@ function mapBase() {
 // 세계 안개 (영토당 1px): 조금이라도 밝힌 영토는 투명
 function fogWorldCanvas() {
   if (!G.fogWc) { G.fogWc = document.createElement('canvas'); G.fogWc.width = G.fogWc.height = GW; G.fogWDirty = true; }
-  if (G.fogWDirty) { const g = G.fogWc.getContext('2d'); g.fillStyle = 'rgba(8,6,10,0.78)'; g.clearRect(0, 0, GW, GW); g.fillRect(0, 0, GW, GW); for (const k of G.fogS.keys()) g.clearRect(k % GW, (k / GW) | 0, 1, 1); G.fogWDirty = false; }
+  if (G.fogWDirty) { const g = G.fogWc.getContext('2d'); g.fillStyle = 'rgba(8,6,10,0.78)'; g.clearRect(0, 0, GW, GW); if (!S.fogAll) g.fillRect(0, 0, GW, GW); for (const k of G.fogS.keys()) g.clearRect(k % GW, (k / GW) | 0, 1, 1); G.fogWDirty = false; }
   return G.fogWc;
 }
 // 보이는 영역 안의 상태가 있는 영토만 돈다 (창이 작으면 격자, 크면 저장소)
@@ -339,7 +339,7 @@ function drawWorldMapTo(g, W, opt) {
 }
 // 아틀라스 층: 권역 이름 · 도시 · 철도 · 항로 · 주요 지점
 function drawAtlasOnMap(g, sc, tier, big, R) {
-  const known = c => G.fogS.has(sectorIdx(c.x, c.y)) || (S.atlasKnown && S.atlasKnown[c.id]);
+  const known = c => S.fogAll || G.fogS.has(sectorIdx(c.x, c.y)) || (S.atlasKnown && S.atlasKnown[c.id]);
   // 간선 도로 (회색) — 철도 아래에 그린다
   if (tier <= 2 && typeof luHighways === 'function') { const H = luHighways(); g.strokeStyle = tier === 0 ? 'rgba(170,170,165,0.45)' : 'rgba(190,190,180,0.7)'; g.lineWidth = tier === 0 ? 1 : tier === 1 ? 1.6 : 2.6; g.beginPath(); for (const s of H.segs) { g.moveTo(s.x1 * sc, s.y1 * sc); g.lineTo(s.x2 * sc, s.y2 * sc); } g.stroke(); }
   // 철도: 정상(노랑) · 손상(주황 점선) · 운행 중지(회색)
@@ -891,8 +891,25 @@ function renderColony() {
 
 // ---------- 버전 · 패치 노트 (일시 정지 화면 아래) ----------
 // GAME_VER 는 sw.js VERSION('bz-' + GAME_VER)과 같이 올린다.
-const GAME_VER = '2026-12-22b1';
+const GAME_VER = '2026-12-22c1';
 const PATCH_NOTES = [
+  { v: '2026-12-22c1', items: [
+    '열차 대기 삭제: 승차권을 사면 그 자리에서 바로 열차가 서고, 타는 즉시 출발 — 중간 정차 없이 목적지(환승역)까지 한 구간 최대 2분 30초, 환승도 기다리지 않음. 시간표 · 빠른 대기 없음',
+    '레거시 궤도차 · 궤도역 폐지 — 옛 북부 · 남부 궤도선은 그리지 않고, 그 자리에도 거점 · 시설을 지을 수 있음 (지형 · 기지 위치는 그대로, 저장 기록 보존)',
+    '농지 다듬기: 영토 바닥 전체가 경작지 흙, 밭은 두렁만 사이에 두고 빈틈없이 붙은 필지 — 밀밭(바람 자국) · 채소 고랑 · 열매 달린 과수원 · 물 댄 논 · 비닐하우스 · 갈아엎은 밭, 같은 작물이 여러 필지로 이어짐',
+    '농지에 방풍림 · 용수로 · 농가 마당(사일로 · 건초 더미 · 울타리) 추가, 농지대 안의 빈 영토 줄임',
+    '한국식 도로망: 고속도로(큰 도시 · 주요 역을 잇는 간선, 4차로) → 국도(역 마을 · 면 소재지끼리) → 지방도 계층, 산 · 물을 돌아가는 곡선 경로 · 같은 구간은 한 도로로 합침',
+    '도로 표시: 고속도로 · 국도 노란 중앙 복선 · 흰 가장자리 실선 · 고속도로 흰 차선 점선, 마을 길 노란 중앙 점선 — 교차로 안에는 선을 긋지 않음',
+    '막다른 길 정리: 아무 데도 이어지지 않는 길 토막은 잘라내고, 간선과 나란히 달리는 마을 길은 두지 않음 · 교외 · 마을 · 광산이 도심 · 간선 도로와 이어지게 연결로 보강',
+    '새 지역: 산업단지(울타리 친 공장 부지 · 탱크 · 컨테이너 · 굴뚝) · 해안 발전소 지대(냉각탑 · 굴뚝 · 변전소 · 석탄 야적장 · 송전탑)',
+    '광산 다듬기: 노천 구덩이 계단식 벽 · 나선형 운반로 · 덤프트럭 · 굴착기 · 컨베이어 · 광석 더미 · 침전지',
+    '항구 다듬기: 콘크리트 안벽 · 갠트리 크레인 · 컨테이너 야적장 · 방현재 · 계선주 · 조명 달린 잔교 · T자 접안 머리 · 방파제와 등대(물 위에만) · 정박한 어선',
+    '선로 끝(종착역 너머)에 차막이(흙둔덕 · 범퍼 · 빨간 등)',
+    '역이 도로를 덮지 않게: 고속도로 · 국도 · 마을 길이 역사 · 승강장 · 역 광장 위를 지나지 않음',
+    '투명벽 수정: 도시 대로 · 간선 도로 · 철로가 물 칸 위로 그려진 곳은 다리처럼 지나갈 수 있음 (길은 보이는데 막히던 곳) · 협곡 가장자리를 어둡게 · 점선 테두리로 표시',
+    '관리자 「전 지도 공개」가 옛 블록만 밝히던 것 수정 — 1,000 km 세계 전체를 밝힘 (관리자 저장 슬롯에만 기록)',
+    '도로망 생성 시간 단축 (약 1.7초 → 1초 미만)',
+  ] },
   { v: '2026-12-22b1', items: [
     '농지 확대: 3×3 영토 단위로 이어진 농지대 + 도시마다 교외 바깥 12 km 근교 농지대 — 농로가 공용 차선 위 격자로 이웃 농지와 이어지고, 영토 전체를 반듯한 밭(밀 · 채소 · 과수원 · 논 · 건조 작물)으로 채움 · 농지 영토 약 1.8배',
     '광산 확대: 3×3 영토 단위 광산 지구 · 노천 구덩이 더 크게(최대 두 개) · 선광 부지 · 운반로 · 폐석 더미 · 광산 영토 약 2.9배',

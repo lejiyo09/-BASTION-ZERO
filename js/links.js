@@ -106,15 +106,11 @@ function updateLinks(dt) {
   if (!S.rails) railNormalize();
   const P = S.player; if (G.ib || G.dg || G.up) return;
   G.linkT = (G.linkT || 0) - dt; if (G.linkT > 0) return; G.linkT = 0.5;
-  for (const p of G.poi) if (p.k === 'rail' && !S.rails[p.id] && d2(p.x, p.y, P.x, P.y) < 420 * 420) {
-    S.rails[p.id] = true;
-    const L = RAIL_LINES[p.line];
-    logEvent(`궤도역 발견: ${L.name} ${L.nm[p.idx]} — 발견한 다른 역으로 궤도차를 탈 수 있다.`, 'good');
-    saveGame(true);
-  }
+  // 레거시 궤도차 · 궤도역은 2026-12-22 폐지 (철도망 열차로 대신한다). 저장의 S.rails 기록은 지우지 않고 그대로 둔다.
   if (!S.onRoadSeen && onRoad(P.x, P.y)) { S.onRoadSeen = true; notify('옛 간선 도로 — 도로 위에서는 이동 속도 +25%, 요새는 +30%.', 'info'); }
 }
 function linkInteracts(cand) {
+  return; // 궤도차 폐지 (2026-12-22)
   if (!S.rails) return;
   for (const p of G.poi) if (p.k === 'rail' && S.rails[p.id]) {
     const L = RAIL_LINES[p.line], st = legacyRailStations(p.line).filter(q => q !== p); // 2026-12-22: 반대편 역을 발견하지 않아도 갈 수 있다 (도착하면 발견)
@@ -161,15 +157,15 @@ function drawLinks(c, v) {
     if (h < 0.45) { c.strokeStyle = 'rgba(15,12,10,0.6)'; c.lineWidth = 2; c.beginPath(); c.moveTo(a.x - 20, a.y - 14); c.lineTo(a.x + 6, a.y + 2); c.lineTo(a.x - 4, a.y + 18); c.stroke(); }
     if (h > 0.8) { c.fillStyle = 'rgba(20,18,16,0.6)'; c.beginPath(); c.ellipse(a.x + 20, a.y - 10, 18, 9, h * 6, 0, TAU); c.fill(); }
   }
-  // 궤도: 침목 → 레일 두 줄
-  for (const r of G.rails) {
+  // 궤도 · 궤도역: 궤도차 폐지로 그리지 않는다 (지형 생성에 쓰던 통로 자리는 그대로 — 기존 지형 · 기지 위치 보존)
+  if (false) for (const r of G.rails) {
     c.strokeStyle = 'rgba(70,60,50,0.5)'; c.lineWidth = RAIL_W; strokePoly(c, r.pts, v, 200);
     c.strokeStyle = '#4a3624'; c.lineWidth = RAIL_W - 14; c.setLineDash([10, 16]); c.lineCap = 'butt'; strokePoly(c, r.pts, v, 200); c.setLineDash([]);
     c.lineCap = 'round';
     for (const off of [-13, 13]) { c.strokeStyle = '#8a8a90'; c.lineWidth = 4; c.save(); c.translate(0, off); strokePoly(c, r.pts, v, 200); c.restore(); }
   }
   // 궤도역
-  for (const p of G.poi) if (p.k === 'rail' && p.x > v.x0 - 300 && p.x < v.x1 + 300 && p.y > v.y0 - 300 && p.y < v.y1 + 300) drawStation(c, p);
+
 }
 // 다리는 협곡(장애물) 위에 그려야 하므로 장애물 다음에 호출
 function drawBridges(c, v) {
@@ -209,10 +205,11 @@ function drawLinksOnMap(g, sc) {
   g.lineCap = 'round'; g.lineJoin = 'round';
   const poly = (pts) => { g.beginPath(); g.moveTo(pts[0].x * sc, pts[0].y * sc); for (const p of pts) g.lineTo(p.x * sc, p.y * sc); g.stroke(); };
   g.strokeStyle = 'rgba(210,190,150,0.75)'; g.lineWidth = Math.max(1.5, ROAD_W * sc * 1.3); for (const p of G.roads) poly(p);
-  g.strokeStyle = 'rgba(140,140,150,0.9)'; g.lineWidth = Math.max(1, RAIL_W * sc); g.setLineDash([3, 2]); for (const r of G.rails) poly(r.pts); g.setLineDash([]);
+  g.strokeStyle = 'rgba(140,140,150,0.9)'; g.lineWidth = Math.max(1, RAIL_W * sc); g.setLineDash([3, 2]); g.setLineDash([]);
   g.fillStyle = '#7a5a3a'; for (const b of G.bridges) g.fillRect(b.x * sc - 3, b.y * sc - 3, 6, 6);
 }
 function drawRailsOnMapLive(g, sc, R, big, vis) {
+  return; // 궤도역 표시 폐지 (2026-12-22)
   for (const p of G.poi) if (p.k === 'rail') {
     const f = S.rails && S.rails[p.id];
     if (!f && vis && !vis(p.x, p.y)) continue;

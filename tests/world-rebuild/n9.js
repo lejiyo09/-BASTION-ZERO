@@ -33,7 +33,7 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html';
   }, out.put.i);
   out.scan2 = await scan();
   ok('new sites', out.newg.water === 0 && out.newg.rail === 0 && out.newg.tot > 900);
-  ok('legacy railcar', !out.rail.before && /미발견/.test(out.rail.label || '') && out.rail.d < 400 && out.rail.after);
+  ok('legacy railcar', !out.rail.before && !/궤도/.test(out.rail.label || '')); // c1: 레거시 궤도차 폐지 — 발견 · 탑승 상호작용이 없어야 한다
   ok('migrate', out.load.n === out.put.n && out.load.o === null && out.load.oState === 'active' && out.load.siteEq && out.load.b === null && out.load.bc === null && out.load.st === null && out.load.log.length === 1);
   console.log(JSON.stringify(out, null, 1)); console.log('bad', JSON.stringify(bad)); console.log('errors', errs.length, JSON.stringify(errs.slice(0, 4))); await b.close();
 })();
