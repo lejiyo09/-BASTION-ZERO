@@ -534,10 +534,10 @@ function buildingWorldInteracts(cand) {
 function interiorInteract() {
   const ib = G.ib, P = S.player, F = ib.F, st = bldState(ib.b.id);
   let best = null, bd = 1e12;
-  const cand = (x, y, r, label, act, hold) => { const dd = d2(x, y, P.x, P.y); if (dd < r * r && dd < bd) { bd = dd; best = { x, y, label, act, hold }; } };
+  const cand = (x, y, r, label, act, hold, w) => { const dd = d2(x, y, P.x, P.y); if (dd < r * r && dd * (w || 1) < bd) { bd = dd * (w || 1); best = { x, y, label, act, hold }; } }; // w: 우선순위 가중(작을수록 먼저)
   if (F.entry) { const ex = F.ox + F.entry.cx * IB_CELL, ey = F.oy + (F.entry.cy + 0.6) * IB_CELL; cand(ex, ey, 70, '[F] 밖으로 나가기', () => leaveBuilding()); }
   for (const o of F.objs) {
-    if (o.to) { const el = o.kind === 'elev'; cand(o.x, o.y, 70, `[F] ${el ? '엘리베이터' : '계단'} — ${IB_FLOOR_NAME(o.to.f)}${el && ib.light ? ' (전원 필요)' : ''}`, () => { if (el && ib.light) { notify('전원이 끊겨 엘리베이터가 움직이지 않는다. 계단을 찾거나 차단기를 올려라.', 'warn'); return; } ibSetFloor(o.to.f, o.to.x, o.to.y + 60); SFX.play('dash'); }); continue; }
+    if (o.to) { const el = o.kind === 'elev'; cand(o.x, o.y, 125, `[F] ${el ? '엘리베이터' : '계단'} — ${IB_FLOOR_NAME(o.to.f)}${el && ib.light ? ' (전원 필요)' : ''}`, () => { if (el && ib.light) { notify('전원이 끊겨 엘리베이터가 움직이지 않는다. 계단을 찾거나 차단기를 올려라.', 'warn'); return; } ibSetFloor(o.to.f, o.to.x, o.to.y + 60); SFX.play('dash'); }, false, Math.abs(P.x - o.x) < 95 && Math.abs(P.y - o.y) < 95 ? 0.01 : 0.3); continue; } // 계단 · 엘리베이터는 반경 125 · 옆 물건보다 먼저 (2026-12-22)
     if (o.fuse) { if (!st.pw) cand(o.x, o.y, 70, '[F] 전원 차단기 올리기 (유지)', () => startChannel(1.5, '차단기 복구 중…', () => { st.pw = 1; ibUpdateLight(); notify('전원이 돌아왔다 — 조명 · 엘리베이터 가동.', 'good'); SFX.play('build'); saveGame(true); }), true); continue; }
     if (o.npc) { if (!st.npc) cand(o.x, o.y, 75, '[F] 생존자 구조 (유지)', () => startChannel(2, '생존자를 설득하는 중…', () => { st.npc = 1; addResident(null, null, null, false); S.stats.rescued++; notify('건물 안에 숨어 있던 생존자가 합류했다!', 'good'); saveGame(true); }), true); continue; }
     if (o.cont && !st.c[o.id]) { const R = ROOMS[F.rooms[o.room].role]; cand(o.x, o.y, o.small ? 55 : 70, o.small ? '[F] 바닥 물품 줍기' : `[F] ${FURN_NAME[o.kind] || '보관함'} 수색 (유지)`, () => o.small ? ibLoot(o) : startChannel(o.kind === 'safe' ? 2.2 : 1, `${FURN_NAME[o.kind] || '보관함'} 수색 중…`, () => ibLoot(o)), !o.small); }

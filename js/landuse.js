@@ -44,23 +44,28 @@ function luZone(i) {
   const uR = luUrbanR(cd.c);
   if (cd.d < uR) return 'urban';
   if (cd.d < uR + 6000) return cd.c.kind === 'industry' ? (h(3) < 0.6 ? 'industrial' : 'suburb') : 'suburb';
+  if (luUrbanBase(i)) return 'urban'; // 대도시 폐허 시가지 덩어리 (간선이 피해 가는 곳과 같게)
   if (st && key !== 'crystal' && key !== 'abyss') return 'town';
   // 간선 도로가 지나가는 살 만한 땅에는 길가 마을 (실제 국도변 마을처럼)
   if (key !== 'crystal' && key !== 'abyss' && h(2) < 0.12 && luHwNearest(c.x, c.y, 700)) return 'town';
   // 국도 교차점이 든 영토 — 교차로 마을
   if (key !== 'crystal' && key !== 'abyss') { luHighways(); const o = sectorOrigin(i); if (LU_CROSS.some(n => n.x >= o.x && n.x < o.x + SECT && n.y >= o.y && n.y < o.y + SECT) && h(4) < 0.55) return 'town'; }
-  const near = () => { for (const j of metaNeighbors(i)) { if (luStations().has(j)) return true; } return cd.d < 16000; };
+  // 3×3 영토 덩어리 단위 값 — 농지대 · 광산 지구가 조각나지 않고 넓게 이어진다
+  const gx = i % GW, gy = (i / GW) | 0, cl = (k, n) => sectorHash(320000 + k * 7919 + Math.floor(gy / (n || 3)) * 1000 + Math.floor(gx / (n || 3)), 1);
+  const farmable = key === 'blight' || key === 'flooded' || key === 'desert' || key === 'metro' || key === 'industrial';
+  // 도시 둘레 농지대: 교외 바깥 12 km (실제 도시 근교 농업처럼)
+  if (farmable && cd.d < uR + 18000 && h(5) < 0.85) return 'farm';
   switch (key) {
-    case 'industrial': return h(1) < 0.4 ? 'industrial' : h(1) < 0.48 ? 'mine' : 'wild';
+    case 'industrial': return cl(1) < 0.2 ? 'mine' : h(1) < 0.45 ? 'industrial' : 'wild';
     case 'metro': { const gx = i % GW, gy = (i / GW) | 0, cl = sectorHash(310000 + ((gy >> 2) * 1000 + (gx >> 2)), 1); // 4×4 영토 덩어리로 묶어 조각나지 않은 시가지
       return cl < 0.62 ? (h(1) < 0.9 ? 'urban' : 'industrial') : h(1) < 0.55 ? 'suburb' : h(1) < 0.75 ? 'industrial' : 'wild'; }
-    case 'blight': return h(1) < (near() ? 0.65 : 0.35) ? 'farm' : 'wild';
-    case 'flooded': return h(1) < (near() ? 0.6 : 0.3) ? 'farm' : 'wild';
-    case 'desert': return h(1) < 0.07 ? 'mine' : h(1) < (near() ? 0.3 : 0.15) ? 'farm' : 'wild';
-    case 'volcanic': return h(1) < 0.1 ? 'mine' : 'wild';
-    case 'canyon': return h(1) < 0.12 ? 'mine' : 'wild';
-    case 'crystal': return h(1) < 0.14 ? 'mine' : 'wild';
-    case 'snowpeak': return h(1) < 0.1 ? 'outpost' : h(1) < 0.15 ? 'mine' : 'wild';
+    case 'blight': return cl(2) < 0.6 && h(1) < 0.92 ? 'farm' : 'wild';
+    case 'flooded': return cl(2) < 0.55 && h(1) < 0.92 ? 'farm' : 'wild';
+    case 'desert': return cl(3) < 0.22 && h(1) < 0.92 ? 'mine' : cl(2) < 0.3 && h(1) < 0.9 ? 'farm' : 'wild';
+    case 'volcanic': return cl(3) < 0.32 && h(1) < 0.92 ? 'mine' : 'wild';
+    case 'canyon': return cl(3) < 0.36 && h(1) < 0.92 ? 'mine' : 'wild';
+    case 'crystal': return cl(3) < 0.36 && h(1) < 0.92 ? 'mine' : 'wild';
+    case 'snowpeak': return cl(3) < 0.18 && h(1) < 0.9 ? 'mine' : h(1) < 0.08 ? 'outpost' : 'wild';
     case 'ancient': return h(1) < 0.35 ? 'ruins' : 'wild';
   }
   return 'wild';
@@ -176,7 +181,7 @@ function luPlan(i) {
   // 연결로: 기준점에서 가장 가까운 간선까지 ㄱ자(가로 → 세로 또는 세로 → 가로). 막히면 곧은 길, 그것도 막히면 연결 없음
   // 연결로: 전역 차선(영토 1/3 간격 — 도심 바둑판과 같은 선) 위로만 달려 가장 가까운 간선과 만난다.
   //  이웃 영토의 연결로도 같은 차선을 쓰므로 나란히 겹치지 않고 하나로 합쳐진다. 짧은 진입로(차선까지) + 차선 한 줄.
-  const LANE = SECT / 3, CW = 80;
+  const LANE = SECT / 3, CW = 90;
   const connect = (ax0, ay0) => {
     const starts = [[ax0, ay0]]; if (P.roads[0]) { const g = P.roads[0]; starts.push([g.x1, g.y1], [g.x2, g.y2]); } // 기준점이 막히면 큰길 양 끝에서
     for (const [ax, ay] of starts) { const r = connect1(ax, ay); if (r) return r; }
@@ -252,9 +257,11 @@ function luPlan(i) {
     const st = luStations().get(i); let horiz = rng() < 0.5, A = { x: c.x + (rng() - 0.5) * 400, y: c.y + (rng() - 0.5) * 400 };
     if (st) { horiz = Math.abs(Math.cos(st.a)) >= Math.abs(Math.sin(st.a)); const side = st.side || 1, nx = Math.cos(st.a + Math.PI / 2) * side, ny = Math.sin(st.a + Math.PI / 2) * side; A = { x: st.x + nx * 650, y: st.y + ny * 650 }; P.st = st.id; }
     A = anchor(clamp(A.x, o.x + 320, o.x + SECT - 320), clamp(A.y, o.y + 320, o.y + SECT - 320));
+    // 큰길을 공용 차선 위에 둔다 — 연결로가 같은 선으로 곧게 이어져 한 도로가 된다
+    if (A) { const Ln = SECT / 3, sx = horiz ? A.x : Math.round((A.x - o.x) / Ln) * Ln + o.x, sy = horiz ? Math.round((A.y - o.y) / Ln) * Ln + o.y : A.y; if (sx > o.x + 200 && sx < o.x + SECT - 200 && sy > o.y + 200 && sy < o.y + SECT - 200 && roadOk(sx, sy)) A = { x: sx, y: sy }; }
     if (A) {
       const half = zone === 'town' ? 700 : 820, mix = zone === 'town' ? { shop: 3, house: 3, garage: 1.4, apartment: 1.2, hospital: 0.4, comms: 0.4 } : { house: 5, apartment: 1.6, shop: 1.2, garage: 0.6, parking: 0.3 };
-      const main = horiz ? street(A.x - half, A.y, A.x + half, A.y, 110, 'street', A.x, A.y) : street(A.x, A.y - half, A.x, A.y + half, 110, 'street', A.x, A.y);
+      const main = horiz ? street(A.x - half, A.y, A.x + half, A.y, CW, 'street', A.x, A.y) : street(A.x, A.y - half, A.x, A.y + half, CW, 'street', A.x, A.y);
       if (main) {
         connect(A.x, A.y);
         const sides = []; for (const d of [-420, 420]) { const g = horiz ? street(A.x + d, A.y - 520, A.x + d, A.y + 520, 76, 'street', A.x + d, A.y) : street(A.x - 520, A.y + d, A.x + 520, A.y + d, 76, 'street', A.x, A.y + d); if (g) sides.push(g); }
@@ -264,36 +271,48 @@ function luPlan(i) {
       }
     }
   } else if (zone === 'farm') {
-    // 농로 하나(간선과 연결) + 길 양쪽 반듯한 구획 + 길가 농가 · 창고
-    const horiz = rng() < 0.5, A = anchor(c.x + (rng() - 0.5) * 500, c.y + (rng() - 0.5) * 500);
-    const road = A && (horiz ? street(o.x + 30, A.y, o.x + SECT - 30, A.y, 60, 'dirt', A.x, A.y) : street(A.x, o.y + 30, A.x, o.y + SECT - 30, 60, 'dirt', A.x, A.y));
-    if (road) {
-      connect(A.x, A.y);
-      alongLots(road, { house: 1 }, 1); alongLots(road, { garage: 1 }, 1);
-      const crops = key === 'flooded' ? ['paddy', 'paddy', 'veg'] : key === 'desert' ? ['orchard', 'dry', 'dry'] : ['grain', 'veg', 'orchard', 'grain'];
-      const a0 = horiz ? Math.min(road.x1, road.x2) : Math.min(road.y1, road.y2), a1 = horiz ? Math.max(road.x1, road.x2) : Math.max(road.y1, road.y2);
-      for (let a = a0 + 20; a < a1 - 200;) {
-        const len = 300 + rng() * 240;
-        for (const side of [-1, 1]) { const dep = 300 + rng() * 260, w = horiz ? len - 30 : dep, h = horiz ? dep : len - 30, x = horiz ? a + len / 2 : A.x + side * (30 + 24 + dep / 2), y = horiz ? A.y + side * (30 + 24 + dep / 2) : a + len / 2; rect('field', x, y, w, h, { crop: crops[(rng() * crops.length) | 0], s: (rng() * 1e9) | 0, rot: horiz ? 0 : 1 }); }
-        a += len;
-      }
+    // 농지대: 공용 차선 위 농로 격자(가로 두 줄 + 서쪽 경계 세로 한 줄) — 이웃 농지 영토의 농로와 그대로 이어진다.
+    // 농로 사이 구획을 반듯한 밭으로 가득 채우고, 한 구획에는 농가 · 창고.
+    const B = SECT / 3, crops = key === 'flooded' ? ['paddy', 'paddy', 'veg', 'paddy'] : key === 'desert' ? ['orchard', 'dry', 'dry', 'veg'] : ['grain', 'veg', 'orchard', 'grain', 'grain'];
+    const hs = [1, 2].map(k => street(o.x, o.y + k * B, o.x + SECT, o.y + k * B, 60, 'dirt', c.x, o.y + k * B));
+    const vs = street(o.x, o.y, o.x, o.y + SECT, 60, 'dirt', o.x, c.y);
+    const main = hs.find(Boolean) || vs;
+    if (main) {
+      connect(main.x1 === main.x2 ? main.x1 : c.x, main.y1 === main.y2 ? main.y1 : c.y);
+      const fk = (rng() * 3) | 0; let farm = 0;
+      // 구획: 가로 띠 3개(차선 사이), 서쪽 세로 농로 옆은 비운다
+      const bands = [[o.y, o.y + B], [o.y + B, o.y + 2 * B], [o.y + 2 * B, o.y + SECT]];
+      bands.forEach(([ya, yb], bi) => {
+        const top = ya + (bi > 0 ? 30 + 22 : 22), bot = yb - (bi < 2 ? 30 + 22 : 22), dep = bot - top;
+        if (bi === fk && hs[Math.min(bi, 1)] && !farm) farm = alongLots(hs[Math.min(bi, 1)], { house: 1 }, 1) + alongLots(hs[Math.min(bi, 1)], { garage: 1 }, 1);
+        for (let x = o.x + 30 + 22; x < o.x + SECT - 120;) {
+          const w = Math.min(o.x + SECT - 18 - x, 240 + rng() * 220), cx = x + w / 2, crop = crops[(rng() * crops.length) | 0], sd = (rng() * 1e9) | 0;
+          if (!rect('field', cx, top + dep / 2, w, dep, { crop, s: sd, rot: 1 })) { // 막히면(도로 · 건물 · 물) 위아래 반쪽씩
+            rect('field', cx, top + dep / 4 - 6, w, dep / 2 - 12, { crop, s: sd, rot: 1 }); rect('field', cx, top + dep * 3 / 4 + 6, w, dep / 2 - 12, { crop, s: sd + 1, rot: 1 });
+          }
+          x += w + 18;
+        }
+      });
     }
   } else if (zone === 'mine') {
-    const crystal = key === 'crystal' || key === 'snowpeak';
-    let px = c.x + (rng() - 0.5) * 500, py = c.y + (rng() - 0.5) * 500, R = 330 + rng() * 160, ok = false;
-    for (let t = 0; t < 10 && !ok; t++) { if (inS(px, py, R + 40) && dryRect(px, py, R * 2, R * 1.5) && !roadHit(px, py, R * 2, R * 1.5, 20)) ok = true; else { px = c.x + (rng() - 0.5) * 700; py = c.y + (rng() - 0.5) * 700; R *= 0.92; } }
-    if (ok) {
-      P.dec.push({ t: 'pit', x: px, y: py, w: R * 2, h: R * 1.5, crystal, s: (rng() * 1e9) | 0 }); P.keep.push({ x: px, y: py, w: R * 2 + 60, h: R * 1.5 + 60 });
-      // 시설 부지: 구덩이 옆 (네 방향 중 들어가는 곳) → 부지에서 간선까지 운반로
+    // 광산 지구: 큰 노천 구덩이(최대 두 개) + 선광 부지(건물) + 운반로 + 폐석 더미
+    const crystal = key === 'crystal' || key === 'snowpeak', pits = [];
+    const tryPit = (R0, n) => { let px = c.x + (rng() - 0.5) * 600, py = c.y + (rng() - 0.5) * 600, R = R0; for (let t = 0; t < n; t++) { if (inS(px, py, R + 40) && dryRect(px, py, R * 2, R * 1.5) && !roadHit(px, py, R * 2, R * 1.5, 30) && !pits.some(q => Math.abs(q.x - px) < q.R + R + 120 && Math.abs(q.y - py) < (q.R + R) * 0.75 + 120)) return { x: px, y: py, R }; px = o.x + 200 + R + rng() * (SECT - 400 - 2 * R); py = o.y + 200 + R * 0.75 + rng() * (SECT - 400 - 1.5 * R); R = Math.max(260, R * 0.93); } return null; };
+    const p1 = tryPit(560 + rng() * 220, 14); if (p1) pits.push(p1);
+    const p2 = p1 && tryPit(300 + rng() * 160, 10); if (p2) pits.push(p2);
+    for (const q of pits) { P.dec.push({ t: 'pit', x: q.x, y: q.y, w: q.R * 2, h: q.R * 1.5, crystal, s: (rng() * 1e9) | 0 }); P.keep.push({ x: q.x, y: q.y, w: q.R * 2 + 60, h: q.R * 1.5 + 60 }); }
+    if (p1) {
+      const { x: px, y: py, R } = p1;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const yx = px + dx * (R + 340), yy = py + dy * (R * 0.75 + 300);
-        if (!rect('yard', yx, yy, 520, 380, { s: (rng() * 1e9) | 0 })) continue;
+        const yx = px + dx * (R + 360), yy = py + dy * (R * 0.75 + 320);
+        if (!rect('yard', yx, yy, 620, 440, { s: (rng() * 1e9) | 0 }) && !rect('yard', yx, yy, 520, 380, { s: (rng() * 1e9) | 0 })) continue;
         pushRoad(px + dx * R * 0.7, py + dy * R * 0.5, yx - dx * 260, yy - dy * 190, 60, 'dirt');
+        if (p2) pushRoad(p2.x, p2.y + p2.R * 0.75 * (p2.y < yy ? 1 : -1) * 0.7, yx, yy + (p2.y < yy ? -190 : 190), 60, 'dirt');
         connect(yx, yy + 190);
-        lot('garage', yx - 110, yy - 40) || lot('garage', yx + 110, yy - 40); lot(rng() < 0.5 ? 'bunker' : 'comms', yx + 150, yy + 60);
+        lot('garage', yx - 130, yy - 50) || lot('garage', yx + 130, yy - 50); lot('power', yx + 110, yy + 40) || lot(rng() < 0.5 ? 'bunker' : 'comms', yx + 150, yy + 60);
         break;
       }
-      for (let k = 0; k < 4; k++) { const a = rng() * TAU, d = R + 140 + rng() * 160, x = px + Math.cos(a) * d, y = py + Math.sin(a) * d * 0.8, r = 46 + rng() * 34; if (inS(x, y, r + 20) && luFree(x, y, r) && !roadHit(x, y, r * 2, r * 2, 10) && !areaHit(x, y, r * 2, r * 2, 10, false)) P.obs.push({ x, y, r, kind: crystal ? 'crystalB' : 'rock' }); }
+      for (let k = 0; k < 9; k++) { const q = pits[k % pits.length], a = rng() * TAU, d = q.R + 140 + rng() * 220, x = q.x + Math.cos(a) * d, y = q.y + Math.sin(a) * d * 0.8, r = 46 + rng() * 40; if (inS(x, y, r + 20) && luFree(x, y, r) && !roadHit(x, y, r * 2, r * 2, 10) && !areaHit(x, y, r * 2, r * 2, 10, false) && !bldHit(x, y, r * 2, r * 2, 10)) P.obs.push({ x, y, r, kind: crystal ? 'crystalB' : 'rock' }); }
     }
   } else if (zone === 'industrial') {
     const A = anchor(c.x + (rng() - 0.5) * 300, c.y + (rng() - 0.5) * 300);
@@ -347,8 +366,36 @@ function luBake(g, x0, y0) {
     for (const d of P.dec) { if (!inB(d)) continue; if (d.x1 !== undefined) roads.push(d); else if (near) areas.push(d); }
   }
   for (const d of areas) luDraw(g, d, snowAt(d.x, d.y));
-  for (const d of luHwQuery(x0 - 200, y0 - 200, x1 + 200, y1 + 200)) if (inB(d)) luDraw(g, d, snowAt((d.x1 + d.x2) / 2, (d.y1 + d.y2) / 2), true);
-  for (const d of roads) luDraw(g, d, snowAt((d.x1 + d.x2) / 2, (d.y1 + d.y2) / 2));
+  for (const d of luHwQuery(x0 - 200, y0 - 200, x1 + 200, y1 + 200)) if (inB(d)) roads.push(d);
+  luDrawRoads(g, roads, snowAt);
+}
+// 도로는 겹으로 그린다: 모든 도로의 같은 층을 한꺼번에 칠하므로 겹치거나 만나는 곳에 경계선이 남지 않고 한 도로처럼 이어진다.
+//  흙길 → 보도 → 가장자리 선 → 포장면 → 중앙선(전역 위상 · 교차로 안은 비움)
+function luDrawRoads(g, roads, snowAt) {
+  if (!roads.length) return;
+  const sn = new Map(); for (const d of roads) sn.set(d, snowAt((d.x1 + d.x2) / 2, (d.y1 + d.y2) / 2));
+  const paved = roads.filter(d => d.t !== 'dirt'), dirt = roads.filter(d => d.t === 'dirt');
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  const pass = (list, col, wd) => { for (const d of list) { g.strokeStyle = col(d); g.lineWidth = wd(d); g.beginPath(); g.moveTo(d.x1, d.y1); g.lineTo(d.x2, d.y2); g.stroke(); } };
+  pass(dirt, d => sn.get(d) ? '#8c9094' : '#4e3e2a', d => d.w + 8);   // 흙길 가장자리
+  pass(dirt, d => sn.get(d) ? '#a8acb0' : '#6e5a3e', d => d.w);
+  pass(paved, d => sn.get(d) ? '#8a9098' : '#6a665c', d => d.w + 22); // 보도
+  pass(paved, () => '#26262a', d => d.w + 3);                        // 가장자리 선 (합친 바깥 테두리만 남는다)
+  pass(paved, d => sn.get(d) ? '#5c6068' : '#3a3a3c', d => d.w - 3); // 포장면
+  // 중앙선: 방향을 정규화한 전역 위상으로 끊어 그려 같은 선 위 도로는 점선이 정확히 겹친다. 다른 방향 도로 안(교차로)은 비운다
+  g.globalAlpha = 0.7; g.strokeStyle = '#c8b060'; g.lineWidth = 4; g.lineCap = 'butt'; g.beginPath();
+  for (const d of paved) {
+    let ux = d.x2 - d.x1, uy = d.y2 - d.y1; const Ln = Math.hypot(ux, uy); if (Ln < 1) continue; ux /= Ln; uy /= Ln; if (ux < -1e-6 || (Math.abs(ux) < 1e-6 && uy < 0)) { ux = -ux; uy = -uy; }
+    const ang = Math.atan2(uy, ux), cross = paved.filter(e => { if (e === d) return false; let da = Math.abs(ang - Math.atan2(e.y2 - e.y1, e.x2 - e.x1)) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da; return da > 0.3 && !(Math.max(e.x1, e.x2) + e.w < Math.min(d.x1, d.x2) || Math.min(e.x1, e.x2) - e.w > Math.max(d.x1, d.x2) || Math.max(e.y1, e.y2) + e.w < Math.min(d.y1, d.y2) || Math.min(e.y1, e.y2) - e.w > Math.max(d.y1, d.y2)); });
+    const sx = d.x1, sy = d.y1, dirS = (d.x2 - d.x1) * ux + (d.y2 - d.y1) * uy > 0 ? 1 : -1, u0 = sx * ux + sy * uy;
+    for (let t = 0; t < Ln; ) { // t = 시작점에서 거리
+      const u = u0 + dirS * t, ph = ((u % 66) + 66) % 66, on = ph < 36, rem = dirS > 0 ? (on ? 36 - ph : 66 - ph) : (on ? ph || 36 : ph - 36 || 30), step = Math.min(Ln - t, Math.max(1, rem));
+      if (on) { const ax = sx + (d.x2 - d.x1) / Ln * t, ay = sy + (d.y2 - d.y1) / Ln * t, bx = sx + (d.x2 - d.x1) / Ln * (t + step), by = sy + (d.y2 - d.y1) / Ln * (t + step), mx = (ax + bx) / 2, my = (ay + by) / 2;
+        if (!cross.some(e => luSegNear(e, mx, my).d < e.w / 2 + 10)) { g.moveTo(ax, ay); g.lineTo(bx, by); } }
+      t += step;
+    }
+  }
+  g.stroke(); g.restore();
 }
 function luDraw(g, d, snow) {
   g.save();
