@@ -85,7 +85,7 @@ function newWorld(startWeapon) {
   };
   // 시작 시설: 요새 전방 기관포 2문 (프롤로그에서 가동)
   addStruct('cannon', 0, 0, 'f', 0); addStruct('cannon', 0, 0, 'f', 1);
-  initStory(true); initColony(); civNormalize(); vehNormalize(true); deepNormalize(); G.carrierRide = false; industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize(); invNormalize(); craftNormalize(); growthNormalize();
+  initStory(true); initColony(); civNormalize(); vehNormalize(true); deepNormalize(); G.carrierRide = false; industryNormalize(); commandNormalize(); merchantNormalize(); wevNormalize(); railNormalize(); railOccNormalize(); dungeonNormalize(); invNormalize(); craftNormalize(); growthNormalize();
   S.log.unshift({ t: 0, text: '바스티온 제로가 착륙 지점에서 정지 상태로 깨어났다.', kind: 'info' });
 }
 
@@ -798,7 +798,7 @@ function migrateV4(d) {
 }
 // 누락 필드 보정 (구버전·부분 저장 대비)
 function normalizeSave() {
-  merchantNormalize(); wevNormalize(); railNormalize(); dungeonNormalize();
+  merchantNormalize(); wevNormalize(); railNormalize(); railOccNormalize(); dungeonNormalize();
   S.fortress.route = S.fortress.route || [];
   S.tunnels = S.tunnels || {}; S.landmarksSeen = S.landmarksSeen || {};
   S.recallT = S.recallT || 0;
@@ -1119,6 +1119,8 @@ function tempCount() { return S.structs.filter(s => s.temp).length; }
 function orderFortress(x, y) {
   const f = S.fortress;
   if (f.carrier) { notify('요새는 지금 바스티온 캐리어 위에 있다.', 'warn'); return false; }
+  // 정박 지점이 선로 · 역 위면 가장 가까운 비어 있는 땅으로 옮긴다 (요새가 선로를 막고 서지 않게)
+  if (railOccupied(x, y, Math.max(FORT_HW, FORT_HH))) { const q = fortRailFree(x, y); if (q) { x = q.x; y = q.y; notify('정박 지점이 선로 · 역 위라 바로 옆 빈 땅으로 옮겼다.', 'info'); } }
   const far = Math.max(Math.abs(x - f.x), Math.abs(y - f.y)) > 60 * SECT;
   let r = far ? null : routeBetween(f.x, f.y, x, y, true, 20000);
   if (!r && (far || !inLegacy(x, y))) r = fortLongRoute(f.x, f.y, x, y); // 먼 곳 · 새 세계: 아틀라스 육로
@@ -1128,6 +1130,7 @@ function orderFortress(x, y) {
   fortSetMarch();
   return true;
 }
+function fortRailFree(x, y) { const R = Math.max(FORT_HW, FORT_HH); for (let r = 150; r <= 2400; r += 150) for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2, qx = x + Math.cos(t) * r, qy = y + Math.sin(t) * r; if (!ATLAS.water(qx, qy) && !railOccupied(qx, qy, R)) return { x: qx, y: qy }; } return null; }
 const fortDocked = () => !S.fortress.route.length;
 function updateFortress(dt) {
   const f = S.fortress;

@@ -48,6 +48,7 @@ function beaconPlaceCheck(x, y) {
   if (!b || b.state !== 'active') return { ok: false, why: '거점이 없다' };
   if (d2(x, y, b.x, b.y) > BEACON_LINK * BEACON_LINK) return { ok: false, why: `거점에서 ${BEACON_LINK} 이내에만` };
   if (hazAt(x, y, 10) || navAt(x, y) === 1) return { ok: false, why: '설치할 수 없는 지형' };
+  { const ro = railOccupied(x, y, 30); if (ro) return { ok: false, why: ro }; }
   return { ok: true };
 }
 function placeBaseBeacon(x, y) {

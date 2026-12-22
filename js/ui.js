@@ -346,6 +346,8 @@ function drawAtlasOnMap(g, sc, tier, big, R) {
     g.strokeStyle = st === 'ok' ? 'rgba(240,210,90,0.85)' : st === 'damaged' ? 'rgba(240,130,60,0.85)' : 'rgba(150,150,150,0.7)'; g.lineWidth = tier === 0 ? 1.2 : 2; if (st !== 'ok') g.setLineDash([5, 4]);
     g.beginPath(); L.pts.forEach((p, k) => k ? g.lineTo(p[0] * sc, p[1] * sc) : g.moveTo(p[0] * sc, p[1] * sc)); g.stroke(); g.setLineDash([]);
   }
+  // 역: 발견 여부와 관계없이 모두 표시 (승차권으로 어디든 갈 수 있다). 도시역은 도시 표시가 대신한다.
+  if (tier >= 1 && typeof railStations === 'function') { const T = S.civ && S.civ.trip; for (const st of railStations()) { if (st.city || railStClosed(st.id)) continue; const dest = T && (T.dest === st.id || T.legs.some(q => q.to === st.id)); const r = (dest ? 4 : st.way ? 1.8 : 2.6) * R; g.fillStyle = dest ? '#ff7ad9' : st.way ? '#e8d48a' : '#ffd36a'; g.strokeStyle = '#000'; g.beginPath(); g.arc(st.x * sc, st.y * sc, r, 0, TAU); g.fill(); g.stroke(); if (big && (tier >= 3 || (tier >= 2 && !st.way) || dest)) { g.font = `${tier >= 3 ? 12 : 10}px "Noto Sans KR",sans-serif`; g.fillStyle = dest ? '#ff9ae6' : '#f0e6c0'; g.fillText(st.name, st.x * sc, st.y * sc - r - 3); } } }
   if (tier <= 2) { g.strokeStyle = 'rgba(200,235,255,0.55)'; g.lineWidth = 1; g.setLineDash([2, 5]); for (const L of ATLAS.SEAWAYS) { g.beginPath(); L.pts.forEach((p, k) => k ? g.lineTo(p[0] * sc, p[1] * sc) : g.moveTo(p[0] * sc, p[1] * sc)); g.stroke(); } g.setLineDash([]); }
   g.textAlign = 'center';
   if (tier === 0 && big) { g.font = 'bold 18px "Noto Sans KR",sans-serif'; g.fillStyle = 'rgba(255,240,210,0.75)'; g.fillText('에스카르 대륙', 240e3 * sc, 300e3 * sc); g.fillText('바르카 대륙', 780e3 * sc, 300e3 * sc); g.fillStyle = 'rgba(190,225,255,0.7)'; g.fillText('중 앙 해', 505e3 * sc, 640e3 * sc); }
@@ -436,6 +438,7 @@ function buildCheck(k, x, y) {
   if (hazAt(x, y, 10)) return { ok: false, why: '위험 지대 위에는 지을 수 없다' };
   if (Math.abs(x - S.fortress.x) < FORT_HW + 20 && Math.abs(y - S.fortress.y) < FORT_HH + 20) return { ok: false, why: '요새와 겹친다' };
   if (!areaClear(x, y, d.r - 8)) return { ok: false, why: '지형·방벽·시설과 겹친다' };
+  { const ro = railOccupied(x, y, d.r); if (ro) return { ok: false, why: ro }; }
   for (const s of G.sGrid.query(x, y, 80, G.tmp2)) if (s.home !== 'f' && !STRUCTS[s.type].grid && d2(x, y, s.x, s.y) < (STRUCTS[s.type].r + d.r - 2) ** 2) return { ok: false, why: '다른 시설과 겹친다' };
   for (const b of allBases()) if (d2(x, y, b.x, b.y) < 90 * 90) return { ok: false, why: '거점과 겹친다' };
   for (const s of S.sectors) { for (const n of s.nests) if (n.alive && d2(x, y, n.x, n.y) < 120 * 120) return { ok: false, why: '군락과 너무 가깝다' }; }
@@ -454,6 +457,7 @@ function wallCheck(k, cx, cy, extraCost, extraN) {
   if (v === 1) return { ok: false, why: '지형에 막힘', x, y };
   if (v >= 2) return { ok: false, why: WALLMAP.has(cy * NAVC + cx) ? '이미 방벽이 있다' : '시설·요새와 겹친다', x, y };
   if (hazAt(x, y, 0)) return { ok: false, why: '위험 지대', x, y };
+  { const ro = railOccupied(x, y, 22); if (ro) return { ok: false, why: ro, x, y }; }
   if (!S.player._down && Math.abs(P.x - x) < 25 + 14 && Math.abs(P.y - y) < 25 + 14) return { ok: false, why: '플레이어 위치', x, y };
   for (const s of S.sectors) for (const n of s.nests) if (n.alive && d2(x, y, n.x, n.y) < 120 * 120) return { ok: false, why: '군락과 너무 가깝다', x, y };
   if (S.scrap < d.cost + (extraCost || 0)) return { ok: false, why: '고철 부족', x, y };
@@ -508,6 +512,7 @@ function renderPanel() {
   else if (p.kind === 'cab') body.innerHTML = cabPanelHtml(p.data);
   else if (p.kind === 'outpost') { if (!S.sectors[p.data].outpost || S.sectors[p.data].outpost.state !== 'active') return closePanel(); body.innerHTML = outpostPanelHtml(p.data); }
   body.querySelectorAll('[data-act]').forEach(b => b.onclick = () => { panelAct(b.dataset.act, b.dataset.v); });
+  body.querySelectorAll('select[data-sel]').forEach(el => el.onchange = () => { if (G.panel) { G.panel.data[el.dataset.sel] = el.value; renderPanel(); } });
 }
 // 투자액: 건설비 + (이관 전) 개별 강화비 + 특화 개조비. 연구로 오른 구조 등급은 무료이므로 포함하지 않는다.
 function invested(s) { if (s.free) return 0; const c = STRUCTS[s.type].cost; let t = c + (s.modPaid || 0); for (let l = 1; l < (s.lvL || 1); l++) t += Math.round(c * UPG_COST[l]); return t; }
@@ -883,8 +888,15 @@ function renderColony() {
 
 // ---------- 버전 · 패치 노트 (일시 정지 화면 아래) ----------
 // GAME_VER 는 sw.js VERSION('bz-' + GAME_VER)과 같이 올린다.
-const GAME_VER = '2026-12-21d1';
+const GAME_VER = '2026-12-21e1';
 const PATCH_NOTES = [
+  { v: '2026-12-21e1', items: [
+    '기차역 32 → 약 300개: 기존 선로 위에 중간역(간이역 · 신호역 · 마을역 …) 추가 — 정차 7초. 레거시 개척지에는 두지 않음',
+    '목적지 승차권: 어느 역에서든 발견하지 않은 역까지 포함한 모든 역을 골라 이동 — 환승 · 바다 건너 여객선 구간까지 자동 승차 · 하차, 승차 중 빠른 진행 ×3, 대기 중 빠른 대기 ×8',
+    '지도에 모든 역 표시 (승차권 목적지 · 환승역은 분홍)',
+    '선로 · 역 위에는 거점 · 시설 · 방벽 · 비콘을 지을 수 없고, 요새 정박 지점이 선로 위면 바로 옆 빈 땅으로 옮김',
+    '기존 저장에서 새 중간역 자리에 이미 지은 기지 · 시설이 있으면 그 중간역만 폐쇄 (플레이어 것은 옮기거나 지우지 않음)',
+  ] },
   { v: '2026-12-21d1', items: [
     '바다 건너 목표 안내: 같은 땅의 항구 → 여객 항로 → 도착 항구 순으로 안내 (해안선으로 잘못 안내하던 문제 수정). HUD에 승선 · 하선 안내',
     '1장 수호자 첫 처치 시 자동차(정찰 차량) 설계도 지급 (이미 잡은 저장도 1회 지급)',

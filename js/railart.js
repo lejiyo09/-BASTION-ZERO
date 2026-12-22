@@ -12,16 +12,25 @@ const TRK = 62;                    // 복선: 선로 중심에서 각 선로까�
 const CAR_L = 200, CAR_W = 66, CAR_GAP = 214, LOCO_L = 236;
 // ---------- 역 목록 (결정적: 노선 정의로부터) ----------
 let RAIL_ST = null;
+let RAIL_CLOSED = new Set(); // 기존 저장의 플레이어 시설과 겹쳐 폐쇄된 중간역 (railOccNormalize)
 function railStations() {
   if (RAIL_ST) return RAIL_ST;
   const m = new Map();
   for (const L of ATLAS.RAILS) L.stops.forEach((s, k) => {
     const p1 = ATLAS.pointAt(L, Math.max(0, L.at[k] - 400)), p2 = ATLAS.pointAt(L, Math.min(L.len, L.at[k] + 400)), a = Math.atan2(p2.y - p1.y, p2.x - p1.x);
     let st = m.get(s.id);
-    if (!st) { const city = ATLAS.CT[s.id] || null; st = { id: s.id, name: city ? city.name + '역' : s.name, city, x: s.x, y: s.y, a, L, at: L.at[k], lines: [] }; m.set(s.id, st); }
+    if (!st) { const city = ATLAS.CT[s.id] || null; st = { id: s.id, name: city ? city.name + '역' : s.name, city, way: !!s.way, x: s.x, y: s.y, a, L, at: L.at[k], lines: [] }; m.set(s.id, st); }
     st.lines.push({ L, k, a, at: L.at[k] });
   });
-  for (const st of m.values()) {
+  // 역사 · 승강장 배치는 처음 쓸 때 계산한다 (역 300여 개 — 시작 시간을 늘리지 않게)
+  for (const st of m.values()) for (const key of ['side', 'u', 'plat', 'bld', 'kiosk', 'nx', 'ny', 'pl']) Object.defineProperty(st, key, { configurable: true, enumerable: true, get() { railStLayout(st); return st._ly[key]; } });
+  return (RAIL_ST = [...m.values()]);
+}
+const RAIL_BB = new Map();
+function railLineBox(L) { let b = RAIL_BB.get(L); if (!b) { let a = Infinity, c = Infinity, d = -Infinity, e = -Infinity; for (const p of L.pts) { a = Math.min(a, p[0]); c = Math.min(c, p[1]); d = Math.max(d, p[0]); e = Math.max(e, p[1]); } RAIL_BB.set(L, b = [a, c, d, e]); } return b; }
+function railStLayout(st) {
+  if (st._ly) return; const o = st._ly = {};
+  {
     const nx = Math.cos(st.a + Math.PI / 2), ny = Math.sin(st.a + Math.PI / 2), tx = Math.cos(st.a), ty = Math.sin(st.a);
     const at = (u, v) => ({ x: st.x + tx * u + nx * v, y: st.y + ty * u + ny * v });
     // 역사 자리: 승강장 옆에서 물 · 다른 선로 · 도시 대로를 피하는 곳 (결정적 탐색)
@@ -29,28 +38,27 @@ function railStations() {
     for (const side of [1, -1]) for (let u = 0; u <= 700; u += 140) for (const sg of [1, -1]) {
       const b = at(u * sg, side * 430); if (ATLAS.water(b.x, b.y) || ATLAS.water(at(u * sg, side * 180).x, at(u * sg, side * 180).y)) continue;
       let sc = -u * 0.2;
-      for (const L of ATLAS.RAILS) if (ATLAS.nearestOn(L, b.x, b.y).d < 300) sc -= 900;
+      for (const L of ATLAS.RAILS) { const bb = railLineBox(L); if (b.x < bb[0] - 400 || b.x > bb[2] + 400 || b.y < bb[1] - 400 || b.y > bb[3] + 400) continue; if (ATLAS.nearestOn(L, b.x, b.y).d < 300) sc -= 900; }
       if (st.city) { const c = st.city, a0 = civLayout0(c); for (const k of [0, 1]) { const ca = a0 + k * Math.PI / 2, d = Math.abs((b.x - c.x) * -Math.sin(ca) + (b.y - c.y) * Math.cos(ca)); sc += Math.min(d, 420); } }
       if (!best || sc > best.sc) best = { sc, side, u: u * sg };
     }
     best = best || { side: 1, u: 0 };
-    st.side = best.side; st.u = best.u;
-    st.plat = at(best.u * 0.5, best.side * 186);              // 바깥 승강장 중심
-    st.bld = at(best.u, best.side * 430);                     // 역사 중심
-    st.kiosk = at(best.u, best.side * 290);                   // 매표 창구 (상호작용)
-    st.nx = nx * best.side; st.ny = ny * best.side;
+    o.side = best.side; o.u = best.u;
+    o.plat = at(best.u * 0.5, best.side * 186);              // 바깥 승강장 중심
+    o.bld = at(best.u, best.side * 430);                     // 역사 중심
+    o.kiosk = at(best.u, best.side * 290);                   // 매표 창구 (상호작용)
+    o.nx = nx * best.side; o.ny = ny * best.side;
     // 승강장 길이: 다른 노선 선로(분기 · 교차)에 닿기 전까지만 (최대 ±900)
     const other = ATLAS.TRACKS.filter(T => !T.lines.includes(st.L.id) && Math.abs(T.a[0] - st.x) < 6000 && Math.abs(T.a[1] - st.y) < 6000);
     const blocked = (u, v) => { const q = at(u, v); if (ATLAS.water(q.x, q.y)) return true; for (const T of other) if (segD2(q.x, q.y, { x: T.a[0], y: T.a[1] }, { x: T.b[0], y: T.b[1] }) < 170 * 170) return true; return false; };
-    st.pl = {};
-    for (const sd of [1, -1]) { const v = sd * (TRK + RAIL_G + 34 + 65); let lo = 0, hi = 0; while (hi < 900 && !blocked(hi + 100, v)) hi += 100; while (lo > -900 && !blocked(lo - 100, v)) lo -= 100; st.pl[sd] = [lo, hi]; }
+    o.pl = {};
+    for (const sd of [1, -1]) { const v = sd * (TRK + RAIL_G + 34 + 65); let lo = 0, hi = 0; while (hi < 900 && !blocked(hi + 100, v)) hi += 100; while (lo > -900 && !blocked(lo - 100, v)) lo -= 100; o.pl[sd] = [lo, hi]; }
   }
-  return (RAIL_ST = [...m.values()]);
 }
 // 도시 대로 각도 (civLayout 과 같은 난수 첫 값 — 배치를 만들지 않고 각도만)
 function civLayout0(c) { return mulberry32(0xc17 + c.k * 7919)() * Math.PI / 2; }
 const railStationAt = id => railStations().find(s => s.id === id) || null;
-function railNearStationBld(x, y, r) { for (const st of railStations()) if (d2(x, y, st.bld.x, st.bld.y) < r * r) return true; return false; }
+function railNearStationBld(x, y, r) { for (const st of railStations()) { if (Math.abs(st.x - x) > r + 1200 || Math.abs(st.y - y) > r + 1200) continue; if (d2(x, y, st.bld.x, st.bld.y) < r * r) return true; } return false; }
 // ---------- 선로 ----------
 function railDrawTracks(c, v) {
   const lo = G.cam.z * DPR < 0.55, vis = [];
@@ -87,6 +95,7 @@ function railDrawTracks(c, v) {
 // ---------- 역 (지면: 승강장) ----------
 function railDrawStationsGround(c, v) {
   for (const st of railStations()) {
+    if (RAIL_CLOSED.has(st.id)) continue;
     if (st.x < v.x0 - 1400 || st.x > v.x1 + 1400 || st.y < v.y0 - 1400 || st.y > v.y1 + 1400) continue;
     {
       c.save(); c.translate(st.x, st.y); c.rotate(st.a);
@@ -111,6 +120,7 @@ function railDrawStationsGround(c, v) {
 function railDrawStations(c, v) {
   const P = S.player;
   for (const st of railStations()) {
+    if (RAIL_CLOSED.has(st.id)) continue;
     if (st.x < v.x0 - 1400 || st.x > v.x1 + 1400 || st.y < v.y0 - 1400 || st.y > v.y1 + 1400) continue;
     const near = d2(P.x, P.y, st.plat.x, st.plat.y) < 900 * 900;
     // 캐노피 (승강장 바깥쪽 절반 — 지휘관이 가까우면 반투명)
@@ -272,4 +282,67 @@ function railRideScreen(c) {
   c.font = '11px "Noto Sans KR",sans-serif'; c.textAlign = 'center';
   L.stops.forEach((s, k) => { const sx = x0 + w * (L.at[k] / L.len); c.fillStyle = k === t.stop ? '#ffd36a' : '#c8d4e0'; c.beginPath(); c.arc(sx, by, 6, 0, TAU); c.fill(); c.fillStyle = '#c8d4e0'; c.fillText(s.name, Math.max(x0 + 30, Math.min(x0 + w - 30, sx)), by + 22); });
   c.fillStyle = '#ffd36a'; c.beginPath(); c.moveTo(fx + t.dir * 10, by); c.lineTo(fx - t.dir * 6, by - 8); c.lineTo(fx - t.dir * 6, by + 8); c.closePath(); c.fill();
+}
+// ============================================================
+// 선로 · 역 점유 (2026-12-22): 기지 · 시설 · 비콘 · 요새 정박이 선로나 역과 겹치지 않게
+//  · 복선 선로 회랑: 선로 중심선에서 RAIL_HALF (레일 + 열차 폭 반)
+//  · 역: 승강장 띠(선로 양쪽 ±1000 · 폭 260) + 역사
+//  · 기존 저장에서 중간역 자리에 이미 플레이어 시설 · 거점 · 비콘 · 요새가 있으면 그 중간역은 그 세계에서 '폐쇄'된다
+//    (열차가 서지 않고 · 그리지 않고 · 승차권 목적지에서 빠진다). 플레이어 것은 옮기거나 지우지 않는다.
+// ============================================================
+const RAIL_HALF = TRK + RAIL_G + 40, RAIL_IC = 3000;
+let RAIL_IDX = null;
+function railIdx() {
+  if (RAIL_IDX) return RAIL_IDX; RAIL_IDX = new Map();
+  for (const T of ATLAS.TRACKS) {
+    const x0 = Math.floor((Math.min(T.a[0], T.b[0]) - 400) / RAIL_IC), x1 = Math.floor((Math.max(T.a[0], T.b[0]) + 400) / RAIL_IC), y0 = Math.floor((Math.min(T.a[1], T.b[1]) - 400) / RAIL_IC), y1 = Math.floor((Math.max(T.a[1], T.b[1]) + 400) / RAIL_IC);
+    for (let cy = y0; cy <= y1; cy++) for (let cx = x0; cx <= x1; cx++) { const k = cy * 1e5 + cx; let l = RAIL_IDX.get(k); if (!l) RAIL_IDX.set(k, l = []); l.push(T); }
+  }
+  return RAIL_IDX;
+}
+// 선로 중심선까지 거리 (maxR 보다 멀면 Infinity)
+function railTrackDist(x, y) {
+  const l = railIdx().get(Math.floor(y / RAIL_IC) * 1e5 + Math.floor(x / RAIL_IC)); if (!l) return Infinity;
+  let best = Infinity; for (const T of l) { const d = segD2(x, y, { x: T.a[0], y: T.a[1] }, { x: T.b[0], y: T.b[1] }); if (d < best) best = d; }
+  return Math.sqrt(best);
+}
+// 역 영역 안인가 (승강장 띠 · 역사). all: 폐쇄된 역도 포함
+function railStationHit(x, y, r, all) {
+  for (const st of railStations()) {
+    if (Math.abs(st.x - x) > 1500 + r || Math.abs(st.y - y) > 1500 + r) continue;
+    if (!all && railStClosed(st.id)) continue;
+    const tx = Math.cos(st.a), ty = Math.sin(st.a), dx = x - st.x, dy = y - st.y, u = dx * tx + dy * ty, v = -dx * ty + dy * tx;
+    if (Math.abs(u) < 1000 + r && Math.abs(v) < 260 + r) return st;
+    const b = st.bld; if (d2(x, y, b.x, b.y) < (300 + r) ** 2) return st;
+  }
+  return null;
+}
+// 설치 검사용: 겹치면 이유, 아니면 null
+function railOccupied(x, y, r) {
+  if (railTrackDist(x, y) < RAIL_HALF + r) return '선로와 겹친다 (열차가 지나가는 자리)';
+  const st = railStationHit(x, y, r); if (st) return st.name + ' 역 구역과 겹친다';
+  return null;
+}
+// ---------- 기존 저장과 겹치는 중간역 폐쇄 ----------
+
+const railStClosed = id => RAIL_CLOSED.has(id);
+function railPlayerThings() {
+  const out = [];
+  for (const s of S.structs || []) if (s.home !== 'f') out.push({ x: s.x, y: s.y, r: STRUCTS[s.type] ? STRUCTS[s.type].r || 20 : 20, n: '시설' });
+  if (typeof allBases === 'function') for (const b of allBases(true)) { out.push({ x: b.x, y: b.y, r: typeof BASE_R !== 'undefined' ? BASE_R : 60, n: '거점' }); for (const bc of b.beacons || []) out.push({ x: bc.x, y: bc.y, r: 30, n: '비콘' }); }
+  const f = S.fortress; if (f && !f.carrier) out.push({ x: f.x, y: f.y, r: Math.max(FORT_HW, FORT_HH), n: '요새' });
+  return out;
+}
+function railOccNormalize() { RAIL_CLOSED = new Set();
+  if (!S || !S.player) return;
+  const things = railPlayerThings();
+  for (const st of railStations()) {
+    if (!st.way) continue; // 도시역 · 원래 있던 역은 그대로 (이전 버전부터 있던 자리)
+    if (things.some(t => Math.abs(t.x - st.x) < 2200 && Math.abs(t.y - st.y) < 2200 && railStationHit(t.x, t.y, t.r, true) === st)) RAIL_CLOSED.add(st.id);
+  }
+  // 선로 위에 있던 기존 플레이어 시설 (선로는 이전 버전부터 있었다): 옮기지 않고 한 번 알린다
+  const onTrack = things.filter(t => railTrackDist(t.x, t.y) < RAIL_HALF + t.r);
+  S.civ = S.civ || {};
+  if (onTrack.length && !S.civ.trackWarn) { S.civ.trackWarn = 1; setTimeout(() => logEvent(`선로 위에 있는 기존 ${[...new Set(onTrack.map(t => t.n))].join(' · ')} ${onTrack.length}개 — 그대로 두었다. 새로 지을 때는 선로 · 역 위에 지을 수 없다.`, 'warn'), 1500); }
+  if (RAIL_CLOSED.size) console.info('[rail] 기존 시설과 겹쳐 폐쇄된 중간역', [...RAIL_CLOSED]);
 }

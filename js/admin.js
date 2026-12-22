@@ -69,7 +69,7 @@ function admTeleport(x, y) {
 function admTpOptions() {
   const o = [['', '— 장소 선택 —']];
   for (const c of ATLAS.CITIES) o.push([c.x + ',' + (c.y + 300), '도시 · ' + c.name]);
-  if (typeof railStations === 'function') for (const s of railStations()) o.push([s.kiosk.x + ',' + s.kiosk.y, '역 · ' + s.name]);
+  if (typeof railStations === 'function') for (const s of railStations()) if (!s.way) o.push([s.x + ',' + (s.y + 500), '역 · ' + s.name]);
   for (const k of RELAY_ORDER) { const q = poiOf('relay', k); if (q) o.push([q.x + ',' + (q.y + 400), '중계 장치 · ' + RELAYS[k].name]); }
   for (const id in ARC_SITE) { const s = arcSite(id); if (s) o.push([s.x + ',' + (s.y + 400), '시설 · ' + s.name]); }
   for (const id of DEEP_SITE_IDS) { const s = ATLAS.SITES[id]; if (s) o.push([s.x + ',' + s.y, '해저 지점 · ' + (s.name || id)]); }

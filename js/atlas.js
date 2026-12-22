@@ -293,7 +293,7 @@ const ATLAS = (() => {
   }
   const stopPt = id => id[0] === '@' ? (STOP_PT[id.slice(1)] || SITES[id.slice(1)]) : CT[id];
   const polyLen = pts => { let L = 0; for (let k = 1; k < pts.length; k++) L += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); return L; };
-  let RAILS = null, SEAWAYS = null, TRACKS = null;
+  let RAILS = null, SEAWAYS = null, TRACKS = null, WAYSTOPS = null;
   function buildNet() {
     if (RAILS) return;
     // 철도는 하나의 선로망(그래프)이다: 노선들이 같은 칸을 지나면 같은 선로를 함께 쓴다(합류 · 분기 = 분기기).
@@ -324,6 +324,7 @@ const ATLAS = (() => {
     const ek = new Map();
     for (const L of RAILS) for (let q = 1; q < L.nodes.length; q++) { const a = L.nodes[q - 1], b = L.nodes[q], key = a.ci < b.ci ? a.ci + ':' + b.ci : b.ci + ':' + a.ci; let e = ek.get(key); if (!e) { e = { a: [a.x, a.y], b: [b.x, b.y], lines: [] }; ek.set(key, e); } if (!e.lines.includes(L.id)) e.lines.push(L.id); }
     TRACKS = [...ek.values()];
+    addWaystops();
     SEAWAYS = SEA_DEF.map(d => {
       const stops = d.stops.map(id => { const c = CT[id], b = c.berth || c.dock; return { id, name: c.name, x: b.x, y: b.y }; });
       const legs = []; for (let k = 1; k < stops.length; k++) { const a = CT[d.stops[k - 1]], b = CT[d.stops[k]], mid = gridPath(a.dock.x, a.dock.y, b.dock.x, b.dock.y, false); legs.push([[stops[k - 1].x, stops[k - 1].y]].concat(mid, [[stops[k].x, stops[k].y]])); }
@@ -331,6 +332,37 @@ const ATLAS = (() => {
       let acc = 0; const at = [0]; legs.forEach(l => { acc += polyLen(l); at.push(acc); });
       return Object.assign({}, d, { stops, pts, len: acc, at });
     });
+  }
+  // 2026-12-22: 중간역(간이역) — 기존 선로 위에 약 16.5 km 간격으로 역을 더한다 (역 32 → 약 320).
+  // 선로 모양 · 기존 정류장 id 는 그대로다. 공유 선로 위 중간역은 그 구간을 지나는 모든 노선이 함께 선다.
+  // 결정적이다(같은 세계 = 같은 역). id: '@w<번호>' · way:true (정차 시간이 짧다)
+  function addWaystops() {
+    const SP = 16500, NEAR = 9500, all = [];
+    for (const L of RAILS) for (const st of L.stops) all.push({ x: st.x, y: st.y, id: st.id, city: !!CT[st.id] });
+    const box = L => { if (!L._bb) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of L.pts) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } L._bb = [a - 600, b - 600, c + 600, d + 600]; } return L._bb; };
+    const way = [], regN = {}, used = new Set(), SUF = ['간이역', '신호역', '마을역', '정거장', '분기역', '화물역', '고개역', '교차역', '들역', '나루역'];
+    const okAt = (x, y) => { if (water(x, y)) return false; for (const [dx, dy] of [[500, 0], [-500, 0], [0, 500], [0, -500]]) if (water(x + dx, y + dy)) return false; for (const c of CITIES) if (Math.hypot(c.x - x, c.y - y) < (c.r || 3000) + 2600) return false; if (x > LOX - 4000 && x < LOX + LEGW + 4000 && y > LOY - 4000 && y < LOY + LEGW + 4000) return false; return true; }; // 레거시 개척지(이전 세계 · 기존 기지가 많은 곳)에는 중간역을 두지 않는다
+    for (const L of RAILS) {
+      let last = -Infinity; const mine = L.at.slice();
+      for (let s = 2000; s < L.len - 2000; s += 1500) {
+        if (mine.some(a => Math.abs(a - s) < SP)) continue;
+        const p = pointAt(L, s); if (!okAt(p.x, p.y)) continue;
+        if (all.some(q => Math.hypot(q.x - p.x, q.y - p.y) < NEAR)) continue;
+        const r = regionAt(p.x, p.y), base = r ? r.name.split(' ').slice(-2).join(' ') : '외곽', n = regN[base] = (regN[base] || 0) + 1;
+        let name = base + ' ' + SUF[(n - 1) % SUF.length]; if (used.has(name)) name += ' ' + (Math.floor((n - 1) / SUF.length) + 1); used.add(name);
+        const w = { id: '@w' + way.length, name, x: Math.round(p.x), y: Math.round(p.y), way: true };
+        way.push(w); all.push(w); mine.push(s);
+      }
+    }
+    // 각 중간역을 그 위를 지나는 모든 노선에 정차역으로 넣는다 (at 순서 유지)
+    for (const L of RAILS) {
+      const bb = box(L), add = [];
+      for (const w of way) { if (w.x < bb[0] || w.x > bb[2] || w.y < bb[1] || w.y > bb[3]) continue; const n = nearestOn(L, w.x, w.y); if (n.d < 350 && n.s > 1500 && n.s < L.len - 1500 && !L.at.some(a => Math.abs(a - n.s) < 4000)) add.push({ st: { id: w.id, name: w.name, x: w.x, y: w.y, way: true }, s: n.s }); }
+      if (!add.length) continue;
+      const list = L.stops.map((st, k) => ({ st, s: L.at[k] })).concat(add).sort((a, b) => a.s - b.s);
+      L.stops = list.map(q => q.st); L.at = list.map(q => q.s);
+    }
+    WAYSTOPS = way;
   }
   // 경로 위 거리 s 의 점과 방향
   function pointAt(line, s) {
@@ -349,7 +381,7 @@ const ATLAS = (() => {
   }
   return {
     R, N, E, elev, rawE, water, depth, zoneOf, ZONES, REGIONS, RG, regionAt, CONT_NAME, contAt, CITIES, CT, SITES, STOP_PT, gridPath,
-    get RAILS() { buildNet(); return RAILS; }, get TRACKS() { buildNet(); return TRACKS; }, get SEAWAYS() { buildNet(); return SEAWAYS; }, pointAt, nearestOn, polyLen, an, fbm, ah, FORCE,
+    get RAILS() { buildNet(); return RAILS; }, get TRACKS() { buildNet(); return TRACKS; }, get WAYSTOPS() { buildNet(); return WAYSTOPS; }, get SEAWAYS() { buildNet(); return SEAWAYS; }, pointAt, nearestOn, polyLen, an, fbm, ah, FORCE,
   };
 })();
 if (typeof module !== 'undefined') module.exports = { ATLAS };

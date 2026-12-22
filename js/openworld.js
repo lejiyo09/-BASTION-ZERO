@@ -72,7 +72,7 @@ function genOpenSector(i, m) {
   if (!s.nests.length && s.owner === 'enemy') { s.owner = 'neutral'; s.cleared = true; }
   return s;
 }
-function owOnRail(x, y, r) { for (const L of ATLAS.RAILS) { if (L.bb === undefined) { let a = Infinity, b = Infinity, c2 = -Infinity, d = -Infinity; for (const p of L.pts) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c2 = Math.max(c2, p[0]); d = Math.max(d, p[1]); } L.bb = [a, b, c2, d]; } if (x < L.bb[0] - r || y < L.bb[1] - r || x > L.bb[2] + r || y > L.bb[3] + r) continue; if (ATLAS.nearestOn(L, x, y).d < r) return true; } return false; }
+function owOnRail(x, y, r) { if (typeof railStationHit === 'function' && railStationHit(x, y, r, true)) return true; for (const L of ATLAS.RAILS) { if (L.bb === undefined) { let a = Infinity, b = Infinity, c2 = -Infinity, d = -Infinity; for (const p of L.pts) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c2 = Math.max(c2, p[0]); d = Math.max(d, p[1]); } L.bb = [a, b, c2, d]; } if (x < L.bb[0] - r || y < L.bb[1] - r || x > L.bb[2] + r || y > L.bb[3] + r) continue; if (ATLAS.nearestOn(L, x, y).d < r) return true; } return false; }
 function secS(i) { if (S.sectors[i] === undefined) ensureSector(i); return S.sectors[i]; } // 영토 상태 (없으면 만든다)
 function ensureMeta(i) { if (SECTORS[i] === undefined && i >= 0 && i < GW * GH) SECTORS.put(i, secMeta(i)); }
 function metaNeighbors(i) { const gx = i % GW, gy = (i / GW) | 0, r = []; if (gx > 0) r.push(i - 1); if (gx < GW - 1) r.push(i + 1); if (gy > 0) r.push(i - GW); if (gy < GH - 1) r.push(i + GW); for (const j of r) ensureMeta(j); return r; }

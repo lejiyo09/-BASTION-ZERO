@@ -38,6 +38,7 @@ function baseCheck(x, y) {
   if (sectorAt(x, y) === CORE_SECTOR) return { ok: false, why: '핵심 위험 영역에는 지을 수 없다' };
   if (hazAt(x, y, BASE_R + 10)) return { ok: false, why: '깊은 물 · 용암 · 위험 지대 위' };
   if (!areaClear(x, y, BASE_R - 6)) return { ok: false, why: '절벽 · 건물 · 지형과 겹친다' };
+  { const ro = railOccupied(x, y, BASE_R); if (ro) return { ok: false, why: ro }; }
   if (Math.abs(x - S.fortress.x) < FORT_HW + BASE_R + 40 && Math.abs(y - S.fortress.y) < FORT_HH + BASE_R + 40) return { ok: false, why: '요새와 겹친다' };
   for (const b of allBases()) if (d2(x, y, b.x, b.y) < 260 * 260) return { ok: false, why: '다른 거점과 너무 가깝다' };
   let overlap = 0;

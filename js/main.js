@@ -737,7 +737,7 @@ function frame(ts) {
       G.savedFlash = Math.max(0, (G.savedFlash || 0) - rdt);
       render(rdt);
       updateHud(rdt); drawMinimap(rdt); updateInvHud(rdt); updateTutor(rdt);
-      if (G.panel) { G.panelT = (G.panelT || 0) - rdt; if (G.panelT <= 0) { G.panelT = 0.5; renderPanel(); } }
+      if (G.panel) { G.panelT = (G.panelT || 0) - rdt; if (G.panelT <= 0) { G.panelT = 0.5; const ae = document.activeElement; if (!(ae && ae.tagName === 'SELECT' && $('panel').contains(ae))) renderPanel(); } }
     }
     fpsAcc += rdt; fpsN++; if (fpsAcc > 1) { G.fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; const fe = $('fps'); if (fe) fe.textContent = `${G.fps} FPS · 적 ${G.enemies.length}`; }
   } catch (err) { console.error(err); }

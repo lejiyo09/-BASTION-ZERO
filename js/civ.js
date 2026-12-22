@@ -30,6 +30,7 @@ function civNormalize() {
   C.city = C.city || {}; C.rail = C.rail || {}; C.req = C.req || {};
   for (const c of ATLAS.CITIES) { const q = C.city[c.id] = C.city[c.id] || {}; if (q.sup === undefined) { const h = sectorHash(7000 + c.k, 3); q.sup = 55 + h * 35; q.sec = 60 + sectorHash(7000 + c.k, 5) * 30; q.st = 'stable'; q.known = 0; q.visits = 0; } }
   for (const L of ATLAS.RAILS) { const q = C.rail[L.id] = C.rail[L.id] || {}; if (!q.st) { q.st = L.st; q.dmg = L.dmg ?? null; q.why = L.why || ''; q.rep = 0; } }
+  if (C.trip && !(C.trip.legs && C.trip.legs.length && C.trip.legs.every(g => ATLAS.RAILS.concat(ATLAS.SEAWAYS).some(L => L.id === g.line && L.stops.some(q => q.id === g.from) && L.stops.some(q => q.id === g.to))))) C.trip = null;
   C.ride = null; // 탑승 상태는 저장하지 않는다 (불러오면 마지막 역 근처에서 시작)
   for (const c of ATLAS.CITIES) civUpdateState(c, true);
 }
@@ -138,14 +139,19 @@ function civRepairLine(L, auto) {
 }
 // ---------- 시간표 (열차 · 배 위치는 공식으로 — 멀리 있는 것은 그리지 않을 뿐 항상 같은 곳에 있다) ----------
 // 노선 위를 정류장마다 dwell 초 쉬며 끝까지 갔다가 되돌아온다. 반환: { s(노선 위 거리), dir, stop(정차 중이면 정류장 번호) }
+// 정차 시간: 정류장마다 다를 수 있다 (중간역은 짧게). 순방향은 0..n-2, 역방향은 n-1..1 에서 정차한다.
+const WAY_DWELL = 7;
 function lineSched(line, spd, dwell, off) {
-  const legs = line.at, n = legs.length, run = line.len / spd, cyc = 2 * (run + dwell * (n - 1));
+  const legs = line.at, n = legs.length, run = line.len / spd, dw = k => { const q = line.stops[k]; return q && q.way ? (railStClosed(q.id) ? 0 : WAY_DWELL) : dwell; };
+  let fw = run, rv = run; for (let k = 0; k < n - 1; k++) { fw += dw(k); rv += dw(n - 1 - k); }
+  const cyc = fw + rv;
   let t = ((S.time + off) % cyc + cyc) % cyc, dir = 1;
-  if (t >= cyc / 2) { t -= cyc / 2; dir = -1; }
+  if (t >= fw) { t -= fw; dir = -1; }
   const at = dir > 0 ? legs : legs.map(a => line.len - a).reverse();
   for (let k = 0; k < n - 1; k++) {
-    if (t < dwell) return { s: dir > 0 ? at[k] : line.len - at[k], dir, stop: dir > 0 ? k : n - 1 - k, wait: dwell - t };
-    t -= dwell; const seg = (at[k + 1] - at[k]) / spd;
+    const si = dir > 0 ? k : n - 1 - k, d = dw(si);
+    if (t < d) return { s: dir > 0 ? at[k] : line.len - at[k], dir, stop: si, wait: d - t };
+    t -= d; const seg = (at[k + 1] - at[k]) / spd;
     if (t < seg) { const s = at[k] + t * spd; return { s: dir > 0 ? s : line.len - s, dir, stop: -1, next: dir > 0 ? k + 1 : n - 2 - k, eta: seg - t }; }
     t -= seg;
   }
@@ -208,7 +214,7 @@ function civInteracts(cand) {
   const P = S.player, c = civNearCity(P.x, P.y, 1500) || civPierCity(P.x, P.y);
   // 손상 구간 수리 (어느 도시 밖이든)
   // 역 매표 창구 (도시 역 · 단독 역 모두)
-  for (const st of railStations()) if (Math.abs(st.kiosk.x - P.x) < 400 && Math.abs(st.kiosk.y - P.y) < 400) cand(st.kiosk.x, st.kiosk.y, 220, `[F] ${st.name} — 시간표 · 탑승`, () => openPanel('civ', { c: st.city ? st.city.id : null, st: st.id, f: 'station' }));
+  for (const st of railStations()) if (!railStClosed(st.id) && Math.abs(st.x - P.x) < 1600 && Math.abs(st.y - P.y) < 1600 && Math.abs(st.kiosk.x - P.x) < 400 && Math.abs(st.kiosk.y - P.y) < 400) cand(st.kiosk.x, st.kiosk.y, 220, `[F] ${st.name} — 시간표 · 탑승`, () => openPanel('civ', { c: st.city ? st.city.id : null, st: st.id, f: 'station' }));
   for (const L of ATLAS.RAILS) { const q = S.civ.rail[L.id]; if (q.st !== 'damaged') continue; const p = ATLAS.pointAt(L, q.dmg * L.len); if (d2(p.x, p.y, P.x, P.y) < 300 * 300) cand(p.x, p.y, 260, `[F] ${L.name} 파손 구간 복구 (유지 · 고철 120 · 합금 2)`, () => { if (S.scrap < 120 || (S.res.alloy || 0) < 2) return notify('고철 120 · 합금 2 가 필요하다.', 'warn'); startChannel(4, '선로 복구 중…', () => { S.scrap -= 120; S.res.alloy -= 2; civRepairLine(L, false); saveGame(true); }); }, true); }
   if (!c) return;
   const L = civLayout(c), q = civCity(c.id);
@@ -266,6 +272,7 @@ function civPanelHtml(d) {
   } else if (f === 'station' || f === 'dock') {
     const sea = f === 'dock';
     h += civStationRows(c, sea);
+    if (!sea && railStationAt(c.id)) h += railTripHtml(c.id);
     if (sea && c.port) h += deepDockHtml(c);
     if (sea && c.dockB) h += `<p class="dsc">바스티온 전용 부두 — 요새는 일반 여객선 · 화물선에 실을 수 없다 (바스티온 캐리어: 3단계 작업).</p>`;
     h += `<p class="dsc">탑승하면 ${sea ? '배' : '열차'}와 함께 실제로 이동한다. 정차할 때 [F]로 내리거나 종점에서 내린다.</p>`;
@@ -277,7 +284,8 @@ function railStationPanelHtml(id) {
   const st = railStationAt(id); if (!st) return '<p>역 정보 없음</p>';
   let h = `<h3>${st.name}</h3><p class="dsc">${st.lines.map(l => l.L.name).join(' · ')} 정차역</p>`;
   h += civStationRows({ id: st.id }, false);
-  return h + `<p class="dsc">탑승하면 열차와 함께 선로를 따라 실제로 이동한다. 정차할 때 [F]로 내리거나 종점에서 내린다.</p>`;
+  h += railTripHtml(st.id);
+  return h + `<p class="dsc">탑승하면 열차와 함께 선로를 따라 실제로 이동한다. 정차할 때 [F]로 내리거나 종점에서 내린다. 승차권이 있으면 맞는 열차에 자동으로 타고 목적지 · 환승역에서 자동으로 내린다.</p>`;
 }
 function civStationRows(c, sea) {
   const info = civStopInfo(c, sea); let h = '';
@@ -303,6 +311,9 @@ function civAct(act, v) {
   if (act.startsWith('veh')) return vehAct(act);
   if (act.startsWith('deep')) return deepAct(act, v);
   if (act === 'arcShield') return arcShieldUse();
+  if (act === 'tripBuy') { const [a, b] = v.split('|'); railTripBuy(a, b); renderPanel(); return; }
+  if (act === 'tripCancel') { railTripCancel(); renderPanel(); return; }
+  if (act === 'tripWait') { G.tripWait = G.tripWait ? 0 : 1; renderPanel(); return; }
   if (act === 'carrierGo') { const [a, b] = v.split('|'); carrierStart(ATLAS.CITIES.find(c => c.id === a), ATLAS.CITIES.find(c => c.id === b)); closePanel(); return; }
   if (act === 'carrierCall') { const sp = carrierSpot(ATLAS.CITIES.find(c => c.id === v)); if (orderFortress(sp.land.x, sp.land.y)) notify('요새가 전용 부두로 이동한다.', 'info'); closePanel(); return; }
   const [cid, arg] = String(v).split('|'), c = ATLAS.CITIES.find(q => q.id === cid), q = c && civCity(c.id);
@@ -375,7 +386,7 @@ function civRideTick(dt) {
   if (R.fast > 1) S.time += dt * (R.fast - 1) * (R.storm > 0 ? 0.5 : 1); // 빠른 진행: 이 탈것의 시간표를 앞당긴다 (세계 시간도 함께 흐른다)
   const t = civRideVehicle(); if (!t) { const P = S.player; const p = nearestDry(P.x, P.y) || P; P.x = p.x; P.y = p.y; S.civ.ride = G.ride = null; notify('운행이 중단되어 가까운 곳에 내렸다.', 'warn'); return; }
   const end = t.stop === 0 || t.stop === t.line.stops.length - 1;
-  if (end && S.time - R.start > (R.sea ? SHIP_DWELL : TRAIN_DWELL) + 5) { civAlight(t.line.stops[t.stop]); return; } // 종점 도착
+  if (end && !R.trip && S.time - R.start > (R.sea ? SHIP_DWELL : TRAIN_DWELL) + 5) { civAlight(t.line.stops[t.stop]); return; } // 종점 도착 (승차권 승차는 civTripTick 이 내린다)
   if (R.sea && t.stop < 0) { // 항해 사건
     R.storm = Math.max(0, R.storm - dt);
     R.ev -= dt * R.fast; if (R.ev <= 0) { R.ev = 45 + Math.random() * 40; civVoyageEvent(t); }
@@ -449,4 +460,131 @@ function drawTransitOnMap(g, sc, tier, big, R) {
 // 잔교 위는 물이어도 걸을 수 있다
 function civOnPier(x, y) { for (const c of ATLAS.CITIES) { if (!c.berth || Math.abs(x - c.x) > 30000 || Math.abs(y - c.y) > 30000) continue; const L = civLayout(c); if (segD2(x, y, L.board, L.pierEnd) < 50 * 50 || d2(x, y, L.pierEnd.x, L.pierEnd.y) < 110 * 110) return true; } return false; }
 // 주 루프에서 (main.js update)
-function civUpdate(dt) { if (!S.civ) civNormalize(); civTick(dt); civRideTick(dt); if (!G.ride) civLocal(dt); civDefenseTick(dt); }
+function civUpdate(dt) { if (!S.civ) civNormalize(); civTick(dt); civRideTick(dt); civTripTick(dt); if (!G.ride) civLocal(dt); civDefenseTick(dt); }
+// ============================================================
+// 목적지 승차권 (2026-12-22)
+//  · 어느 역에서든 철도망의 모든 역(발견하지 않은 역 포함)을 목적지로 고를 수 있다.
+//  · 경로는 운행 중인 여객/군용 열차 노선만 쓴다 (손상 · 운행 중지 노선 제외). 환승이 있으면 환승역에서 내려 다음 열차를 기다린다.
+//  · 표가 있으면: 맞는 방향 열차가 이 역에 서는 순간 자동 승차, 목적지(또는 환승역)에서 자동 하차, 승차 중 빠른 진행 ×3.
+//  · 저장: S.civ.trip = { dest, legs:[{line, from, to}], fare } — 탑승 자체는 저장하지 않는다(불러오면 지금 구간의 출발역에서 다시 기다린다).
+// ============================================================
+const TRIP_XFER = 90; // 환승 벌점(초): 갈아타기를 줄이는 쪽을 고른다
+function railPaxLine(L) { const q = S.civ.rail[L.id]; return q && q.st === 'ok' && L.kinds.some(k => k === 'pax' || k === 'mil'); }
+// 구간 노선 찾기: 철도 또는 여객 항로 (항로 정류장 id = 도시 id = 그 도시 역 id)
+const tripLine = id => ATLAS.RAILS.find(x => x.id === id) || ATLAS.SEAWAYS.find(x => x.id === id) || null;
+const tripIsSea = L => ATLAS.SEAWAYS.includes(L);
+const tripPaxKind = (L, k) => tripIsSea(L) ? k !== 'cargo' : (k === 'pax' || k === 'mil');
+function railTripPlan(fromId, toId) {
+  if (fromId === toId || railStClosed(toId)) return null;
+  const adj = new Map(); // 역 id → [{to, line, w}]
+  for (const L of ATLAS.RAILS) {
+    if (!railPaxLine(L)) continue;
+    for (let k = 1; k < L.stops.length; k++) {
+      const a = L.stops[k - 1].id, b = L.stops[k].id, w = (L.at[k] - L.at[k - 1]) / TRAIN_SPD + (L.stops[k].way ? WAY_DWELL : TRAIN_DWELL);
+      (adj.get(a) || adj.set(a, []).get(a)).push({ to: b, line: L.id, w }); (adj.get(b) || adj.set(b, []).get(b)).push({ to: a, line: L.id, w });
+    }
+  }
+  // 여객 항로: 바다 건너 역까지 (부두와 그 도시 역 사이는 같은 도시 안에서 걸어서 갈아탄다)
+  for (const W of ATLAS.SEAWAYS) {
+    if (!W.kinds.some(k => k !== 'cargo')) continue;
+    for (let k = 1; k < W.stops.length; k++) {
+      const a = W.stops[k - 1].id, b = W.stops[k].id, w = (W.at[k] - W.at[k - 1]) / SHIP_SPD + SHIP_DWELL;
+      (adj.get(a) || adj.set(a, []).get(a)).push({ to: b, line: W.id, w }); (adj.get(b) || adj.set(b, []).get(b)).push({ to: a, line: W.id, w });
+    }
+  }
+  // 상태 = 역|노선 (환승 벌점을 정확히 세려고)
+  const dist = new Map(), prev = new Map(), heap = [];
+  const push = (d, key) => { heap.push([d, key]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const s0 = fromId + '|'; dist.set(s0, 0); push(0, s0); let goal = null;
+  while (heap.length) {
+    const [d, key] = pop(); if (d > dist.get(key)) continue;
+    const [id, line] = key.split('|'); if (id === toId) { goal = key; break; }
+    for (const e of adj.get(id) || []) {
+      if (line && line !== e.line && railStClosed(id)) continue; // 폐쇄된 역에서는 갈아탈 수 없다
+      const nk = e.to + '|' + e.line, nd = d + e.w + (line && line !== e.line ? TRIP_XFER : 0);
+      if (nd < (dist.has(nk) ? dist.get(nk) : Infinity)) { dist.set(nk, nd); prev.set(nk, key); push(nd, nk); }
+    }
+  }
+  if (!goal) return null;
+  const path = []; for (let k = goal; k; k = prev.get(k)) path.push(k.split('|')); path.reverse(); // [[id, line]...] (첫 칸 line 비어 있음)
+  const legs = [];
+  for (let i = 1; i < path.length; i++) { const [id, line] = path[i]; const last = legs[legs.length - 1]; if (last && last.line === line) last.to = id; else legs.push({ line, from: path[i - 1][0], to: id }); }
+  return { legs, t: Math.round(dist.get(goal)) };
+}
+function railTripFare(plan) { let d = 0; for (const g of plan.legs) { const L = tripLine(g.line), a = L.stops.findIndex(s => s.id === g.from), b = L.stops.findIndex(s => s.id === g.to); d += Math.abs(L.at[b] - L.at[a]); } return 5 + Math.round(d / 25000); }
+const railStName = id => { const st = railStationAt(id); return st ? st.name : ATLAS.CT[id] ? ATLAS.CT[id].name : id; };
+function railTripBuy(fromId, toId) {
+  const plan = railTripPlan(fromId, toId); if (!plan) return notify('그 역까지 가는 운행 노선이 없다 (손상 · 운행 중지 구간).', 'warn');
+  const fare = railTripFare(plan); if (S.scrap < fare) return notify(`운임 고철 ${fare}이 필요하다.`, 'warn');
+  S.scrap -= fare; S.civ.trip = { dest: toId, legs: plan.legs, fare }; G.tripWait = 0;
+  logEvent(`승차권: ${railStName(fromId)} → ${railStName(toId)} (${plan.legs.length > 1 ? '환승 ' + (plan.legs.length - 1) + '회' : '직통'} · 고철 ${fare})`, 'info'); SFX.play('build');
+}
+function railTripCancel() { if (!S.civ.trip) return; S.civ.trip = null; G.tripWait = 0; if (G.ride) G.ride.trip = 0; notify('승차권을 취소했다 (운임은 돌려받지 못한다).', 'info'); }
+function railTripLegInfo(g) { const L = tripLine(g.line); if (!L) return null; return { L, sea: tripIsSea(L), fi: L.stops.findIndex(s => s.id === g.from), ti: L.stops.findIndex(s => s.id === g.to) }; }
+// 다음 맞는 방향 열차가 출발역에 설 때까지 남은 시간 (시간표를 앞으로 굴려 찾는다)
+function railTripNextWait(g) {
+  const I = railTripLegInfo(g); if (!I || I.fi < 0 || I.ti < 0) return null; const want = I.ti > I.fi ? 1 : -1, L = I.L;
+  if (!I.sea && S.civ.rail[L.id].st !== 'ok') return null;
+  let best = null;
+  L.kinds.forEach((k, j) => {
+    if (!tripPaxKind(L, k)) return;
+    const off = I.sea ? sectorHash(8500 + j, L.id.charCodeAt(1)) * 9000 + j * 1733 : sectorHash(8000 + j, L.id.charCodeAt(2)) * 4000 + j * 977, T0 = S.time;
+    const spd = I.sea ? SHIP_SPD * (k === 'cargo' ? 0.75 : 1) : TRAIN_SPD * (k === 'cargo' ? 0.8 : k === 'maint' ? 0.6 : 1);
+    for (let dt = 0; dt < 4000; dt += 1) { S.time = T0 + dt; const sc = lineSched(L, spd, I.sea ? SHIP_DWELL : TRAIN_DWELL, off); if (sc.stop === I.fi && sc.dir === want) { if (best === null || dt < best) best = dt; break; } }
+    S.time = T0;
+  });
+  return best;
+}
+// 출발 정류장 근처인가: 단독 역은 역 반경, 도시는 도시 안(역 · 부두 어디서든 — 같은 도시 안 환승)
+function tripNearStart(g, I) {
+  const P = S.player, c = ATLAS.CT[g.from];
+  const st = railStationAt(g.from); if (st && Math.abs(st.x - P.x) < 1500 && Math.abs(st.y - P.y) < 1500) return true;
+  if (!c) return false;
+  if (Math.hypot(P.x - c.x, P.y - c.y) < (c.r || 3000) + 2500) return true;
+  const L = civLayout(c); return !!(L.pierEnd && Math.hypot(P.x - L.pierEnd.x, P.y - L.pierEnd.y) < 2500); // 부두에서 내린 직후 (부두가 도시 밖으로 길게 나간 항구)
+}
+function civTripTick(dt) {
+  const T = S.civ.trip; if (!T) return;
+  if (!T.legs || !T.legs.length) { S.civ.trip = null; return; }
+  const g = T.legs[0], I = railTripLegInfo(g);
+  if (!I || I.fi < 0 || I.ti < 0) { S.civ.trip = null; notify('노선이 바뀌어 승차권이 무효가 되었다.', 'warn'); return; }
+  if (G.ride) {
+    const R = G.ride; if (R.line !== g.line) return; // 다른 탈것에 탄 중이면 상관하지 않는다
+    const t = civRideVehicle(); if (!t) return; R.trip = 1; if (R.fast < 3) R.fast = 3;
+    if (t.stop === I.ti) {
+      const stop = I.L.stops[I.ti]; T.legs.shift(); civAlight(stop);
+      if (!T.legs.length) { S.civ.trip = null; logEvent(`목적지 도착: ${stop.name}`, 'good'); SFX.play('level'); radio('lumen', `${stop.name}에 도착했습니다, 지휘관.`); }
+      else { const n = railTripLegInfo(T.legs[0]); notify(`환승: ${stop.name}에서 ${n ? n.L.name : ''} ${n && n.sea ? '배' : '열차'}를 기다린다 (자동 승차)`, 'info'); }
+    }
+    return;
+  }
+  // 출발역에서 대기: 맞는 방향 여객/군용 열차가 서면 자동 승차
+  if (!tripNearStart(g, I)) { G.tripWait = 0; return; }
+  if (G.tripWait) S.time += dt * 7; // 빠른 대기 (×8): 시간표를 앞당긴다 (승차 중 빠른 진행과 같은 방식)
+  const want = I.ti > I.fi ? 1 : -1;
+  const t = (I.sea ? civShips() : civTrains()).find(x => x.line.id === g.line && tripPaxKind(I.L, x.k) && x.stop === I.fi && x.dir === want && x.wait > 0.5);
+  if (t) { G.tripWait = 0; if (G.panel && G.panel.kind === 'civ') closePanel(); civBoard(t); G.ride.trip = 1; G.ride.fast = 3; notify(`${t.line.name} ${I.sea ? '승선' : '승차'} → ${I.L.stops[I.ti].name}${T.legs.length > 1 ? ' (환승 ' + (T.legs.length - 1) + '회)' : ''}`, 'good'); }
+}
+function railTripHtml(here) {
+  const T = S.civ.trip;
+  if (T) {
+    const g = T.legs[0], w = !G.ride && g.from === here ? railTripNextWait(g) : null;
+    let h = `<h4>승차권 — ${esc(railStName(T.dest))}행</h4>`;
+    h += T.legs.map((q, i) => `<div class="row"><span>${i === 0 ? '▶ ' : ''}${tripIsSea(tripLine(q.line)) ? '⛴ ' : ''}${esc((tripLine(q.line) || {}).name || q.line)}</span><b>${esc(railStName(q.from))} → ${esc(railStName(q.to))}</b></div>`).join('');
+    if (g.from === here && !G.ride) h += `<p class="dsc">${w === null ? '맞는 방향 열차를 찾지 못했다.' : `다음 ${esc(railStName(g.to))} 방면 ${tripLine(g.line) && tripIsSea(tripLine(g.line)) ? '배' : '열차'}: 약 ${Math.ceil(w / (G.tripWait ? 8 : 1))}초 — 서면 자동으로 탄다.`}</p><button class="btn" data-act="civ:tripWait">${G.tripWait ? '빠른 대기 끄기' : '빠른 대기 (×8)'}</button>`;
+    else if (!G.ride) h += `<p class="dsc">지금 구간의 출발지는 ${esc(railStName(g.from))}이다. 그곳(도시면 도시 안 어디든)에 가면 자동으로 탄다.</p>`;
+    return h + `<button class="btn" data-act="civ:tripCancel">승차권 취소</button>`;
+  }
+  const sts = railStations().filter(s => !railStClosed(s.id)), d = G.panel && G.panel.data, dest = d && d.dest;
+  const grp = [['도시역', sts.filter(s => s.city)], ['주요 역', sts.filter(s => !s.city && !s.way)], ['중간역', sts.filter(s => s.way)]];
+  let h = `<h4>목적지 승차권 <small>발견하지 않은 역도 갈 수 있다</small></h4><select data-sel="dest" style="max-width:100%"><option value="">— 도착역 선택 (${sts.length - 1}개 역) —</option>`;
+  for (const [n, list] of grp) h += `<optgroup label="${n}">${list.filter(s => s.id !== here).sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(s => `<option value="${s.id}"${s.id === dest ? ' selected' : ''}>${esc(s.name)}${G.fogS && !G.fogS.has(sectorIdx(s.x, s.y)) ? ' (미발견)' : ''}</option>`).join('')}</optgroup>`;
+  h += `</select>`;
+  if (dest) {
+    const plan = railTripPlan(here, dest);
+    if (!plan) h += `<p class="dsc" style="color:#ff9a4a">이 역에서 그 역까지 운행 중인 여객 노선이 없다 (손상 · 운행 중지 구간을 지나야 한다).</p>`;
+    else { const fare = railTripFare(plan); h += plan.legs.map(q => `<div class="row"><span>${tripIsSea(tripLine(q.line)) ? '⛴ ' : ''}${esc(tripLine(q.line).name)}</span><b>${esc(railStName(q.from))} → ${esc(railStName(q.to))}</b></div>`).join('') + `<p class="dsc">${plan.legs.length > 1 ? '환승 ' + (plan.legs.length - 1) + '회 · ' : '직통 · '}승차 시간 약 ${Math.ceil(plan.t / 60)}분 (빠른 진행 ×3이면 약 ${Math.ceil(plan.t / 180)}분, 대기 제외)</p><button class="btn" data-act="civ:tripBuy" data-v="${here}|${dest}" ${S.scrap >= fare ? '' : 'disabled'}>승차권 발급 — 고철 ${fare}</button>`; }
+  }
+  return h;
+}
