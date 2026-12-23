@@ -8,13 +8,13 @@ const SND = { buf: null, amb: {}, mus: { cur: null, want: null, wantT: 0, holdT:
 const sndVol = k => { const v = SETTINGS[k]; return typeof v === 'number' ? clamp(v, 0, 1) : { volM: 0.55, volS: 0.8, volA: 0.6 }[k]; };
 SFX.synth = SFX.play; // 예비용 즉석 합성음
 const SFX_MAP = { shot: 'turret', scatter: 'shot_shotgun' };
-const SFX_GAIN = { turret: 0.3, shot_pistol: 0.5, shot_smg: 0.42, shot_rifle: 0.55, shot_lmg: 0.55, shot_br: 0.65, shot_sniper: 0.8, shot_shotgun: 0.7, shot_sil: 0.35, shell: 0.09, reload: 0.45, pump: 0.4, dry: 0.4, jam: 0.5, hit: 0.26, hit_armor: 0.24, die_small: 0.3, die_big: 0.6, growl: 0.32, screech: 0.22, chitter: 0.16, roar: 0.9, boom: 0.8, boom_s: 0.55, zap: 0.36, nova: 0.6, hurt: 0.6, dash: 0.35, break: 0.5, build: 0.42, pick: 0.2, cash: 0.16, level: 0.42, quest: 0.38, ui: 0.13, click: 0.2, alarm: 0.34, radio: 0.13, heal: 0.34, door: 0.5, down: 0.9, revive: 0.5, horn: 0.5, shiphorn: 0.7, splash: 0.6, heart: 0.5, step_dirt: 0.13, step_snow: 0.13, step_hard: 0.11, step_metal: 0.13 };
-const SFX_GAP = { hit: 55, hit_armor: 70, turret: 55, die_small: 70, die_big: 160, boom: 90, boom_s: 90, zap: 80, pick: 70, cash: 90, build: 60, level: 250, alarm: 1200, roar: 700, hurt: 150, radio: 300, shell: 60 };
+const SFX_GAIN = { turret: 0.3, shot_pistol: 0.5, shot_smg: 0.42, shot_rifle: 0.55, shot_lmg: 0.55, shot_br: 0.65, shot_sniper: 0.8, shot_shotgun: 0.7, shot_sil: 0.35, shell: 0.09, reload: 0.45, pump: 0.4, dry: 0.4, jam: 0.5, hit: 0.26, hit_armor: 0.24, die_small: 0.3, die_big: 0.6, growl: 0.32, screech: 0.22, chitter: 0.16, roar: 0.9, cannon: 0.85, incoming: 0.34, impact: 0.62, boom: 0.8, boom_s: 0.55, zap: 0.36, nova: 0.6, hurt: 0.6, dash: 0.35, break: 0.5, build: 0.42, pick: 0.2, cash: 0.16, level: 0.42, quest: 0.38, ui: 0.13, click: 0.2, alarm: 0.34, radio: 0.13, heal: 0.34, door: 0.5, down: 0.9, revive: 0.5, horn: 0.5, shiphorn: 0.7, splash: 0.6, heart: 0.5, step_dirt: 0.13, step_snow: 0.13, step_hard: 0.11, step_metal: 0.13 };
+const SFX_GAP = { hit: 55, hit_armor: 70, turret: 55, die_small: 70, die_big: 160, impact: 150, boom: 90, boom_s: 90, zap: 80, pick: 70, cash: 90, build: 60, level: 250, alarm: 1200, roar: 700, hurt: 150, radio: 300, shell: 60 };
 SFX.play = function (name, o) {
   if (!this.on || !this.ctx || this.ctx.state !== 'running') return;
   const k = SFX_MAP[name] || name, list = SND.buf && SOUND_META[k];
   if (!list) return this.synth(name);
-  const now = performance.now(); if (this.last[k] && now - this.last[k] < (SFX_GAP[k] || 40)) return; this.last[k] = now;
+  const now = performance.now(); if (!(o && o.all) && this.last[k] && now - this.last[k] < (SFX_GAP[k] || 40)) return; this.last[k] = now;
   let v = (SFX_GAIN[k] || 0.4) * sndVol('volS') * ((o && o.v) || 1), pan = 0;
   if (o && o.x !== undefined) { const dx = o.x - G.cam.x, dy = o.y - G.cam.y, d = Math.hypot(dx, dy); if (d > 1500) return; v *= 1 / (1 + (d / 420) ** 2); pan = clamp(dx / 900, -0.75, 0.75); }
   if (v < 0.004 || SND.nodes > 40) return;
@@ -37,6 +37,12 @@ function sndGun(it, st) {
   if (m) { if (m.modes.includes('pump') || m.modes.includes('bolt')) SFX.play('pump', { d: 0.22 }); SFX.play('shell', { d: 0.34 }); }
 }
 function FA_MODELS_SND(it) { return it && it.fa && FA_MODEL[it.b] || null; }
+// ---------- 요새 일제 포격 ----------
+function sndBarrage(n) { // n발: 포문이 엇갈려 터지고 포탄이 떨어진다 (착탄음은 실제로 떨어진 곳에서)
+  const f = S.fortress, P = S.player, d = Math.hypot(f.x - P.x, f.y - P.y), far = Math.max(0.4, 1 / (1 + (d / 2200) ** 2)), span = Math.max(0.7, n * 0.06); let t = 0, k = 0;
+  while (t < span) { SFX.play('cannon', { d: t, all: true, v: far * (k ? 0.75 + Math.random() * 0.2 : 1), r: 0.9 + Math.random() * 0.16 }); t += 0.62 + (k++ % 2) * 0.2; } // 함포처럼 몇 번을 크게
+  for (let q = 0.05; q < span; q += 0.62) SFX.play('incoming', { d: q, all: true, r: 0.88 + Math.random() * 0.24 });
+}
 // ---------- 몬스터 ----------
 const SND_HARD = { shieldbug: 1, bulwark: 1, artillery: 1, nestguard: 1, boss: 1, core: 1, pylon: 1 }, SND_BIG = { brute: 1, bloater: 1, artillery: 1, nestguard: 1, bulwark: 1, brood: 1, nest: 1, splitter: 1 };
 function sndHit(e, src) { if (src === 'p') SFX.play(SND_HARD[e.type] || (e.type === 'guardian' && e.arc !== 'amp') || e.arcDrone ? 'hit_armor' : 'hit', e); }

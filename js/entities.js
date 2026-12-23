@@ -258,7 +258,7 @@ function lightningStrike(x, y, dmg, r, src) {
 }
 function explode(x, y, r, dmg, elem, src, opt) {
   addFx('boom', x, y, r, elem === 'fire' ? '#ff7a2a' : '#ffcf7a');
-  SFX.play(r < 90 ? 'boom_s' : 'boom', { x, y });
+  SFX.play(opt && opt.shell ? 'impact' : r < 90 ? 'boom_s' : 'boom', { x, y });
   queryEnemies(x, y, r, G.tmp2).slice().forEach(e => {
     if (e.dead || (e.air && opt && opt.ground)) return;
     if (d2(e.x, e.y, x, y) < (r + e.r) ** 2) hurtEnemy(e, dmg, elem, src, Object.assign({ sx: x, sy: y, aoe: true }, opt));
@@ -276,7 +276,7 @@ function updateProjs(dt) {
       b.t += dt;
       if (b.t >= b.dur) {
         G.curStruct = b.st || null;
-        explode(b.tx, b.ty, b.splash, b.dmg, b.elem, b.src || 's', { ground: true, burn: true, st: b.st });
+        explode(b.tx, b.ty, b.splash, b.dmg, b.elem, b.src || 's', { ground: true, burn: true, st: b.st, shell: b.ult });
         if (b.onLand) b.onLand(b);
         G.curStruct = null;
         if (b.cluster) for (let k = 0; k < 4; k++) { const a = k / 4 * TAU + rand(0, 1); setTimeoutGame(0.15 + k * 0.08, () => explode(b.tx + Math.cos(a) * 70, b.ty + Math.sin(a) * 70, 50, b.dmg * 0.4, 'phys', 's', { ground: true })); }
@@ -443,8 +443,9 @@ function doUltimate() {
   if (f.crippled > 0) { notify('요새 기능 저하 중 — 일제 포격 불가', 'warn'); return; }
   S.ult = 0;
   const ts = nearestN(P.x, P.y, 700, RS('c_ult') ? 51 : 34);
-  notify('요새 일제 포격!', 'good'); SFX.play('alarm');
+  notify('요새 일제 포격!', 'good');
   if (!ts.length) { for (let i = 0; i < 12; i++) ts.push({ x: P.x + rand(-400, 400), y: P.y + rand(-400, 400) }); }
+  sndBarrage(ts.length);
   ts.forEach((t, i) => {
     const tx = t.x, ty = t.y;
     proj({ kind: 'shell', x: f.x, y: f.y - 20, tx, ty, t: -i * 0.06, dur: 0.85, dmg: 170 * abilityScale(), splash: RS('c_ult') ? 114 : 95, elem: mainElem() === 'fire' ? 'fire' : 'phys', ult: true });

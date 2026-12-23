@@ -28,6 +28,20 @@ for i in range(2): add('roar', verb(mix((voice(J(105), 52, 1.9, [(330, 1), (700,
 # ---------- 폭발 · 전기 · 특수 ----------
 def boom(d, low, br): n = noise(d); return verb(sat(mix((filt(n, 25, br)*exp(d, d*.1), 0, 1.4), (filt(n, 20, br*.16)*exp(d, d*.3), 0, 2.2), (sweep(low*3, low, d*.7, .05)*exp(d*.7, d*.17), 0, 1.5), (filt(noise(d), 700, 6000)*np.clip(filt(noise(d), 0, 40)*9-.6, 0, 9)*exp(d, d*.28), .08, .35)), 2.2), .9, .25, 2600, 4)
 for i in range(3): add('boom', boom(J(1.1), J(38), 2600), .1); add('boom_s', boom(J(.5), J(62), 3600), .05)
+# ---------- 요새 일제 포격: 포문 → 떨어지는 포탄 → 착탄 ----------
+def punch(x, drive=2.2): # 작은 스피커에서도 묵직하게: 70Hz 아래를 덜고 150~900Hz 배음을 만든다
+    y = filt(x, 62, None, 2); y = y/np.abs(y).max(); h = filt(np.tanh(filt(y, 60, 260)*6), 130, 950); return sat(norm(y+h/np.abs(h).max()*.55+filt(y, 140, 800)*.8, 1), drive)
+def muzzle(): # 포신 하나: 찢어지는 폭압 + 가슴을 치는 저음
+    d = 1.6; n = noise(d); return mix((filt(n, 200, 5200)*exp(d, .016), 0, 1.5), (filt(n, 40, 1300)*exp(d, .07), .002, 2.1), (filt(n, 70, 480)*exp(d, .34), .006, 2.2), (sweep(J(170), J(34), 1.1, .045)*exp(1.1, .26), 0, 1.9))
+def cannon(): # 함포 일제사: 포신 셋이 거의 함께 터지고 포성이 수면 위로 길게 굴러간다
+    x = sat(mix((muzzle(), 0, 1), (muzzle(), J(.045), .75), (muzzle(), J(.1), .6)), 1.5); d = 2.8; roll = filt(noise(d), 45, 420)*np.clip(1+filt(noise(d), 0, 6)*16, .15, 2.6)*np.exp(-T(d)/.8)*np.clip(T(d)*5, 0, 1); x = x/np.abs(x).max()
+    y = verb(punch(mix((x, 0, 1), (roll/np.abs(roll).max(), .1, .7))), 3.6, .55, 1700, 8); y = mix((y[:int(3.9*SR)], 0, 1), (filt(y[:int(2.8*SR)], 90, 700), .6, .4)); y[int(2.6*SR):] *= np.linspace(1, 0, len(y)-int(2.6*SR))**1.3; return y
+def incoming(): # 휘파람이 아니라 공기를 찢고 내려오는 거친 소리
+    d = 1.05; t = T(d); o = np.zeros(len(t)); n = noise(d)
+    for k, (lo, hi) in enumerate(((1500, 3400), (900, 2100), (500, 1200), (260, 700))): c = (k+.5)/4; o += filt(n, lo, hi, 3)*np.exp(-((t/d-c)/.2)**2)*(.6+.25*k)
+    return o*(t/d)**1.4*(1+.35*np.sin(TAU*31*t))
+def impact(): # 땅을 때리고 흙과 파편이 쏟아진다
+    d = 1.3; n = noise(d); g = np.clip(np.abs(filt(noise(d), 0, 30))*12-.5, 0, 4); return verb(punch(mix((filt(n, 30, J(2100))*exp(d, .05), 0, 1.6), (filt(n, 45, J(480))*exp(d, .24), 0, 2.3), (sweep(J(150), J(36), .8, .05)*exp(.8, .2), 0, 1.6), (filt(noise(d), 350, 2600)*g*exp(d, .38)*np.clip(T(d)*9, 0, 1), .1, .55)), 2), 1.6, .3, 2200, 9)
 for i in range(3): d = J(.3, .2); t = T(d); add('zap', verb(mix((filt(np.sign(np.sin(TAU*np.cumsum(J(105)*(1+3*np.abs(filt(noise(d), 0, 90)*8)))/SR))*np.clip(np.abs(filt(noise(d), 0, 120))*12, 0, 1), 700, 9000)*exp(d, d*.35), 0, 1), (filt(noise(.02), 3000, None)*exp(.02, .004), 0, 1.4)), .3, .2))
 t = T(.9); add('nova', verb(mix((filt(noise(.32), 200, 1500)*np.linspace(0, 1, int(round(.32*SR)))**2, 0, .5), (sweep(260, 38, .7, .1)*exp(.7, .2), .28, 1.3), (filt(noise(.7), 200, 4500)*exp(.7, .13), .28, .8)), 1.0, .3)); add('hurt', mix((sweep(190, 60, .18, .03)*exp(.18, .05), 0, 1), (wet(1400, .16), 0, .9), (filt(noise(.1), 300, 1800)*exp(.1, .03), .01, .6))); add('hurt', mix((sweep(160, 55, .2, .03)*exp(.2, .06), 0, 1), (wet(1100, .18), .01, 1)))
 for i in range(2): d = .26; add('dash', filt(noise(d), 400, J(3000))*np.sin(np.pi*np.linspace(0, 1, int(d*SR))**.6)**2)
@@ -37,6 +51,9 @@ def rustle(d, lo=500, hi=3800): n = int(round(d*SR)); return filt(noise(d), lo, 
 def dull(f, d): return peak(noise(d), [(J(f), 1), (J(f*1.47), .6), (J(f*2.32), .25)], 11)*exp(d, d*.2) # 짧고 탁한 쇳소리
 def low(f, d, a=.02): t = T(d); return (np.sin(TAU*f*t)+.45*np.sin(TAU*f*1.0595*t)+.3*np.sin(TAU*f*2.01*t)*np.exp(-t*3))*env(len(t), a, d*.6)*np.exp(-t/(d*.45)) # 반음이 겹친 낮은 울림
 for i in range(3): add('build', verb(mix((peak(noise(.25), [(J(780), 1), (J(1640), .7), (J(2950), .5)], 30)*exp(.25, .06), 0, 1), (sweep(190, 80, .1, .02)*exp(.1, .03), 0, .9), (clack(1500), .13, .5)), .3, .18))
+for i in range(3): add('cannon', cannon(), .5)
+for i in range(4): add('impact', impact(), .2)
+for i in range(2): add('incoming', incoming())
 for i in range(4): add('pick', mix((rustle(J(.16)), 0, 1), (sweep(J(190), 80, .06, .015)*exp(.06, .018), .05, .3), (dull(J(560), .06), .06, .4))) # 주머니에 넣는 소리
 for i in range(4): add('cash', mix((dull(J(640, .15), .1), 0, .8), (dull(J(460, .15), .12), J(.05, .3), .7), (rustle(.12), .02, .5))) # 고철이 부딪히는 소리
 add('level', verb(mix((sweep(150, 55, .4, .05)*exp(.4, .12), 0, .6), (dull(390, .3), .01, .9), (low(146.8, 1.6, .12), .05, .7), (low(220, 1.4, .25), .1, .35)), 2.2, .4, 1800)); add('quest', verb(mix((low(174.6, 1.9, .25), 0, .8), (low(261.6, 1.6, .4), .1, .3), (filt(noise(1.2), 150, 1400)*np.sin(np.pi*np.linspace(0, 1, int(round(1.2*SR))))**2, 0, .7), (sweep(130, 50, .4, .05)*exp(.4, .1), .5, .4)), 2.6, .45, 1700))
