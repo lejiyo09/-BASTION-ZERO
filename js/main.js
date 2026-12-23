@@ -571,7 +571,7 @@ function render(rdt, cg) {
   c.drawImage(G.vig.c, 0, 0, VW, VH);
   if (G.dg) drawDungeonDark(c);
   if (G.dive) diveDrawScreen(c);
-  if (G.drive) vehDrawScreen(c);
+  if (G.drive) vehDrawScreen(c); else if (G.vehAim) vehDrawAimHint(c);
   if (G.cab) cabDraw(c);
   if (G.ride && !G.cab) railRideScreen(c);
   if (G.skipFx > 0) { c.fillStyle = `rgba(0,0,0,${Math.min(1, G.skipFx * 2)})`; c.fillRect(0, 0, VW, VH); }

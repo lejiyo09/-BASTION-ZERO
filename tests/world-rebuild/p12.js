@@ -7,8 +7,8 @@ const URL = process.env.BZ_URL || 'http://localhost:8765/index.html', OLD = proc
   const out = {}, bad = [];
   const E = (s, a) => p.evaluate(s, a).catch(e => { console.log('FAIL', JSON.stringify(out, null, 1)); console.log('errs', JSON.stringify(errs)); throw e; });
   const ok = (name, cond) => { if (!cond) bad.push(name); };
-  const start = async () => { await p.click('#newbtn'); await p.click('#wcards .card >> nth=0', { timeout: 800 }).catch(() => {}); await p.waitForTimeout(1500); await p.click('#helpclose').catch(() => {}); await E(() => { const t = document.querySelector('#tutor'); if (t) t.style.display = 'none'; }); };
-  const loadRaw = async raw => { await p.goto(URL); await E(([k, r]) => { localStorage.clear(); localStorage.setItem(k, r); }, ['bastion_zero_save_v1', raw]); await p.reload(); await p.waitForTimeout(900); await p.click('#contbtn'); await p.waitForTimeout(1800); await p.click('#helpclose').catch(() => {}); };
+  const start = async () => { await p.click('#newbtn'); await p.click('#wcards .card >> nth=0', { timeout: 800 }).catch(() => {}); await p.waitForTimeout(1500); await p.click('#helpclose', { timeout: 1200 }).catch(() => {}); await E(() => { const t = document.querySelector('#tutor'); if (t) t.style.display = 'none'; }); };
+  const loadRaw = async raw => { await p.goto(URL); await E(([k, r]) => { localStorage.clear(); localStorage.setItem(k, r); }, ['bastion_zero_save_v1', raw]); await p.reload(); await p.waitForTimeout(900); await p.click('#contbtn'); await p.waitForTimeout(1800); await p.click('#helpclose', { timeout: 1200 }).catch(() => {}); };
   // ===== 1. 이전 버전 저장 2개 (프롤로그 ch0 · 2장 ch2) =====
   const olds = {};
   for (const ch of [0, 2]) {

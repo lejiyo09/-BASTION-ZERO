@@ -301,13 +301,16 @@ function vehDrawDrop(c, v) {
 // 지점 지정 표시: 사거리 원 · 착지 범위 · 종류
 function vehDrawAim(c) {
   const A = G.vehAim; if (!A || vehDropBlock()) return;
-  const P = S.player, w = screenToWorld(INPUT.mx, INPUT.my), s = vehSpot(w.x, w.y), Q = VEH_DROP[A.k], col = s.ok ? '155,225,93' : '255,90,60', L = vehKinds();
+  const P = S.player, w = screenToWorld(INPUT.mx, INPUT.my), s = vehSpot(w.x, w.y), Q = VEH_DROP[A.k], col = s.ok ? '155,225,93' : '255,90,60';
   c.strokeStyle = 'rgba(255,211,106,0.35)'; c.lineWidth = 2; c.setLineDash([16, 12]); c.beginPath(); c.arc(P.x, P.y, VEH_DROP_R, 0, TAU); c.stroke(); c.setLineDash([]);
   c.fillStyle = `rgba(${col},0.14)`; c.strokeStyle = `rgba(${col},0.9)`; c.lineWidth = 3; c.beginPath(); c.arc(s.x, s.y, Q.r, 0, TAU); c.fill(); c.stroke();
   c.beginPath(); for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { c.moveTo(s.x + a * 12, s.y + b * 12); c.lineTo(s.x + a * 30, s.y + b * 30); } c.stroke();
   c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; const T = (t, y, f, q) => { c.font = f; c.strokeText(t, s.x, y); c.fillStyle = q; c.fillText(t, s.x, y); };
-  T(s.ok ? `${VEH_KIND[A.k].name} 투하 (재사용 ${Math.round(vehCdOf(A.k))}초)` : `투하 불가 — ${s.why}`, s.y - Q.r - 24, 'bold 15px "Noto Sans KR",sans-serif', s.ok ? '#ffe9b0' : '#ff9a8a');
-  T(`좌클릭 투하 · 우클릭 취소${L.length > 1 ? ' · 휠/숫자로 교체 (' + L.map((k, i) => `${i + 1} ${VEH_KIND[k].name}`).join(' · ') + ')' : ''}`, s.y - Q.r - 6, '12px "Noto Sans KR",sans-serif', '#d8d0bc');
+  T(s.ok ? `${VEH_KIND[A.k].name} 투하 (재사용 ${Math.round(vehCdOf(A.k))}초)` : `투하 불가 — ${s.why}`, s.y - Q.r - 12, 'bold 15px "Noto Sans KR",sans-serif', s.ok ? '#ffe9b0' : '#ff9a8a');
+}
+function vehDrawAimHint(c) { // 화면 아래 가운데: 조작 안내 (다른 창에 가려지지 않는 자리)
+  const A = G.vehAim; if (!A || vehDropBlock()) return; const L = vehKinds(), t = `좌클릭 투하 · 우클릭 취소${L.length > 1 ? ' · 휠/숫자로 교체  ' + L.map((k, i) => `${k === A.k ? '▶' : ''}${i + 1} ${VEH_KIND[k].name}`).join('  ') : ''}`;
+  c.font = 'bold 14px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; const w = c.measureText(t).width + 28, y = VH * 0.63; c.fillStyle = 'rgba(14,12,8,0.82)'; c.fillRect(VW / 2 - w / 2, y - 19, w, 28); c.strokeStyle = '#ffd36a'; c.lineWidth = 1; c.strokeRect(VW / 2 - w / 2, y - 19, w, 28); c.fillStyle = '#ffe9b0'; c.fillText(t, VW / 2, y);
 }
 // 건물 · 던전 · 지하 통로 · 탈것에 들어가기 직전: 타고 있던 이동수단을 그 자리에 세워 둔다
 function vehPark() { G.vehAim = null; if (!G.drive || !S.veh) return; G.drive = false; if (S.player.x < WORLD && !G.dg) { S.veh.x = S.player.x; S.veh.y = S.player.y; } }

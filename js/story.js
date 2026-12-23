@@ -75,6 +75,7 @@ function storyNormalize() {
   st.journal = st.journal || { main: [], docs: [], chars: { cmd: true }, choices: [] };
   st.pylons = st.pylons || [PYLON_HP, PYLON_HP, PYLON_HP];
   for (const k of RELAY_ORDER) st.relays[k] = st.relays[k] || { st: 'unknown' };
+  for (const q of st.journal.main) if (q.title === '2장 · 반전') q.title = '1장 · 반전'; // 장 번호 표기 바로잡기 (2장은 철혈 회랑)
   arcCatchUp();
 }
 function syncStoryForSave() {
@@ -346,7 +347,7 @@ function startFinal() {
   radio('lumen', '지휘관… 그 명령을 보낸 건 ORPHEUS 였습니다. 우리는 그의 손으로 망을 다시 연결한 겁니다. 저는… 몰랐습니다.');
   radio('harin', '균열 봉인이 풀렸어요! 핵으로 가는 길이 세 방향으로 열렸어요. 지금 막지 않으면 끝이에요.');
   radio('lumen', 'ORPHEUS 가 모든 거점을 향해 공세를 시작했습니다. 핵을 지키는 방어기를 파괴해야 합니다.');
-  jMain('2장 · 반전', '명령의 발신자는 ORPHEUS 였다. 세 중계 장치가 공명핵을 다시 깨웠고, 균열의 봉인이 열렸다. ORPHEUS 가 모든 거점에 공세를 시작했다.');
+  jMain('1장 · 반전', '명령의 발신자는 ORPHEUS 였다. 세 중계 장치가 공명핵을 다시 깨웠고, 균열의 봉인이 열렸다. ORPHEUS 가 모든 거점에 공세를 시작했다.');
   meet('orpheus');
   S.raidT = Math.min(S.raidT, RAID_WARN + 10);
   pushEvent('orph', 'ORPHEUS 공세 — 모든 거점 위협', CORE_C.x, CORE_C.y, 9999);
