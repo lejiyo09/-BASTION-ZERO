@@ -187,8 +187,8 @@ function queenKilled(e) {
   for (let i = 0; i < 36; i++) dropPickup('scrap', e.x + rand(-110, 110), e.y + rand(-110, 110), 8);
   matGive({ crystal: 8, bio: 6 }); addText(e.x, e.y - 90, '+8 공명 결정 · +6 생체 시료 (연구 재료)', '#c27aff', 2);
   // 고유 보상: 생체 계열 최상급 무기 · 방어구, 미등록 설계도, 유물, 생체 시료
-  const bps = ['struct:dronebay', 'struct:acid', 'wpn:lantern', 'med:ampoule'];
-  giveEss(6, e.x, e.y, '균열 여왕 처치');
+  const bps = ['struct:dronebay', 'struct:acid', 'wpn:benelli', 'med:ampoule'];
+  giveCrystal(6, e.x, e.y, '균열 여왕 처치');
   const items = [rollLoot('bio', { kind: 'wpn', minR: 3, luck: 1 }), rollLoot('bio', { kind: 'arm', minR: 3, luck: 1 }), newItem('bp', bps.find(b => !bpKnown(b)) || pick(bps))];
   spill(items, e.x, e.y); dropAmmo(e.x, e.y, 'bio'); dropAmmo(e.x + 30, e.y, 'lab');
   S.res.bio = (S.res.bio || 0) + 40; S.parts = (S.parts || 0) + 2;

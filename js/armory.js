@@ -192,6 +192,7 @@ function faStatLines(it) {
   h += `<div class="row"><span>보유 탄</span><b>${esc(faAmmoName(it))} ${faAmmoHave(it)}</b></div>`;
   h += `<div class="row"><span>상태</span><b>내구도 ${Math.round(it.dur)} / ${faDurCap(it)} · 마모 ${Math.round(F.wear || 0)} · 오염 ${Math.round(F.dirt || 0)}${F.jam ? ' · <span class="warn">걸림</span>' : ''}</b></div>`;
   h += `<div class="row"><span>부품</span><b>${m.slots.map(s => F.p[s] ? FA_PART[F.p[s].b].name : null).filter(Boolean).join(', ') || '없음'}</b></div>`;
+  if (it.tune) h += `<div class="row"><span>정밀 조율</span><b>${it.tune}단계 (피해 +${Math.round(it.tune * TUNE_DMG * 100)}%)</b></div>`;
   const ms = mastery(it.b); h += `<div class="row"><span>계열 숙련도</span><b>Lv${ms.lv}${ms.evo ? ' · 진화' : ''} (${FA_CAT_NAME[m.cat]})</b></div>`;
   if (F.legacy) h += `<p class="dsc">총기 개편 전 「${(WEAPONS[F.legacy.b] || {}).name || F.legacy.b}」에서 바뀐 총이다 (이전 등급은 없어졌다).</p>`;
   return h;

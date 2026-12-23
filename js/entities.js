@@ -28,7 +28,7 @@ function refreshStats() {
   if (typeof applyEquipStats === 'function') applyEquipStats(G.ps);
   growthPost(G.ps);
 }
-const mainElem = () => { const w = S.inv && (S.inv.eq.w[S.inv.hand] || S.inv.eq.w[0] || S.inv.eq.w[1]); return WEAPONS[w ? w.b : S.player.weapons[0].id].elem; };
+const mainElem = () => { const w = S.inv && (S.inv.eq.w[S.inv.hand] || S.inv.eq.w[0] || S.inv.eq.w[1]); return (WEAPONS[w ? w.b : 'scatter'] || WEAPONS.scatter).elem; };
 const hasStruct = t => S.structs.some(s => s.type === t && !s.wreck);
 
 // ---------- 적 생성 ----------
@@ -315,7 +315,7 @@ function updateProjs(dt) {
     let remove = b.life <= 0;
     if (!remove) {
       // 연속 판정: 직전 위치 → 현재 위치 선분. 단단한 엄폐보다 앞에 있는 적만 맞는다
-      const blk = b.src === 'p' && b.kind !== 'spear';
+      const blk = b.src === 'p';
       const tHard = blk ? projHardT(px, py, b.x, b.y, (b.r || 4) * 0.5) : 2, hardO = PHIT.o;
       if (blk) projSoftPass(b, px, py, b.x, b.y, Math.min(1, tHard));
       const sl = Math.hypot(b.x - px, b.y - py), mx = (px + b.x) / 2, my = (py + b.y) / 2;
@@ -567,7 +567,6 @@ const STRUCT_FN = {
     s._cd = d.rate / rate;
     let chains = d.chains + (s.lv - 1) + (s.mod === 'overload' ? 3 : 0) + G.ps.chain;
     if (bl && mainElem() === 'bolt') chains += 2;
-    if (weaponEvo('spear') && d2(s.x, s.y, S.player.x, S.player.y) < 520 * 520) chains += 2;
     chainLightning(s.x, s.y - 26, chains, d.dmg * dm, 's', t, { conduct: s.mod === 'conduct' });
     SFX.play('zap');
   },
@@ -803,6 +802,8 @@ function pickTarget(e) {
   }
   // 총성(B): 소음 반경 안에서 총소리를 들은 적은 잠시 지휘관에게 향한다 (습격 중인 적은 가까울 때만)
   if ((e.heardT || 0) > G.t && pAlive && !e.air && distP < (e.goal ? 700 * 700 : 1700 * 1700)) return P;
+  // 좌표만 있는 목표(거점 보스 졸개의 집결 지점)는 도착하면 버린다 — 전에는 그 지점을 시설로 알고 때리다 매 프레임 오류가 났다
+  if (e.goal && e.goal.hp === undefined && !e.goal.state && !e.goal.type && e.goal !== f && d2(e.goal.x, e.goal.y, e.x, e.y) < 260 * 260) e.goal = null;
   if (e.goal && !(e.goal.state === 'ruined')) {
     if ((d.target === 'player') && distP < 260 * 260) return P;
     if (d.target === 'struct' || d.target === 'power' || d.target === 'rear') { const t = roleTarget(e, d.target, 700); if (t) return t; }
@@ -848,7 +849,7 @@ function dealDamageTo(t, dmg, e) {
   if (t === S.player) hurtPlayer(dmg, e && ENEMIES[e.type].ranged ? 'ranged' : 'melee', e);
   else if (t === S.fortress) damageFortress(dmg, e);
   else if (t.state) damageOutpost(t, dmg, e);
-  else damageStruct(t, dmg, e);
+  else if (STRUCTS[t.type]) damageStruct(t, dmg, e);
 }
 function damageFortress(d, attacker) {
   const f = S.fortress;
@@ -906,7 +907,6 @@ function updateEnemies(dt0) {
     e.chill = Math.max(0, e.chill - 18 * dt);
     // 상태 이상 (장비 · 신규 포탑)
     if (e.corrT > 0) e.corrT -= dt; if (e.jamT > 0) e.jamT -= dt; if (e.noAtkT > 0) e.noAtkT -= dt; if (e.tmark > 0) e.tmark -= dt;
-    if (e.voidT > 0) { e.voidT -= dt; if (e.voidT <= 0) e.voidN = 0; }
     if (e.slowT > 0) { e.slowT -= dt; if (e.slowT <= 0) e.slowF = 1; }
     if (e.grounded > 0) e.grounded -= dt;
     if (e.frozen > 0) { e.frozen -= dt; continue; }

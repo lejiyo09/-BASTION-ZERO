@@ -45,21 +45,15 @@ Object.assign(RESEARCH, {
   c_ult:     { field: 'combat', name: '포격 좌표 연산',  tier: 3, cost: { crystal: 6, alloy: 6 }, rp: 160, need: ['c_nova'], desc: '[R] 요새 일제 포격 포탄 수 +50%, 폭발 범위 +20%' },
   // ② 무기 공학
   w_gun1:    { field: 'weapon', name: '총기 교범 I',     tier: 1, cost: { alloy: 3 }, rp: 50, desc: '모든 총기 숙련 Lv3 (피해 +24%, 산탄 +2발)' },
-  w_arc1:    { field: 'weapon', name: '공명 장비 이론 I', tier: 1, cost: { crystal: 3 }, rp: 50, desc: '모든 판타지 장비 숙련 Lv3 (화구·연쇄·피해 증가)' },
   w_modlib:  { field: 'weapon', name: '모듈 설계 라이브러리', tier: 1, cost: { alloy: 3, crystal: 2 }, rp: 60, bp: ['mod:m_rate', 'mod:m_lens', 'mod:m_mag'], desc: '장비 모듈 설계 등록: 속사 기관 · 정밀 렌즈 · 확장 탄창 (무기 제작소에서 제작)' },
   w_gun2:    { field: 'weapon', name: '총기 교범 II',    tier: 2, cost: { alloy: 6, crystal: 2 }, rp: 100, need: ['w_gun1'], desc: '모든 총기 숙련 Lv5 (피해 +48%)' },
-  w_arc2:    { field: 'weapon', name: '공명 장비 이론 II', tier: 2, cost: { crystal: 6, bio: 2 }, rp: 100, need: ['w_arc1'], desc: '모든 판타지 장비 숙련 Lv5 — 번개창 2발 동시 투척, 화구 +1' },
   w_aim:     { field: 'weapon', name: '정밀 조준 보정',  tier: 2, cost: { alloy: 4, crystal: 3 }, rp: 100, need: ['w_gun1'], desc: '지휘관의 모든 무기·능력 피해 +20%' },
   w_heat:    { field: 'weapon', name: '과열 탄두',       tier: 2, cost: { alloy: 3, bio: 3 }, rp: 90, need: ['w_gun1'], desc: '화염 피해 +25%, 화상 지속 +1초' },
-  w_chain:   { field: 'weapon', name: '연쇄 반응 회로',  tier: 2, cost: { crystal: 5 }, rp: 90, need: ['w_arc1'], desc: '번개 연쇄로 처치한 적이 작은 번개를 한 번 더 방출' },
+  w_chain:   { field: 'weapon', name: '연쇄 반응 회로',  tier: 2, cost: { crystal: 5 }, rp: 90, need: ['w_gun1'], desc: '번개 연쇄로 처치한 적이 작은 번개를 한 번 더 방출' },
   w_ammo:    { field: 'weapon', name: '특수 탄약 화학',  tier: 2, cost: { alloy: 4, bio: 2 }, rp: 90, need: ['w_gun1'], desc: '탄약 공장 대구경 보통탄 · 특수 화기탄 · 특수 탄종(철갑 · 확장 · 아음속 · 슬러그) 생산량 +50%, 모든 총기 재장전 -20%' },
-  w_modlib2: { field: 'weapon', name: '고급 모듈 설계',  tier: 2, cost: { crystal: 4, bio: 3 }, rp: 110, need: ['w_modlib'], bp: ['mod:m_amp', 'mod:m_leech', 'mod:m_ward'], desc: '장비 모듈 설계 등록: 공명 증폭기 · 흡혈 회로 · 수호 회로' },
+  w_modlib2: { field: 'weapon', name: '고급 모듈 설계',  tier: 2, cost: { crystal: 4, bio: 3 }, rp: 110, need: ['w_modlib'], bp: ['mod:m_leech', 'mod:m_ward'], desc: '장비 모듈 설계 등록: 흡혈 회로 · 수호 회로' },
   w_gunforge:{ field: 'weapon', name: '총기 설계 해석',  tier: 2, cost: { alloy: 6, crystal: 2 }, rp: 120, need: ['w_gun1'], bp: ['wpn:burst', 'wpn:battle', 'wpn:launcher'], desc: '무기 설계 등록: 스톰 버스트 라이플 · 밴가드 전투 소총 · 모르타르 유탄발사기' },
   w_gun3:    { field: 'weapon', name: '총기 교범 III',   tier: 3, cost: { alloy: 10, crystal: 4 }, rp: 170, need: ['w_gun2'], desc: '모든 총기 숙련 Lv7 (피해 +72%)' },
-  w_arc3:    { field: 'weapon', name: '공명 장비 이론 III', tier: 3, cost: { crystal: 10, bio: 4 }, rp: 170, need: ['w_arc2'], desc: '모든 판타지 장비 숙련 Lv7' },
-  w_arcforge:{ field: 'weapon', name: '공명 단조술',  tier: 3, cost: { crystal: 8, bio: 4 }, rp: 150, need: ['w_arc2'], bp: ['wpn:frostseal', 'wpn:chakram', 'wpn:bell'], desc: '마법 장비 공명 단조 해금 (무기 제작소 · 설계도 + 마력 정수) — 단조품은 프로토타입 등급 · 피해 ×1.5. 설계 등록: 서리의 인장 · 월광 차크람 · 천둥의 종' },
-  w_evo_spear:   { field: 'weapon', name: '진화: 뇌신의 창',   tier: 3, cost: { crystal: 8, alloy: 4 }, rp: 160, need: ['w_arc2'], gate: () => hasStructG('tesla'), gateText: '전격탑 1기 이상 보유', evo: 'spear',   desc: '모든 번개창이 「뇌신의 창」으로 진화: 주기적 대규모 낙뢰, 주변 전격탑 연쇄 +2' },
-  w_evo_censer:  { field: 'weapon', name: '진화: 용광로 왕관', tier: 3, cost: { crystal: 6, bio: 6 }, rp: 160, need: ['w_arc2'], gate: () => hasStructG('gen'), gateText: '발전기 1기 이상 보유', evo: 'censer', desc: '모든 화염 향로가 「용광로 왕관」으로 진화: 화구 +2, 화염 장판, 발전기 근처 피해 +40%' },
   w_evo_scatter: { field: 'weapon', name: '진화: 파쇄 포격기', tier: 3, cost: { alloy: 8, crystal: 4 }, rp: 160, need: ['w_gun2'], gate: () => hasStructG('frost'), gateText: '빙결 장치 1기 이상 보유', evo: 'scatter', desc: '모든 증기 산탄총이 「파쇄 포격기」로 진화: 산탄 3명 관통, 빙결된 적 파편 폭발' },
   // ③ 방어 공학
   d_frame2:  { field: 'defense', name: '포탑 구조 강화 II', tier: 1, cost: { alloy: 4 }, rp: 45, desc: '모든 공격·방어 시설과 방벽(기존·신규)이 구조 Lv2 — 체력·사거리·위력 상승, 특화 개조 선택 개방' },
@@ -97,9 +91,9 @@ const TRAIT_RES = { chainreact: 'w_chain', scraprain: 'i_scraprain', phoenix: 'c
 const hasTrait = k => RS(TRAIT_RES[k]) || !!(S.player.traits && S.player.traits[k]);
 
 // ---------- 무기 숙련 (연구로 결정) ----------
-// 총기 / 판타지 장비 계열별 숙련 Lv: 1 → 3 → 5 → 7. 이전 저장의 계열 숙련도는 하한으로 보존 (S.player.weapons).
+// 총기 계열별 숙련 Lv: 1 → 3 → 5 → 7. 이전 저장의 계열 숙련도는 하한으로 보존 (S.player.weapons).
 function weaponResLv(id) {
-  const gun = !!GUN[id] || id === 'scatter', p = gun ? 'w_gun' : 'w_arc';
+  const p = 'w_gun';
   return 1 + 2 * ((RS(p + '1') ? 1 : 0) + (RS(p + '2') ? 1 : 0) + (RS(p + '3') ? 1 : 0));
 }
 function weaponEvo(id) { for (const k in RESEARCH) if (RESEARCH[k].evo === id && RS(k)) return true; return false; }

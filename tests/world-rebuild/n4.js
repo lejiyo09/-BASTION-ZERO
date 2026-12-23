@@ -42,7 +42,7 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html', SH = '/tm
   await click('[data-adm="ch"][data-v="1"]'); out.ch1 = await p.evaluate(() => S.story.ch);
   await click('[data-adm="ch"][data-v="2"]'); out.ch2 = await p.evaluate(() => ({ ch: S.story.ch, core: S.story.coreOpen, veh: Object.keys(S.veh.bp) }));
   // 아이템
-  await tab('item'); for (const a of ['guns', 'parts', 'magic', 'gear']) await click(`[data-adm="${a}"]`);
+  await tab('item'); for (const a of ['guns', 'parts', 'gear']) await click(`[data-adm="${a}"]`);
   out.item = await p.evaluate(() => ({ stash: S.inv.stash.length, guns: S.inv.stash.filter(i => i.k === 'wpn' && i.fa).length, parts: S.inv.stash.filter(i => i.k === 'fpart').length }));
   // 적 · 보스
   await tab('fight');
@@ -63,7 +63,7 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html', SH = '/tm
   await p.evaluate(() => saveGame(true));
   out.save = await p.evaluate(raw0 => ({ normalSame: localStorage.getItem('bastion_zero_save_v1') === raw0, adminScrap: JSON.parse(localStorage.getItem('bastion_zero_save_admin')).scrap > 90000 }), normal.raw);
   ok('admin key', out.adm0.key === 'bastion_zero_save_admin' && out.adm0.copied && out.adm0.btn && out.loaded === 1234);
-  ok('base', out.base.god && out.base.dmgBlocked && out.base.scrap > 90000 && out.base.ess >= 999 && out.base.ammo >= 9999 && out.base.ap556 >= 999 && out.base.spd === 4 && out.base.ts === 3);
+  ok('base', out.base.god && out.base.dmgBlocked && out.base.scrap > 90000 && out.base.ammo >= 9999 && out.base.ap556 >= 999 && out.base.spd === 4 && out.base.ts === 3);
   ok('tp', out.tp.n > 40 && out.tp.d < 1500); ok('veh', out.move.owned.length === 4 && out.move.kind === 'apc' && out.move.drive && out.move.deep.abyss);
   ok('alt tp', Math.abs(out.alt) > 100);
   ok('prog', out.prog.bp > 60 && out.prog.unl >= out.prog.structs && out.ch1 === 1 && out.ch2.ch === 2 && out.ch2.core);

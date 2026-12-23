@@ -108,9 +108,6 @@ const URL = process.env.BZ_URL || 'http://localhost:8765/index.html', OLD = proc
     return { dpos, dbg: { down: P._down, panel: typeof G.panel !== 'undefined' ? String(G.panel && G.panel.kind || G.panel) : '?', paused: G.paused, t: pk.t, own: pk.own, ui: document.querySelector('#panel') && getComputedStyle(document.querySelector('#panel')).display }, dist: Math.round(dist), own: true, still, released, picked, added: G.pickups.length >= n0 };
   });
   ok('drop', out.drop.dist >= 75 && out.drop.still && out.drop.released && out.drop.picked);
-  // ===== 8. 마법 장비 너프 계수 =====
-  out.auto = await E(() => ({ voidtome: +autoBalMul('voidtome').toFixed(3), spear: +autoBalMul('spear').toFixed(3), cd: autoBalCd('spear'), gun: autoBalMul('m4a1'), gcd: autoBalCd('m4a1') }));
-  ok('auto', out.auto.gun === 1 && out.auto.gcd === 1 && out.auto.cd > 1 && out.auto.voidtome < out.auto.spear);
   out.errs = errs; console.log(JSON.stringify(out, null, 1));
   console.log('bad', JSON.stringify(bad)); console.log('errors', errs.length);
   await b.close();

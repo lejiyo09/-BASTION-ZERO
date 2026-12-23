@@ -11,7 +11,7 @@ function rollLoot(fam, o) {
   const kind = o.kind || wpick(o.w || { wpn: 3, arm: 2, thr: 3, med: 3, bp: 1.2, mod: 0.6, fpart: 1.2, tmod: 0.6, pack: 0.3 });
   const rar = Math.min(4, Math.max(o.minR || 0, rollRarity(luck)));
   switch (kind) {
-    case 'wpn': { // 마법 장비는 떨어지지 않는다 (단조 전용). 실총은 등급 대신 장소에 맞는 부착물 구성으로 차이가 난다
+    case 'wpn': { // 실총은 등급 대신 장소에 맞는 부착물 구성으로 차이가 난다
       const g = T.wpn.filter(w => GUN[w]), id = Math.random() < 0.55 && FA_LOOT[fam] ? pick(FA_LOOT[fam]) : pick(g.length ? g : ['usp45']);
       return FA_MODEL[id] ? faRandomFit(newItem('wpn', id, 0), fam, rar * 0.1) : newItem('wpn', id, rar); }
     case 'fpart': return faRollPart(fam);
@@ -43,7 +43,7 @@ function enemyLoot(e, src) {
   if (t === 'guardian') { guardianLoot(e); return; }
   if (t === 'queen') return; // queenKilled 가 고유 보상을 떨어뜨린다
   if (t === 'nest') {
-    if (Math.random() < 0.08) giveEss(1, e.x, e.y);
+    if (Math.random() < 0.08) giveCrystal(1, e.x, e.y);
     // 야외 전리품은 줄이고 총·도면은 건물 수색 위주로
     const items = Math.random() < 0.45 ? [rollLoot(fam, { kind: Math.random() < 0.15 ? 'bp' : pick(['wpn', 'arm']), minR: 1 })] : [];
     if (Math.random() < 0.35) items.push(rollLoot(fam, { w: { thr: 2, med: 2, tmod: 0.5, mod: 0.5 } }));
@@ -51,7 +51,7 @@ function enemyLoot(e, src) {
   }
   if (e.warden) { spill([rollLoot(fam, { kind: pick(['wpn', 'arm']), minR: 2, luck: 0.6 }), rollLoot(fam, { kind: 'bp' })], e.x, e.y); return; }
   if (e.elite) {
-    if (Math.random() < 0.12) giveEss(1, e.x, e.y);
+    if (Math.random() < 0.12) giveCrystal(1, e.x, e.y);
     const r = Math.random(), ek = eliteLootKind(e);
     foeEliteReward(e);
     if (ek && r < 0.15) spill([rollLoot(fam, ek === 'wpn' || ek === 'arm' ? { kind: ek, minR: 1, luck: 0.4 } : ek === 'bp' ? { kind: 'bp' } : { w: { [ek]: 1, mod: 0.3 } })], e.x, e.y);
@@ -66,22 +66,27 @@ function enemyLoot(e, src) {
 // 보스 · 수호자 고유 보상 (특정 장소에서만 얻는 고급 장비)
 const BOSS_LOOT = {
   boss: { items: [['wpn', 'mg', 3], ['arm', 'bastion', 3]], bp: ['struct:quake', 'wpn:mg', 'arm:bastion'] },
-  echo: { items: [['wpn', 'bell', 3], ['arm', 'insul', 3]], bp: ['struct:prism', 'wpn:bell', 'wpn:rail'] },
-  plague: { items: [['wpn', 'thorns', 3], ['arm', 'biohaz', 3]], bp: ['struct:acid', 'wpn:thorns', 'med:medkit2'] },
+  echo: { items: [['wpn', 'sr25', 3], ['arm', 'insul', 3]], bp: ['struct:prism', 'wpn:rail'] },
+  plague: { items: [['wpn', 'saiga12', 3], ['arm', 'biohaz', 3]], bp: ['struct:acid', 'med:medkit2'] },
   iron: { items: [['wpn', 'sniper', 3], ['arm', 'reso', 3]], bp: ['struct:rocket', 'struct:command', 'wpn:sniper'] },
 };
-// 마법 장비 자리에는 그 장비의 설계도가 대신 나온다
-function lootItem(k, b, r) { if (k === 'wpn' && AUTO[b]) return newItem('bp', 'wpn:' + b); const it = newItem(k, b, r); return isFA(it) ? faRandomFit(it, 'mil', 0.45) : it; }
+// 공명 결정 추가 보상 (보스 · 정예 · 던전 · 보안 구역)
+function giveCrystal(n, x, y, why) {
+  if (!n) return; S.res.crystal = (S.res.crystal || 0) + n;
+  if (x !== undefined) addText(x, y - 40, `공명 결정 +${n}`, '#c27aff', 1.3);
+  if (why) logEvent(`공명 결정 +${n} — ${why}`, 'good');
+}
+function lootItem(k, b, r) { const it = newItem(k, b, r); return isFA(it) ? faRandomFit(it, 'mil', 0.45) : it; }
 function bossLoot(e) {
   const L = BOSS_LOOT.boss, first = !S.lootFlags || !S.lootFlags.boss;
   S.lootFlags = S.lootFlags || {}; S.lootFlags.boss = true;
-  giveEss(first ? 6 : 3, e.x, e.y, '파쇄자 처치');
+  giveCrystal(first ? 6 : 3, e.x, e.y, '파쇄자 처치');
   const items = [lootItem('wpn', L.items[0][1], first ? 3 : rollRarity(1) + 1), newItem('arm', L.items[1][1], first ? 3 : 2), newItem('bp', L.bp.find(b => !bpKnown(b)) || pick(L.bp)), newItem('tmod', pick(Object.keys(TMODS)), 2)];
   spill(items, e.x, e.y); for (let k = 0; k < 4; k++) dropAmmo(e.x + rand(-60, 60), e.y + rand(-60, 60), 'mil');
 }
 function guardianLoot(e) {
   const gk = e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron'), L = BOSS_LOOT[gk] || BOSS_LOOT.iron;
-  giveEss(4, e.x, e.y, '수호자 처치');
+  giveCrystal(4, e.x, e.y, '수호자 처치');
   const items = [lootItem(L.items[0][0], L.items[0][1], 3), lootItem(L.items[1][0], L.items[1][1], 2 + (Math.random() < 0.3 ? 1 : 0))];
   for (const b of L.bp) if (!bpKnown(b)) { items.push(newItem('bp', b)); break; }
   items.push(newItem('bp', pick(L.bp)));
@@ -98,18 +103,18 @@ function cacheItems(c, i) {
 // 던전 보상 상자: 던전마다 고유 장비 · 설계도
 const DUN_FAM = { lab: 'lab', vault: 'lab', hive: 'bio', forge: 'fac', armory: 'mil', reactor: 'abyss', mine: 'lab', undercity: 'fac' };
 const DUN_LOOT = {
-  lab: { uniq: ['wpn', 'voidtome'], bp: ['wpn:voidtome', 'struct:sonic', 'mod:m_amp'] },
-  vault: { uniq: ['wpn', 'frostseal'], bp: ['wpn:frostseal', 'tmod:t_cryo', 'arm:reso'] },
-  hive: { uniq: ['wpn', 'lantern'], bp: ['wpn:lantern', 'struct:dronebay', 'med:ampoule'] },
+  lab: { uniq: ['wpn', 'p90'], bp: ['wpn:p90', 'struct:sonic', 'mod:m_lens'] },
+  vault: { uniq: ['wpn', 'hk416'], bp: ['wpn:hk416', 'tmod:t_cryo', 'arm:reso'] },
+  hive: { uniq: ['wpn', 'benelli'], bp: ['wpn:benelli', 'struct:dronebay', 'med:ampoule'] },
   forge: { uniq: ['arm', 'heat'], bp: ['struct:modbench', 'struct:mender', 'arm:heat'] },
   armory: { uniq: ['wpn', 'launcher'], bp: ['wpn:launcher', 'struct:minelayer', 'thr:sticky'] },
   reactor: { uniq: ['wpn', 'rail'], bp: ['wpn:rail', 'struct:prism', 'pack:pack3'] },
-  mine: { uniq: ['wpn', 'chakram'], bp: ['wpn:chakram', 'struct:quake', 'tmod:t_lens'] },
-  undercity: { uniq: ['wpn', 'hourglass'], bp: ['wpn:hourglass', 'struct:assembler', 'arm:adaptive'] },
+  mine: { uniq: ['wpn', 'harpoon'], bp: ['wpn:harpoon', 'struct:quake', 'tmod:t_lens'] },
+  undercity: { uniq: ['wpn', 'ak12'], bp: ['wpn:ak12', 'struct:assembler', 'arm:adaptive'] },
 };
 function dungeonItems(dg, first, x, y) {
   const L = DUN_LOOT[dg.id] || DUN_LOOT.lab, fam = DUN_FAM[dg.id] || 'mil';
-  giveEss(first ? 4 : 2, x, y, '던전 보상');
+  giveCrystal(first ? 4 : 2, x, y, '던전 보상');
   const out = [lootItem(L.uniq[0], L.uniq[1], first ? 3 : Math.max(1, rollRarity(0.8))),
     newItem('bp', first ? (L.bp.find(b => !bpKnown(b)) || L.bp[0]) : pick(L.bp)), rollLoot(fam, { minR: 1, luck: 0.5 }), rollLoot(fam, { w: { med: 2, thr: 2, mod: 1 } })];
   spill(out, x, y); dropAmmo(x, y, fam); dropAmmo(x + 30, y, fam);
@@ -128,14 +133,13 @@ function registerBp(uid) {
   if (!canRegisterHere()) { notify('설계도는 본진(이동 요새 근처) 또는 연구소 옆에서 등록할 수 있다.', 'warn'); return; }
   const tg = f.it.b, [k, id] = tg.split(':');
   removeFound(f);
-  if (bpKnown(tg) && k === 'wpn' && AUTO[id]) { giveEss(3); notify(`이미 등록된 마법 설계도 — 분해해 마력 정수 3 추출`, 'good'); }
-  else if (bpKnown(tg)) { const sc = 40; S.scrap += sc; notify(`이미 등록된 설계도 — 분석 자료로 고철 ${sc} 확보`, 'info'); }
+  if (bpKnown(tg)) { const sc = 40; S.scrap += sc; notify(`이미 등록된 설계도 — 분석 자료로 고철 ${sc} 확보`, 'info'); }
   else {
     if (k === 'struct') { // 시설(포탑) 도면: 연구소에서 '도면 해석' 연구를 마쳐야 건설 가능
       S.research.bpq = S.research.bpq || {}; S.research.bpq[id] = true;
       logEvent(`도면 등록: 「${bpName(tg)}」 — 연구 화면 [T] 의 '도면 해석'을 마치면 건설할 수 있다.`, 'good');
       if (typeof radio === 'function') radio('lumen', `「${bpName(tg)}」 도면을 연구소에 올렸습니다. 해석 연구를 시작하면 건설 목록에 추가됩니다.`);
-    } else { S.bpReg[tg] = true; logEvent(k === 'wpn' && AUTO[id] ? `마법 설계도 등록: 「${bpName(tg)}」 — 무기 제작소에서 공명 단조 (연구 「공명 단조술」 + 마력 정수 필요)` : `설계도 등록: ${BP_KIND_NAME[k]} 「${bpName(tg)}」 — 무기 제작소에서 제작 가능`, 'good'); }
+    } else { S.bpReg[tg] = true; logEvent(`설계도 등록: ${BP_KIND_NAME[k]} 「${bpName(tg)}」 — 무기 제작소에서 제작 가능`, 'good'); }
     SFX.play('level');
   }
   renderInv(); saveGame(true);

@@ -111,7 +111,7 @@ function refreshWeaponHud() {
       el.appendChild(itemIcon(it, 34).cloneNode ? (() => { const cv = document.createElement('canvas'); cv.width = 34; cv.height = 34; cv.getContext('2d').drawImage(itemIcon(it, 34), 0, 0, 34, 34); return cv; })() : null);
       const s = document.createElement('span'); s.textContent = gun ? `${it.mag ?? 0}/${gunStats(it).mag}` : (m.evo ? '진화' : 'Lv' + m.lv); el.appendChild(s);
       const t = document.createElement('i'); t.className = 'aimtag ' + (gun ? 'man' : 'auto'); t.textContent = gun ? (it === hg ? '손' : '클릭') : '자동'; el.appendChild(t);
-      el.title = `${itemName(it)} — ${(gun ? GUN : AUTO)[it.b].desc}\n내구도 ${Math.round(it.dur)} · 계열 숙련 Lv${m.lv} (연구)${m.evo ? ' · 진화' : ''}`;
+      el.title = `${itemName(it)} — ${(GUN[it.b] || {}).desc || ''}\n내구도 ${Math.round(it.dur)} · 계열 숙련 Lv${m.lv} (연구)${m.evo ? ' · 진화' : ''}`;
       el.onclick = () => { if (gun && it !== hg) cycleHand(); };
       w.appendChild(el);
     });
@@ -170,7 +170,7 @@ function updateHud(dt) {
     b.classList.toggle('poor', S.scrap < STRUCTS[k].cost);
   }
   refreshWallSlot(); refreshProdSlot();
-  $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.parts ? `<span style="--c:#ffb347" title="고대 부품 — 보스·던전·군락"><b>${S.parts}</b>고대 부품</span>` : '') + (S.res.ess ? `<span style="--c:#ff7ad9" title="마력 정수 — 마법 장비 공명 단조 재료 (보스·정예·던전·보안 구역·중복 마법 설계도)"><b>${S.res.ess}</b>마력 정수</span>` : '') + (S.research.cur && !G.resRate ? `<span class="rs" title="연구소 동력/건물 없음">연구 정지</span>` : '');
+  $('resline').innerHTML = RES_ORDER.map(k => `<span style="--c:${RES[k].col}" title="${RES[k].name} — ${RES[k].desc}"><b>${Math.floor(S.res[k])}</b>${RES[k].name}</span>`).join('') + (S.parts ? `<span style="--c:#ffb347" title="고대 부품 — 보스·던전·군락"><b>${S.parts}</b>고대 부품</span>` : '') + (S.research.cur && !G.resRate ? `<span class="rs" title="연구소 동력/건물 없음">연구 정지</span>` : '');
   $('savedot').style.opacity = G.savedFlash > 0 ? 1 : 0;
   // 목표
   renderObjectives();
@@ -891,8 +891,22 @@ function renderColony() {
 
 // ---------- 버전 · 패치 노트 (일시 정지 화면 아래) ----------
 // GAME_VER 는 sw.js VERSION('bz-' + GAME_VER)과 같이 올린다.
-const GAME_VER = '2026-12-23c4';
+const GAME_VER = '2026-12-23c5';
 const PATCH_NOTES = [
+  { v: '2026-12-23c5', items: [
+    '승차권: 기차만으로 갈 수 있는 역만 판다 — 중간에 배를 자동으로 타는 일이 없다. 배 구간이 섞인 옛 표는 운임 전액 환불',
+    '빠른 진행(×3) → 건너뛰기: 열차 · 여객선 · 항모에서 [Enter] 또는 화면 단추로 도착까지 바로. 환승도 이어서 건너뛴다. 게임 시간은 그만큼 흐르고, 적이 가까이 있으면 쓸 수 없다',
+    '열차 노선 띠: 지금 타는 구간만, 겹치지 않는 역 이름만 큰 글씨 두 줄로 표시',
+    '열차 안: 작업칸(정밀 조율 — 총 피해 +4% / 방어구 피해 감소 +2%p, 3단계까지 · 이동 중 탄약과 소모품 생산) · 오락칸(사격 연습 · 카드 짝 맞추기) · 화부 일(성공하면 그 구간 속도 +35%) 추가',
+    '여객선 안으로 들어갈 수 있다: 후미 갑판(낚시) · 라운지 · 식당 · 작업실 · 조타실(선장)',
+    '마법 장비 삭제: 가지고 있던 마법 장비 · 설계도는 실제 총기로, 정수는 공명 결정으로 바뀌고 관련 연구 재료는 돌려받는다',
+    '역: 모든 역의 앞뒤 선로를 곧게 — 승강장이 선로와 늘 나란하고 분기는 승강장 밖에서 갈라진다. 종착역은 승강장 끝에 차막이',
+    '도시 도로: 역을 뚫고 지나가던 대로를 없애고 선로와 나란한 격자 도로로 다시 짬 · 외곽은 국도와 연결 · 건물이 승강장을 덮던 것 수정',
+    '건널목: 도로가 선로를 건너는 곳에 포장판 · 정지선 · 경보등 · 차단기(열차가 오면 내려온다) · 고속도로는 고가로 넘는다 · 선로와 비스듬히 겹치던 국도는 직각으로 건넌다',
+    '항구: 아르카 부두가 육지 안쪽에 있던 것을 바닷가로 옮김 · 여객선이 잔교 위에 올라앉던 것 수정 · 선로와 도로 위 폐차 제거 · 막다른 골목 끝은 방호 울타리',
+    '오류 수정: 거점 보스의 졸개가 집결 지점에 도착하면 빈 땅을 공격하다 매 프레임 오류가 나 적들이 멈추던 문제',
+    '이야기: 중계 장치 기동은 맞아도 취소되지 않고 늦어지기만 한다 · 2장 목표가 가장 가까운 공명 첨탑 → 핵 순서로 안내',
+  ] },
   { v: '2026-12-23c4', items: [
     '철도 다리: 물 위 선로를 실제 판형 거더교처럼 — 260 간격 콘크리트 교각(물결) · 어두운 상판 · 레일 아래 세로보 · 양쪽 점검 통로(그레이팅) · 주형 · 난간',
     '난이도 (직접 플레이 점검 결과): 영토 위협이 시간만 지나도 10분 만에 100 까지 차올라 1장 중계 지역이 도착 전부터 최대 난이도였음 → 자연 증가는 [기본 위협 + 10 + 진행 단계 × 8] 까지만, 넘으면 천천히 내려옴 (사망 · 대이동 · 거점 함락으로는 여전히 오름)',

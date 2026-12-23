@@ -183,9 +183,12 @@ const ATLAS = (() => {
     c.dock = { x: best.x + Math.cos(best.wd.ang) * t, y: best.y + Math.sin(best.wd.ang) * t, ang: best.wd.ang };
     c.pier = { x: best.x + Math.cos(best.wd.ang) * Math.max(0, t - 2500), y: best.y + Math.sin(best.wd.ang) * Math.max(0, t - 2500) };
     // 접안 지점(잔교 끝): 해안선에서 조금 나간 얕은 물. 배는 여기 대고 정박지(dock)를 거쳐 항로로 나간다
-    let u = 0; while (u < 20e3 && !water(c.x + Math.cos(best.wd.ang) * u, c.y + Math.sin(best.wd.ang) * u)) u += 50;
+    // c5: 웅덩이 · 좁은 만이 아니라 앞이 1.2 km 이상 트인 바다가 시작되는 곳 (아르카 부두가 육지 안쪽 물웅덩이에 놓이던 문제)
+    const wetU = q => water(c.x + Math.cos(best.wd.ang) * q, c.y + Math.sin(best.wd.ang) * q), open = q => { for (let k = 0; k <= 1200; k += 100) if (!wetU(q + k)) return false; return true; };
+    let u = 0; while (u < 20e3 && !open(u)) u += 50; if (u >= 20e3) { u = 0; while (u < 20e3 && !wetU(u)) u += 50; }
     c.shore = { x: c.x + Math.cos(best.wd.ang) * u, y: c.y + Math.sin(best.wd.ang) * u };
     c.berth = { x: c.x + Math.cos(best.wd.ang) * (u + 520), y: c.y + Math.sin(best.wd.ang) * (u + 520) };
+    c.moor = { x: c.x + Math.cos(best.wd.ang) * (u + 850), y: c.y + Math.sin(best.wd.ang) * (u + 850) }; // 배가 서는 곳: 접안 머리 바깥 물 위 (c5 — 전에는 잔교 위에 올라앉았다)
   }
   for (const c of CITIES) if (c.coast) settlePort(c);
   // ---------- 특수 지점 (스토리 · 탐험) ----------
@@ -376,6 +379,22 @@ const ATLAS = (() => {
     // 분기점 (c3): 차수 3 이상 노드에서 가장 곧게 이어지는 두 이웃 = 본선, 나머지 = 분기. 분기선은 본선 방향으로 접해서 출발해 길게 벌어진다 (실제 분기기처럼)
     const trunkOf = new Map(), jTan = (n, q) => { if (n.nb.size < 3) return null; let t = trunkOf.get(n); if (!t) { const nb = [...n.nb]; let bv = 2, pr = null; for (let i = 0; i < nb.length; i++) for (let j = i + 1; j < nb.length; j++) { const ax = nb[i].x - n.x, ay = nb[i].y - n.y, bx = nb[j].x - n.x, by = nb[j].y - n.y, c = (ax * bx + ay * by) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1)); if (c < bv) { bv = c; pr = [nb[i], nb[j]]; } } const dx = pr[1].x - pr[0].x, dy = pr[1].y - pr[0].y, l = Math.hypot(dx, dy) || 1; t = { pr, tx: dx / l, ty: dy / l }; trunkOf.set(n, t); }
       if (t.pr.includes(q)) return null; const sg = (q.x - n.x) * t.tx + (q.y - n.y) * t.ty >= 0 ? 1 : -1; return [t.tx * sg, t.ty * sg]; };
+    // 역 구간 곧게 펴기 (c5): 정차역 · 분기점 앞뒤 ST_D 는 모든 선로가 한 직선 위에 놓이고, 갈라지는 선로는 그 바깥에서 벌어진다
+    //  → 승강장과 선로가 늘 나란하다. 도시 역은 도시 격자(가로 · 세로)에 맞춘다
+    const ST_D = 1100, stTanM = new Map(), cityOf = n => CITIES.find(q => q.x === n.x && q.y === n.y);
+    const stTan = n => { if (!n.fix && n.nb.size < 3) return null; let t = stTanM.get(n); if (t) return t;
+      const us = [...n.nb].map(k => { const l = Math.hypot(k.x - n.x, k.y - n.y) || 1; return [(k.x - n.x) / l, (k.y - n.y) / l]; }); if (!us.length) return null;
+      if (n.fix && cityOf(n)) { let bv = -9; for (const T of [[1, 0], [0, 1]]) { const ds = us.map(u => u[0] * T[0] + u[1] * T[1]), v = Math.min(...ds.map(Math.abs)) + (us.length > 1 && Math.min(...ds) < 0 && Math.max(...ds) > 0 ? 1 : 0); if (v > bv) { bv = v; t = T; } } }
+      else if (us.length === 1) t = us[0];
+      else { let bv = 2, pr = null; for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) { const d = us[i][0] * us[j][0] + us[i][1] * us[j][1]; if (d < bv) { bv = d; pr = [us[i], us[j]]; } } const s = bv > 0 ? 1 : -1, x = pr[0][0] + s * pr[1][0], y = pr[0][1] + s * pr[1][1], l = Math.hypot(x, y) || 1; t = [x / l, y / l]; }
+      stTanM.set(n, t); return t; };
+    const straighten = (c, p, q) => { const T = stTan(p); if (!T) return c; const Lc = polyLen(c), D = Math.min(ST_D, Lc * 0.28), s2 = Math.min(D * 2.7, Lc * 0.5);
+      let acc = 0, k = 1, C = null, tx = 0, ty = 0; for (; k < c.length; k++) { const dx = c[k][0] - c[k - 1][0], dy = c[k][1] - c[k - 1][1], l = Math.hypot(dx, dy) || 1e-6; if (acc + l >= s2) { const f = (s2 - acc) / l; C = [c[k - 1][0] + dx * f, c[k - 1][1] + dy * f]; tx = dx / l; ty = dy / l; break; } acc += l; } if (!C) return c;
+      const sg = (C[0] - p.x) * T[0] + (C[1] - p.y) * T[1] >= 0 ? 1 : -1, E = [p.x + T[0] * sg * D, p.y + T[1] * sg * D], h = Math.hypot(C[0] - E[0], C[1] - E[1]) * 0.42, B1 = [E[0] + T[0] * sg * h, E[1] + T[1] * sg * h], B2 = [C[0] - tx * h, C[1] - ty * h], out = [[p.x, p.y], E];
+      for (let j = 1; j <= 12; j++) { const t = j / 12, u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t; out.push([a * E[0] + b * B1[0] + d * B2[0] + e * C[0], a * E[1] + b * B1[1] + d * B2[1] + e * C[1]]); }
+      return out.concat(c.slice(k)); };
+    let shaping = false; // 첫 번째 만들기(중간역 고르기)는 옛 선형 그대로 — 역 id · 이름이 저장 데이터와 어긋나지 않게
+    const shape = (c, p, q) => !shaping ? c : straighten(straighten(c, p, q).reverse(), q, p).reverse();
     const curve = (a, b) => { // a → b 곡선 점 (양 끝 포함), 구심 캣멀-롬 (분기선은 접선을 맞춘 베지에)
       const k = ekey(a, b); let c = crv.get(k);
       if (!c) { const [p, q] = a.ci < b.ci ? [a, b] : [b, a], Tp = jTan(p, q), Tq = jTan(q, p);
@@ -383,29 +402,42 @@ const ATLAS = (() => {
           const tp = Tp || nrm(q.x - P0.x, q.y - P0.y), tq = Tq ? [-Tq[0], -Tq[1]] : nrm(P3.x - p.x, P3.y - p.y), lp = L * (Tp ? 0.5 : 0.33), lq = L * (Tq ? 0.5 : 0.33);
           const C1 = [p.x + tp[0] * lp, p.y + tp[1] * lp], C2 = [q.x - tq[0] * lq, q.y - tq[1] * lq], n = Math.max(4, Math.ceil(L / 160)); c = [[p.x, p.y]];
           for (let j = 1; j < n; j++) { const t = j / n, u = 1 - t; c.push([u * u * u * p.x + 3 * u * u * t * C1[0] + 3 * u * t * t * C2[0] + t * t * t * q.x, u * u * u * p.y + 3 * u * u * t * C1[1] + 3 * u * t * t * C2[1] + t * t * t * q.y]); }
-          c.push([q.x, q.y]); crv.set(k, c); return a.ci < b.ci ? c : c.slice().reverse(); } }
+          c.push([q.x, q.y]); c = shape(c, p, q); crv.set(k, c); return a.ci < b.ci ? c : c.slice().reverse(); } }
       if (!c) { const [p, q] = a.ci < b.ci ? [a, b] : [b, a], P0 = beyond(q, p), P3 = beyond(p, q), Ps = [P0, p, q, P3].map(z => [z.x, z.y]);
         const tj = (u, v) => Math.pow(Math.hypot(v[0] - u[0], v[1] - u[1]) || 1e-3, 0.5), t0 = 0, t1 = t0 + tj(Ps[0], Ps[1]), t2 = t1 + tj(Ps[1], Ps[2]), t3 = t2 + tj(Ps[2], Ps[3]);
         const L = Math.hypot(q.x - p.x, q.y - p.y), n = Math.max(2, Math.ceil(L / 300)); c = [[p.x, p.y]];
         for (let j = 1; j < n; j++) { const t = t1 + (t2 - t1) * j / n, mix = (A, B, ta, tb) => [A[0] * (tb - t) / (tb - ta) + B[0] * (t - ta) / (tb - ta), A[1] * (tb - t) / (tb - ta) + B[1] * (t - ta) / (tb - ta)];
           const A1 = mix(Ps[0], Ps[1], t0, t1), A2 = mix(Ps[1], Ps[2], t1, t2), A3 = mix(Ps[2], Ps[3], t2, t3), B1 = mix(A1, A2, t0, t2), B2 = mix(A2, A3, t1, t3); c.push(mix(B1, B2, t1, t2)); }
-        c.push([q.x, q.y]); crv.set(k, c); }
+        c.push([q.x, q.y]); c = shape(c, p, q); crv.set(k, c); }
       return a.ci < b.ci ? c : c.slice().reverse();
     };
-    RAILS = seqs.map(({ d, stops, seq, stopIdx }) => {
+    const buildLines = () => seqs.map(({ d, stops, seq, stopIdx }) => {
       const pts = [[seq[0].x, seq[0].y]], nIdx = [0];
       for (let q = 1; q < seq.length; q++) { const c = curve(seq[q - 1], seq[q]); for (let j = 1; j < c.length; j++) pts.push(c[j]); nIdx.push(pts.length - 1); }
       const at = []; let acc = 0, si = 0;
       for (let q = 0, pi = 0; q < pts.length; q++) { if (q) acc += Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]); while (si < stopIdx.length && nIdx[stopIdx[si]] === q) { at.push(acc); si++; } }
       return Object.assign({}, d, { stops, pts, len: acc, at, nodes: seq });
     });
+    RAILS = buildLines(); const way = pickWaystops();
+    // 정거장 앞뒤 급곡선 피하기 (철도설계기준 노반편 13.3.1): 역 옆 노드를 역 접선 쪽으로 당기고 그 바깥을 다시 매끈하게
+    { const st = [...node.values()].filter(n => stTan(n)), near = new Set();
+      st.sort((a, b) => (b.fix ? 1 : 0) - (a.fix ? 1 : 0)); // 정차역 먼저
+      for (const n of st) { const T = stTan(n); for (const m of n.nb) { if (m.fix || (m.nb.size !== 2 && !n.fix) || near.has(m)) continue; /* 역 옆 분기점도 당긴다 — 역 구내(유효장) 안에서 갈라지지 않게 */ const dx = m.x - n.x, dy = m.y - n.y, l = Math.hypot(dx, dy), al = dx * T[0] + dy * T[1], s = al >= 0 ? 1 : -1, A = s * Math.max(Math.abs(al), l * 0.85, m.nb.size > 2 ? 3600 : 0), lat = (-dx * T[1] + dy * T[0]) * 0.42, x = n.x + T[0] * A - T[1] * lat, y = n.y + T[1] * A + T[0] * lat; near.add(m); if (!water(x, y)) { m.x = x; m.y = y; } } }
+      const rest = free.filter(n => !near.has(n)); for (let it = 0; it < 6; it++) { const nx = rest.map(n => { const [a, b] = [...n.nb]; return [(a.x + n.x * 2 + b.x) / 4, (a.y + n.y * 2 + b.y) / 4]; }); rest.forEach((n, k) => { if (!water(nx[k][0], nx[k][1])) { n.x = nx[k][0]; n.y = nx[k][1]; } }); } }
+    for (const n of [...stTanM.keys()]) if (!n.fix) stTanM.delete(n);
+    for (const w of way) if (w.node) { w.x = Math.round(w.node.x); w.y = Math.round(w.node.y); }
+    shaping = true; crv.clear(); trunkOf.clear(); RAILS = buildLines();
     // 선로 구간(중복 없는 짧은 직선 조각): 그리기 · 거리 계산은 이것을 한 번씩만
     const ek = new Map();
     for (const L of RAILS) for (let q = 1; q < L.nodes.length; q++) { const a = L.nodes[q - 1], b = L.nodes[q]; if (a === b) continue; const key = ekey(a, b); let e = ek.get(key); if (!e) { e = { segs: curve(a, b), lines: [] }; ek.set(key, e); } if (!e.lines.includes(L.id)) e.lines.push(L.id); }
-    TRACKS = []; for (const e of ek.values()) for (let j = 1; j < e.segs.length; j++) TRACKS.push({ a: e.segs[j - 1], b: e.segs[j], lines: e.lines });
-    addWaystops();
+    TRACKS = []; const sk = new Map(); // 역 앞 직선을 함께 쓰는 두 구간의 같은 조각은 하나로 합친다
+    for (const e of ek.values()) for (let j = 1; j < e.segs.length; j++) { const a = e.segs[j - 1], b = e.segs[j], k = [a, b].sort().join('|'), o = sk.get(k); if (o) { o.lines = [...new Set(o.lines.concat(e.lines))]; continue; } const q = { a, b, lines: e.lines }; sk.set(k, q); TRACKS.push(q); }
+    // 종착역: 선로를 승강장 끝까지 늘리고 거기에 차막이를 둔다 (전에는 역 한가운데서 선로가 끝났다)
+    { const done = new Set(); for (const L of RAILS) for (const n of L.nodes) { if (!n.fix || done.has(n)) continue; done.add(n); const T = stTan(n); if (!T) continue; const sg = [...n.nb].map(m => { const c = curve(n, m)[1]; return (c[0] - n.x) * T[0] + (c[1] - n.y) * T[1] >= 0 ? 1 : -1; }); if (sg.includes(1) && sg.includes(-1)) continue;
+      const s = -sg[0]; let d = 0; while (d < 1000 && !water(n.x + T[0] * s * (d + 150), n.y + T[1] * s * (d + 150))) d += 50; if (d < 200) continue; const lines = RAILS.filter(M => M.nodes.includes(n)).map(M => M.id); TRACKS.push({ a: [n.x, n.y], b: [n.x + T[0] * s * d, n.y + T[1] * s * d], lines, stub: true }); } }
+    addWaystops(way);
     SEAWAYS = SEA_DEF.map(d => {
-      const stops = d.stops.map(id => { const c = CT[id], b = c.berth || c.dock; return { id, name: c.name, x: b.x, y: b.y }; });
+      const stops = d.stops.map(id => { const c = CT[id], b = c.moor || c.berth || c.dock; return { id, name: c.name, x: b.x, y: b.y }; });
       const legs = []; for (let k = 1; k < stops.length; k++) { const a = CT[d.stops[k - 1]], b = CT[d.stops[k]], mid = gridPath(a.dock.x, a.dock.y, b.dock.x, b.dock.y, false); legs.push([[stops[k - 1].x, stops[k - 1].y]].concat(mid, [[stops[k].x, stops[k].y]])); }
       const pts = []; legs.forEach((l, k) => { for (let q = k ? 1 : 0; q < l.length; q++) pts.push(l[q]); });
       let acc = 0; const at = [0]; legs.forEach(l => { acc += polyLen(l); at.push(acc); });
@@ -415,10 +447,11 @@ const ATLAS = (() => {
   // 2026-12-22: 중간역(간이역) — 기존 선로 위에 약 16.5 km 간격으로 역을 더한다 (역 32 → 약 320).
   // 선로 모양 · 기존 정류장 id 는 그대로다. 공유 선로 위 중간역은 그 구간을 지나는 모든 노선이 함께 선다.
   // 결정적이다(같은 세계 = 같은 역). id: '@w<번호>' · way:true (정차 시간이 짧다)
-  function addWaystops() {
+  let WAY_OK = null;
+  function pickWaystops() {
     const NEAR = 8500, all = [];
     for (const L of RAILS) for (const st of L.stops) all.push({ x: st.x, y: st.y, id: st.id, city: !!CT[st.id] });
-    const box = L => { if (!L._bb) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of L.pts) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } L._bb = [a - 600, b - 600, c + 600, d + 600]; } return L._bb; };
+    const box = railBox;
     const way = [], used = new Set(), SUF = ['간이역', '신호역', '마을역', '정거장', '분기역', '화물역', '고개역', '교차역', '들역', '나루역'];
     const okAt = (x, y) => { if (water(x, y)) return false; for (const [dx, dy] of [[500, 0], [-500, 0], [0, 500], [0, -500]]) if (water(x + dx, y + dy)) return false; for (const c of CITIES) if (Math.hypot(c.x - x, c.y - y) < (c.r || 3000) + 2600) return false; if (x > LOX - 4000 && x < LOX + LEGW + 4000 && y > LOY - 4000 && y < LOY + LEGW + 4000) return false; return true; }; // 레거시 개척지(이전 세계 · 기존 기지가 많은 곳)에는 중간역을 두지 않는다
     // 2026-12-22 개편 — 실제 철도처럼: ① 선로가 갈라지는 분기점에 환승역 ② 남은 구간은 약 15 km 간격 근처에서 '자리 좋은 곳'
@@ -431,13 +464,13 @@ const ATLAS = (() => {
       for (let n = 0; ; n++) { const t = base + ' ' + SUF[n % SUF.length] + (n >= SUF.length ? ' ' + (1 + (n / SUF.length | 0)) : ''); if (!used.has(t)) { used.add(t); return t; } }
     };
     for (const L of RAILS) for (const st of L.stops) used.add((CT[st.id] ? CT[st.id].name + '역' : st.name));
-    const add = (x, y, kind) => { const w = { id: '@w' + way.length, name: nameAt(x, y, kind), x: Math.round(x), y: Math.round(y), way: true, kind }; way.push(w); all.push(w); return w; };
+    const add = (x, y, kind) => { const w = { id: '@w' + way.length, name: nameAt(x, y, kind), x: Math.round(x), y: Math.round(y), way: true, kind, sx0: x, sy0: y }; way.push(w); all.push(w); return w; };
     // ① 분기점 (선로 노드 차수 ≥ 3)
     const seen = new Set();
     for (const L of RAILS) for (const n of L.nodes) {
       if (seen.has(n) || n.nb.size < 3) continue; seen.add(n);
       if (!okAt(n.x, n.y) || all.some(q => Math.hypot(q.x - n.x, q.y - n.y) < 6000)) continue;
-      add(n.x, n.y, 'jct');
+      add(n.x, n.y, 'jct').node = n;
     }
     // ② 구간 채우기: 정차역 사이 간격이 22 km 를 넘으면 약 15 km 마다, 목표 지점 ±4.5 km 안에서 가장 좋은 자리
     const score = (x, y) => { const m = place(x, y); let v = 0; if (m && m.landmark && m.landmark !== 'none') v += 3; if (m && m.coast) v += 0.6; const e = rawE(x, y); if (e > 0.55) v -= (e - 0.55) * 6; const r0 = regionAt(x, y), r1 = regionAt(x + 6000, y), r2 = regionAt(x, y + 6000); if (r0 !== r1 || r0 !== r2) v += 0.8; return v; };
@@ -456,6 +489,17 @@ const ATLAS = (() => {
         }
       }
     }
+    WAY_OK = okAt; return way;
+  }
+  function railBox(L) { if (!L._bb) { let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity; for (const p of L.pts) { a = Math.min(a, p[0]); b = Math.min(b, p[1]); c = Math.max(c, p[0]); d = Math.max(d, p[1]); } L._bb = [a - 600, b - 600, c + 600, d + 600]; } return L._bb; }
+  // 고른 중간역을 새 선형 위에 올리고 노선에 넣는다
+  function addWaystops(way) {
+    const box = railBox, okAt = WAY_OK;
+    for (const w of way) { w.sec0 = sectorIdx(w.sx0, w.sy0); if (w.kind === 'jct') continue; let b = null; for (const M of RAILS) { const q = box(M); if (w.x < q[0] - 3000 || w.x > q[2] + 3000 || w.y < q[1] - 3000 || w.y > q[3] + 3000) continue; const n = nearestOn(M, w.x, w.y); if (!b || n.d < b.n.d) b = { M, n }; } if (b && b.n.d > 1) { const p = pointAt(b.M, b.n.s); w.x = Math.round(p.x); w.y = Math.round(p.y); } }
+    // 굽은 곳에 걸린 중간역은 같은 선로 위 ±1.8 km 안의 가장 곧은 자리로 옮긴다 (id · 이름은 그대로)
+    for (const w of way) { if (w.kind === 'jct') continue; const L = RAILS.find(M => { const b = box(M); return w.x > b[0] && w.x < b[2] && w.y > b[1] && w.y < b[3] && nearestOn(M, w.x, w.y).d < 350; }); if (!L) continue; const s0 = nearestOn(L, w.x, w.y).s; let best = null;
+      for (let k = 0; k <= 12; k++) for (const sg of k ? [1, -1] : [1]) { const s = s0 + sg * k * 150, p = pointAt(L, s); if (s < 2500 || s > L.len - 2500 || (k && !okAt(p.x, p.y))) continue; let bend = 0; const p0 = pointAt(L, s - 950), p1 = pointAt(L, s + 950), l = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1; for (let q = -900; q <= 900; q += 150) { const r = pointAt(L, s + q); bend = Math.max(bend, Math.abs((r.x - p0.x) * (p1.y - p0.y) - (r.y - p0.y) * (p1.x - p0.x)) / l); } const v = Math.max(0, bend - 12) + k * 1.5 + (sectorIdx(p.x, p.y) !== w.sec0 ? 8 : 0); /* 이름의 영토를 되도록 벗어나지 않게 */ if (!best || v < best.v) best = { v, p }; }
+      if (best) { w.x = Math.round(best.p.x); w.y = Math.round(best.p.y); } }
     // 각 중간역을 그 위를 지나는 모든 노선에 정차역으로 넣는다 (at 순서 유지)
     for (const L of RAILS) {
       const bb = box(L), add = [];
@@ -468,9 +512,11 @@ const ATLAS = (() => {
   }
   // 경로 위 거리 s 의 점과 방향
   function pointAt(line, s) {
-    const P = line.pts; s = Math.max(0, Math.min(line.len, s));
-    for (let k = 1; k < P.length; k++) { const L = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (s <= L || k === P.length - 1) { const t = L ? Math.min(1, s / L) : 0; return { x: P[k - 1][0] + (P[k][0] - P[k - 1][0]) * t, y: P[k - 1][1] + (P[k][1] - P[k - 1][1]) * t, a: Math.atan2(P[k][1] - P[k - 1][1], P[k][0] - P[k - 1][0]) }; } s -= L; }
-    return { x: P[P.length - 1][0], y: P[P.length - 1][1], a: 0 };
+    const P = line.pts, n = P.length; s = Math.max(0, Math.min(line.len, s)); if (n < 2) return { x: P[0][0], y: P[0][1], a: 0 };
+    let C = line._cum; if (!C || line._cumP !== P) { C = new Float64Array(n); for (let k = 1; k < n; k++) C[k] = C[k - 1] + Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); line._cum = C; line._cumP = P; } // 누적 거리 → 이진 탐색
+    let lo = 1, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (C[m] >= s) hi = m; else lo = m + 1; }
+    const a = P[lo - 1], b = P[lo], L = C[lo] - C[lo - 1], t = L ? Math.min(1, (s - C[lo - 1]) / L) : 0;
+    return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, a: Math.atan2(b[1] - a[1], b[0] - a[0]) };
   }
   function nearestOn(line, x, y) { // 경로에서 가장 가까운 점까지 거리와 그 경로 위치
     const P = line.pts; let best = Infinity, bs = 0, acc = 0;

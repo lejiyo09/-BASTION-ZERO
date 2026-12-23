@@ -185,9 +185,19 @@ function luHighways() {
     const tx = Math.cos(st.a), ty = Math.sin(st.a), bv = -(st.bld.x - st.x) * ty + (st.bld.y - st.y) * tx, sg = bv >= 0 ? 1 : -1, vf = sg * (Math.abs(bv) + 300 + HW_W / 2 + 60);
     const fx = st.x - ty * vf, fy = st.y + tx * vf; if (ATLAS.water(fx, fy)) continue; n.x = fx; n.y = fy; stOf.set(n, { st, tx, ty, vf }); }
   const viaOf = (n, m) => { const q = stOf.get(n); if (!q) return null; const { st, tx, ty, vf } = q, u = (m.x - st.x) * tx + (m.y - st.y) * ty, v = -(m.x - st.x) * ty + (m.y - st.y) * tx; if (v * vf > 0 && Math.abs(v) > 260 + HW_W) return null; const sgn = u >= 0 ? 1 : -1, cu = sgn * (1000 + HW_W + 200); return { x: st.x + tx * cu - ty * vf, y: st.y + ty * cu + tx * vf }; };
+  // 선로와의 관계 (c5): 길 노드가 선로에 붙어 있으면 340 밖으로 밀고, 비스듬히(30° 미만) 건너는 곳은 직각으로 꺾어 건넌다
+  const TG = new Map(), TC = 2000; for (const T of ATLAS.TRACKS) { const x0 = Math.floor((Math.min(T.a[0], T.b[0]) - 400) / TC), x1 = Math.floor((Math.max(T.a[0], T.b[0]) + 400) / TC), y0 = Math.floor((Math.min(T.a[1], T.b[1]) - 400) / TC), y1 = Math.floor((Math.max(T.a[1], T.b[1]) + 400) / TC); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = y * 1000 + x; (TG.get(k) || TG.set(k, []).get(k)).push(T); } }
+  const trackNear = (x, y) => { let b = null; for (const T of TG.get(Math.floor(y / TC) * 1000 + Math.floor(x / TC)) || []) { const dx = T.b[0] - T.a[0], dy = T.b[1] - T.a[1], L2 = dx * dx + dy * dy || 1, t = clamp(((x - T.a[0]) * dx + (y - T.a[1]) * dy) / L2, 0, 1), px = T.a[0] + dx * t, py = T.a[1] + dy * t, d = Math.hypot(x - px, y - py); if (!b || d < b.d) b = { d, px, py, ux: dx / Math.sqrt(L2), uy: dy / Math.sqrt(L2) }; } return b; };
+  for (const n of node.values()) { if (stOf.has(n)) continue; const q = trackNear(n.x, n.y); if (!q || q.d > 340) continue; let best = null; const s0 = (n.x - q.px) * -q.uy + (n.y - q.py) * q.ux >= 0 ? 1 : -1;
+    for (const s of [s0, -s0]) { const x = q.px - q.uy * s * 360, y = q.py + q.ux * s * 360, z = trackNear(x, y); if (ATLAS.water(x, y) || (z && z.d < 330)) continue; best = { x, y }; break; } if (best) { n.x = best.x; n.y = best.y; } }
+  const square = (a, b) => { // 비스듬한 교차를 직각 건널목으로: a → 선로 옆 → 직각 횡단 → b
+    const len = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / (len || 1), uy = (b.y - a.y) / (len || 1), k = Math.ceil(len / 60); let p = null;
+    for (let j = 0; j <= k; j++) { const x = a.x + (b.x - a.x) * j / k, y = a.y + (b.y - a.y) * j / k, q = trackNear(x, y); if (!q || q.d > 260) { p = null; continue; } const sd = (x - q.px) * -q.uy + (y - q.py) * q.ux >= 0 ? 1 : -1;
+      if (p !== null && p !== sd && Math.abs(ux * q.uy - uy * q.ux) < 0.62) { const V = s => ({ x: q.px - q.uy * s * 380, y: q.py + q.ux * s * 380 }), A = V(p), B = V(sd); if (!ATLAS.water(A.x, A.y) && !ATLAS.water(B.x, B.y)) return [A, B]; return []; } p = sd; }
+    return []; };
   const edges = []; for (const n of node.values()) for (const [m, w] of n.nb) {
     const key = n.ci < m.ci ? n.ci + ':' + m.ci : m.ci + ':' + n.ci; if (seen.has(key)) continue; seen.add(key);
-    const a = viaOf(n, m), b = viaOf(m, n), pts = [n]; if (a) pts.push(a); if (b) pts.push(b); pts.push(m); for (let i = 1; i < pts.length; i++) edges.push([pts[i - 1], pts[i], w]); }
+    const a = viaOf(n, m), b = viaOf(m, n), pts = [n]; if (a) pts.push(a); if (b) pts.push(b); pts.push(m); for (let i = 1; i < pts.length; i++) { const q = [pts[i - 1], ...square(pts[i - 1], pts[i]), pts[i]]; for (let j = 1; j < q.length; j++) edges.push([q[j - 1], q[j], w]); } }
   for (const [n, m, w] of edges) {
     // 칸 사이 구간을 잘게 나눠 도시 · 레거시 · 역 부분은 빼고 그린다 (c2: 물 위는 다리로 이어 그린다 — civOnDeck 로 걸어 건널 수 있다) (빠지는 끝은 도시 대로 · 역 광장으로 이어진다)
     const L = Math.hypot(m.x - n.x, m.y - n.y), k = Math.max(1, Math.ceil(L / 500)), ok = [];
@@ -541,6 +551,7 @@ function luBake(g, x0, y0) {
   }
   for (const d of areas) luDraw(g, d, snowAt(d.x, d.y));
   for (const d of luHwQuery(x0 - 200, y0 - 200, x1 + 200, y1 + 200)) if (inB(d)) roads.push(d);
+  for (const d of civRoadSegs(x0 - 200, y0 - 200, x1 + 200, y1 + 200)) roads.push(d); // 도시 도로
   luDrawRoads(g, roads, snowAt);
 }
 // 도로는 겹으로 그린다: 모든 도로의 같은 층을 한꺼번에 칠하므로 겹치거나 만나는 곳에 경계선이 남지 않고 한 도로처럼 이어진다.
@@ -594,6 +605,13 @@ function luDrawRoads(g, roads, snowAt) {
   g.globalAlpha = 0.7; g.lineWidth = 4; g.beginPath(); mark(small, 0, 36, 66); g.stroke();                                           // 골목 노란 점선
   g.globalAlpha = 0.7; g.strokeStyle = '#e8e8e2'; g.lineWidth = 3; g.beginPath(); mark(hwy, d => d.w / 4 + 2, 40, 100); mark(hwy, d => -d.w / 4 - 2, 40, 100); g.stroke(); // 차선 흰 점선 (편도 2차로)
   g.globalAlpha = 0.6; g.lineWidth = 3; g.beginPath(); mark(big, d => d.w / 2 - 9, 0, 0); mark(big, d => -d.w / 2 + 9, 0, 0); g.stroke(); // 길가장자리 흰 실선
+  { // 막다른 끝 (c5): 아무 길에도 닿지 않는 끝은 둥글게 끝내지 않고 방호 울타리 · 볼라드로 막는다
+    g.globalAlpha = 1; for (const d of paved) { if (d.t === 'hw' || d.w < 60) continue; const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1); if (L < 1) continue;
+      for (const s of [1, -1]) { const x = s > 0 ? d.x2 : d.x1, y = s > 0 ? d.y2 : d.y1; if (roads.some(e => e !== d && luSegNear(e, x, y).d < e.w / 2 + d.w / 2 + 14)) continue;
+        g.save(); g.translate(x, y); g.rotate(Math.atan2(d.y2 - d.y1, d.x2 - d.x1) + (s > 0 ? 0 : Math.PI)); const W = d.w;
+        g.fillStyle = '#6a665c'; g.fillRect(0, -W / 2 - 11, W / 2 + 12, W + 22); g.fillStyle = '#3a3a3c'; g.fillRect(-2, -W / 2 + 1, W / 2 - 2, W - 2);
+        g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(W / 2 - 6, -W / 2 + 4, 14, W); g.fillStyle = '#e0b020'; g.fillRect(W / 2 - 12, -W / 2, 12, W); g.fillStyle = '#1e1a16'; for (let q = -W / 2 + 6; q < W / 2; q += 24) g.fillRect(W / 2 - 12, q, 12, 12);
+        g.fillStyle = '#c84030'; for (const q of [-W / 2 + 5, W / 2 - 5]) { g.beginPath(); g.arc(W / 2 - 24, q, 7, 0, TAU); g.fill(); } g.restore(); } } }
   if (bridges.length) { // 다리 난간: 아래 그림자 · 철제 난간대 · 기둥(전역 위상 60 마다)
     const ST = 40, wetMask = d => { if (d._bm) return d._bm; const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1), n = Math.max(1, Math.ceil(L / ST)), w = []; for (let j = 0; j <= n; j++) w.push(wetAt(d.x1 + (d.x2 - d.x1) * j / n, d.y1 + (d.y2 - d.y1) * j / n)); const m = w.map((_, j) => w.slice(Math.max(0, j - 4), j + 5).some(Boolean)); return (d._bm = m); }; // 물 위 + 양끝 160 (교대) 에만 난간
     const rail = (o) => { for (const d of bridges) { const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1); if (L < 1) continue; const ux = (d.x2 - d.x1) / L, uy = (d.y2 - d.y1) / L, nx = -uy * o(d), ny = ux * o(d), m = wetMask(d), n = m.length - 1;

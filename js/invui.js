@@ -70,10 +70,8 @@ function statLines(it) {
     L.push(['탄창', `${it.mag ?? 0} / ${st.mag} · ${AMMO[d.ammo].name} (보유 ${S.inv.ammo[d.ammo]})`]);
     L.push(['연사 간격', `${(st.cd * w.cdm).toFixed(2)}초`]); L.push(['재장전', `${st.rl.toFixed(1)}초`]);
     if (d.heat) L.push(['과열', '오래 쏘면 과열되어 잠시 사격 불가']);
-  } else if (it.k === 'wpn') {
-    const d = AUTO[it.b], w = wStats(it); L.push(['분류', it.forge ? '마법 장비 · 공명 단조품 (피해 ×1.5)' : '마법 장비 · 자동 공격 (단조 전 구형)']); L.push(['노리는 대상', d.target]); L.push(['피해 배율', '×' + w.mul.toFixed(2)]);
   } else if (it.k === 'arm') {
-    const A = ARMORS[it.b]; L.push(['피해 감소', Math.round(A.dr * RARITY[it.r].mul * 100) + '%']); L.push(['이동', Math.round(A.spd * 100) + '%']); if (A.bag) L.push(['가방', '+' + A.bag + '칸']);
+    const A = ARMORS[it.b]; L.push(['피해 감소', Math.round(A.dr * RARITY[it.r].mul * 100) + '%']); L.push(['이동', Math.round(A.spd * 100) + '%']); if (it.tune) L.push(['정밀 조율', `${it.tune}단계 (피해 감소 +${Math.round(it.tune * TUNE_DR * 100)}%p)`]); if (A.bag) L.push(['가방', '+' + A.bag + '칸']);
   } else if (it.k === 'med') L.push(['사용 시간', MEDS[it.b].use + '초']);
   else if (it.k === 'thr') L.push(['범위', THROWS[it.b].r]);
   if (it.dur !== undefined) L.push(['내구도', `${Math.round(it.dur)} / 100${it.dur <= 0 ? ' — 파손(성능 -35%)' : it.dur <= 30 ? ' — 성능 -15%' : ''}`]);
@@ -113,8 +111,8 @@ function detailHtml() {
   const M = invMulti(); if (M.size > 1) return multiHtml(M);
   const f = G.invSel != null && findItem(G.invSel); if (!f) return '<p class="dsc">물건을 누르면 상세 정보가 나온다. 더블클릭: 장착/사용. Ctrl+클릭: 여러 개 선택 → 한꺼번에 보관함으로 옮기기·버리기·분해.</p>';
   const it = f.it, b = itemBase(it), safe = inSafeZone();
-  let h = `<div class="dhead"><canvas data-ic="${it.uid}"></canvas><div><b style="color:${it.k === 'bp' ? '#9fd0ff' : itemCol(it)}">${esc(itemName(it))}${it.n > 1 ? ' ×' + it.n : ''}</b>${rarityTag(it)}<small>${KIND_NAME[it.k]}${it.sp ? ' · 개조: ' + (GUN[it.b] || AUTO[it.b]).mods.find(m => m.id === it.sp).name : ''}</small></div></div>`;
-  if (it.k === 'bp') { const [k, bid] = it.b.split(':'); if (k === 'wpn' && AUTO[bid]) h += `<p class="dsc" style="color:#ff7ad9">✦ 마법 장비 설계도 — 등록 후 무기 제작소에서 <b>공명 단조</b>(연구 「공명 단조술」 + 마력 정수 ${forgeCost(bid).ess} 등)로만 만들 수 있다. 이미 등록했다면 등록 시 분해되어 마력 정수 3을 준다.</p>`; h += `<p class="dsc">${BP_KIND_NAME[k]} 설계도. 본진(요새 근처)이나 연구소 옆에서 등록하면 ${k === 'struct' ? '연구소에 도면이 올라가고, 연구 화면 [T] 에서 「도면 해석」을 마치면 건설할 수 있다' : '영구히 제작할 수 있다'}.${bpKnown(it.b) ? ' <b class="warn">이미 등록됨 — 등록하면 고철 40으로 분석된다.</b>' : ''}</p>`; }
+  let h = `<div class="dhead"><canvas data-ic="${it.uid}"></canvas><div><b style="color:${it.k === 'bp' ? '#9fd0ff' : itemCol(it)}">${esc(itemName(it))}${it.n > 1 ? ' ×' + it.n : ''}</b>${rarityTag(it)}<small>${KIND_NAME[it.k]}${it.sp ? ' · 개조: ' + GUN[it.b].mods.find(m => m.id === it.sp).name : ''}</small></div></div>`;
+  if (it.k === 'bp') { const k = it.b.split(':')[0]; h += `<p class="dsc">${BP_KIND_NAME[k]} 설계도. 본진(요새 근처)이나 연구소 옆에서 등록하면 ${k === 'struct' ? '연구소에 도면이 올라가고, 연구 화면 [T] 에서 「도면 해석」을 마치면 건설할 수 있다' : '영구히 제작할 수 있다'}.${bpKnown(it.b) ? ' <b class="warn">이미 등록됨 — 등록하면 고철 40으로 분석된다.</b>' : ''}</p>`; }
   else h += `<p class="dsc">${b.desc || ''}</p>`;
   h += statLines(it);
   if (it.aff && it.aff.length) h += `<div class="affs">${it.aff.map(a => `<span>◆ ${AFFIX[a.id].name(a.v)}</span>`).join('')}</div>`;
@@ -185,17 +183,16 @@ function renderCraft() {
     const tabs = [['wpn', '무기'], ['arm', '방어구'], ['pack', '배낭'], ['mod', '장비 모듈']];
     h += `<div class="ctabs">${tabs.map(([k, n]) => `<button class="sbtn ${G.craftTab === k ? 'on' : ''}" data-ct="${k}">${n}</button>`).join('')}</div>`;
     h += `<div class="cq">대기열 ${s.q.length}/4: ${s.q.map((j, i) => `<span>${esc(bpName(j.tg))} ${i === 0 ? Math.floor(j.p / j.t * 100) + '%' : ''}</span>`).join('') || '없음'} · 제작품은 <b>본진 보관함</b>으로 · '개량' 등급, 랜덤 옵션 없음</div><div class="clist">`;
-    const ids = G.craftTab === 'wpn' ? Object.keys(GUN).filter(id => !(typeof FA_LEGACY !== 'undefined' && FA_LEGACY[id])).concat(Object.keys(AUTO)) /* 실총으로 바뀐 옛 계열(증기 산탄총 등)은 목록에서 뺀다 */ : G.craftTab === 'arm' ? Object.keys(ARMORS) : G.craftTab === 'pack' ? Object.keys(PACKS) : Object.keys(MODULES);
-    if (G.craftTab === 'wpn') h += `<p class="dsc" style="grid-column:1/-1">✦ <b style="color:#ff7ad9">마법 장비</b>는 떨어지지도 팔지도 않는다. 설계도를 등록하고 연구 「공명 단조술」(무기 공학)을 마친 뒤, 마력 정수 + 고급 재료로 <b>공명 단조</b>해야 한다. 단조품은 프로토타입 등급 · 랜덤 옵션 3개 · 피해 ×${FORGE_DMG}. ${forgeReady() ? '<b class="ok">단조 가능</b>' : '<b class="warn">공명 단조술 미연구</b>'} · 보유 마력 정수 ${S.res.ess || 0}</p>`;
-    for (const id of ids) { const tg = G.craftTab + ':' + id, c = matScale(recipeCost(tg), s.mod === 'thrift' ? 0.75 : 1), mg = G.craftTab === 'wpn' && AUTO[id]; h += bpRow(tg, c, 'q', mg ? (forgeReady() ? `✦ 공명 단조 ${craftTime(tg)}초` : '✦ 「공명 단조술」 연구 필요') : `제작 ${craftTime(tg)}초`, !pw || (mg && !forgeReady())); }
+    const ids = G.craftTab === 'wpn' ? Object.keys(GUN).filter(id => !(typeof FA_LEGACY !== 'undefined' && FA_LEGACY[id])) /* 실총으로 바뀐 옛 계열(증기 산탄총 등)은 목록에서 뺀다 */ : G.craftTab === 'arm' ? Object.keys(ARMORS) : G.craftTab === 'pack' ? Object.keys(PACKS) : Object.keys(MODULES);
+    for (const id of ids) { const tg = G.craftTab + ':' + id, c = matScale(recipeCost(tg), s.mod === 'thrift' ? 0.75 : 1); h += bpRow(tg, c, 'q', `제작 ${craftTime(tg)}초`, !pw); }
     h += '</div>';
   } else if (s.type === 'modbench') {
     const I = S.inv, list = [...I.eq.w, ...I.bag, ...(inSafeZone() ? I.stash : [])].filter(it => it && it.k === 'wpn' && !isFA(it));
     const mods = [...I.bag, ...(inSafeZone() ? I.stash : [])].filter(it => it.k === 'mod');
     h += `<p class="dsc">실총(Glock 17 · M4A1 등)은 개조 대신 <b>무기고</b>에서 부품을 바꿔 단다 — 인벤토리의 총 상세에서 [무기고] 또는 [${keyLabel(KEYMAP.armory)}].</p>`;
-    h += `<p class="dsc">특수 장비·마법 장비마다 개조(전문화)를 하나 고른다 — 행동이 바뀐다. 다시 바꾸려면 비용을 또 낸다. 희귀도에 따라 모듈 슬롯(개량 1 · 희귀 1 · 영웅 2 · 프로토타입 2).</p><div class="clist">`;
+    h += `<p class="dsc">특수 화기(레일건 · 유탄발사기 · 작살총)마다 개조(전문화)를 하나 고른다 — 행동이 바뀐다. 다시 바꾸려면 비용을 또 낸다. 희귀도에 따라 모듈 슬롯(개량 1 · 희귀 1 · 영웅 2 · 프로토타입 2).</p><div class="clist">`;
     for (const it of list) {
-      const D = GUN[it.b] || AUTO[it.b], c = specCost(it);
+      const D = GUN[it.b], c = specCost(it);
       h += `<div class="crow tall"><canvas data-ic="${it.uid}"></canvas><div><b style="color:${itemCol(it)}">${esc(itemName(it))}</b><div class="specs">${D.mods.map(m => `<button data-ca="spec" data-v="${it.uid}:${m.id}" class="${it.sp === m.id ? 'on' : ''}" ${it.sp === m.id || !pw || !matOk(c) ? 'disabled' : ''}><b>${m.name}</b><small>${m.desc}</small></button>`).join('')}</div>
         <div class="rcs">개조 비용 ${matHtml(c)}</div>
         <div class="mods">모듈 ${(it.mods || []).length}/${modSlots(it)}: ${(it.mods || []).map(m => `<button data-ca="unmod" data-v="${it.uid}:${m}">${MODULES[m].name} ✕</button>`).join('')}${it.mods.length < modSlots(it) ? mods.filter(m => MODULES[m.b].for === 'any' || (MODULES[m.b].for === 'gun') === !!GUN[it.b]).filter((m, i, a) => a.findIndex(x => x.b === m.b) === i).map(m => `<button data-ca="mod" data-v="${it.uid}:${m.uid}">+ ${MODULES[m.b].name}</button>`).join('') : ''}</div></div></div>`;

@@ -85,8 +85,8 @@ function industryNormalize() {
   S.res = Object.assign({ alloy: 0, crystal: 0, bio: 0 }, S.res || {});
   S.research = Object.assign({ done: {}, cur: null, prog: 0 }, S.research || {});
   S.research.tlv = Object.assign({ dmg: 0, hp: 0, rate: 0, range: 0 }, S.research.tlv || {});
-  if (S.research.cur && !resDef(S.research.cur)) { S.research.cur = null; S.research.prog = 0; }
-  if (S.research.slot2 && !resDef(S.research.slot2.id)) S.research.slot2 = null;
+  if (S.research.cur && !resDef(S.research.cur) && !MAGIC_RES[S.research.cur]) { S.research.cur = null; S.research.prog = 0; }
+  if (S.research.slot2 && !resDef(S.research.slot2.id) && !MAGIC_RES[S.research.slot2.id]) S.research.slot2 = null;
   if (S.story && S.story.ch >= 1) industryUnlock(true);
 }
 function industryUnlock(silent) {
@@ -260,7 +260,7 @@ function renderResearch() {
   }
   if (tab === 'combat' && S.growthRec && (S.growthRec.lv > 1)) {
     const g = S.growthRec, pv = Object.keys(g.passives).filter(k => g.passives[k]).map(k => `${PASSIVES[k].name} ${g.passives[k]}`).join(' · ');
-    h += `<h4>이관된 이전 성장 기록 <small>레벨 ${g.lv} 시절의 효과 — 같은 계열 연구와는 큰 쪽만 적용</small></h4><p class="dsc">${pv || '패시브 없음'}${g.weapons.some(w => w.lv > 1) ? ' · 무기 숙련 하한: ' + g.weapons.filter(w => w.lv > 1).map(w => `${WEAPONS[w.id] ? WEAPONS[w.id].name : w.id} Lv${w.lv}`).join(', ') : ''}</p>`;
+    h += `<h4>이관된 이전 성장 기록 <small>레벨 ${g.lv} 시절의 효과 — 같은 계열 연구와는 큰 쪽만 적용</small></h4><p class="dsc">${pv || '패시브 없음'}${g.weapons.some(w => w.lv > 1 && WEAPONS[w.id]) ? ' · 무기 숙련 하한: ' + g.weapons.filter(w => w.lv > 1 && WEAPONS[w.id]).map(w => `${WEAPONS[w.id].name} Lv${w.lv}`).join(', ') : ''}</p>`;
   }
   $('rbody').innerHTML = h;
   $('rbody').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { startResearch(b.dataset.r); renderResearch(); });

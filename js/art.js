@@ -507,9 +507,7 @@ function iconCanvas(kind, size = 40) {
   return mk(size, size, (g) => {
     g.translate(size / 2, size / 2); const s = size / 40; g.scale(s, s);
     switch (kind) {
-      case 'spear': g.strokeStyle = '#8fe0ff'; g.lineWidth = 3; g.beginPath(); g.moveTo(-14, 14); g.lineTo(12, -12); g.stroke(); g.fillStyle = '#e8fbff'; poly(g, [[16, -16], [6, -12], [12, -6]]); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-4, -10); g.lineTo(0, -4); g.lineTo(-6, 0); g.lineTo(-2, 6); g.stroke(); break;
       case 'scatter': g.fillStyle = '#c8913a'; g.fillRect(-14, -4, 24, 8); g.fillStyle = '#4a4f55'; g.fillRect(-16, 2, 8, 10); g.fillStyle = '#f1dfb4'; for (let i = -1; i <= 1; i++) { g.beginPath(); g.arc(16, i * 7, 2.2, 0, TAU); g.fill(); } break;
-      case 'censer': g.strokeStyle = '#c8913a'; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, 13, 0, TAU); g.stroke(); for (let i = 0; i < 3; i++) { const a = i / 3 * TAU - 0.5; g.fillStyle = rg(g, Math.cos(a) * 13, Math.sin(a) * 13, 0, 6, [[0, '#fff2b0'], [0.5, '#ff7a2a'], [1, 'rgba(255,60,0,0)']]); g.beginPath(); g.arc(Math.cos(a) * 13, Math.sin(a) * 13, 6, 0, TAU); g.fill(); } break;
       default: {
         const sp = SPR['h_' + kind] || SPR[kind];
         if (kind !== 'wall' && kind !== 'tesla' && kind !== 'frost' && kind !== 'gen') g.drawImage(SPR.base, -18, -18, 36, 36);

@@ -1,18 +1,15 @@
 'use strict';
 // ============================================================
 // 장비 — 개별 장비 인스턴스(UID) · 가방(24칸 + 배낭) · 본진 보관함 · 보호 슬롯
-// 활성 무기 2칸(총기 = 좌클릭 수동 사격 · 판타지 장비 = 자동 공격) · 방어구 · 빠른 사용(회복/투척)
+// 활성 무기 2칸(총기 = 좌클릭 수동 사격) · 방어구 · 빠른 사용(회복/투척)
 // 탄약 · 재장전 · 반동 · 과열 · 충전 · 약점 사격 · 내구도 · 원정 반출(안전 거점) · 사망 시 전리품 가방
 // ============================================================
 const BAG_BASE = 24, STASH_CAP = 120, STACK_MAX = 10;
 // 기존 WEAPONS 표에 새 무기 17종을 덧붙인다 (기존 3종의 진화 정보는 그대로)
 for (const id in GUN) if (!WEAPONS[id]) WEAPONS[id] = { name: GUN[id].name, elem: GUN[id].elem, icon: id, desc: GUN[id].desc, lvDesc: MASTERY_DESC };
-for (const id in AUTO) if (!WEAPONS[id]) WEAPONS[id] = { name: AUTO[id].name, elem: AUTO[id].elem, icon: id, desc: AUTO[id].desc, lvDesc: MASTERY_DESC };
-WEAPONS.scatter.aim = 'manual'; WEAPONS.spear.aim = 'auto'; WEAPONS.censer.aim = 'auto';
+WEAPONS.scatter.aim = 'manual';
 for (const id in GUN) WEAPONS[id].aim = 'manual';
-for (const id in AUTO) WEAPONS[id].aim = 'auto';
 const isGun = it => !!(it && it.k === 'wpn' && GUN[it.b]);
-const isAuto = it => !!(it && it.k === 'wpn' && AUTO[it.b]);
 
 // ---------- 키 설정 (localStorage 에 저장, 일시정지 메뉴에서 변경) ----------
 const KEY_DEFAULT = { reload: 'ShiftLeft', med: 'Backquote', thr: 'KeyY', inv: 'Tab', fmode: 'KeyI', armory: 'Comma' };
@@ -45,6 +42,7 @@ function invNormalize() {
   S.bpReg = S.bpReg || {}; for (const k of BP_START) S.bpReg[k] = true;
   S.lootBags = S.lootBags || [];
   for (const w of P.weapons) { w.lv = w.lv || 1; }
+  magicRetire();    // 마법 장비 삭제(c5): 옛 저장의 마법 장비 → 실총 + 재료 반환 (magicout.js)
   faNormalizeInv(); // 총기 개편(B): 구 계열 총 → 실총 모델 · 등급 폐지 · 파츠 구조 (반복 호출해도 같은 결과)
   fitBag();
 }
@@ -71,8 +69,7 @@ function newItem(kind, b, r, o) {
 }
 function affixPool(it) {
   if (it.k === 'arm') return Object.keys(AFFIX).filter(k => AFFIX[k].for === 'arm');
-  const cls = GUN[it.b] ? 'gun' : 'auto';
-  return Object.keys(AFFIX).filter(k => AFFIX[k].for === 'any' || AFFIX[k].for === cls);
+  return Object.keys(AFFIX).filter(k => AFFIX[k].for === 'any' || AFFIX[k].for === 'gun');
 }
 function rollAffixes(it) {
   const n = RARITY[it.r].aff, pool = affixPool(it), used = new Set();
@@ -90,7 +87,7 @@ const affV = (it, id) => { if (!it || !it.aff) return 0; let v = 0; for (const a
 const hasMod = (it, id) => !!(it && it.mods && it.mods.includes(id));
 function itemBase(it) {
   switch (it.k) {
-    case 'wpn': return GUN[it.b] || AUTO[it.b]; case 'arm': return ARMORS[it.b]; case 'med': return MEDS[it.b]; case 'thr': return THROWS[it.b];
+    case 'wpn': return GUN[it.b]; case 'arm': return ARMORS[it.b]; case 'med': return MEDS[it.b]; case 'thr': return THROWS[it.b];
     case 'pack': return PACKS[it.b]; case 'mod': return MODULES[it.b]; case 'tmod': return TMODS[it.b]; case 'fpart': return FA_PART[it.b]; case 'bp': return { name: '설계도: ' + bpName(it.b) };
   }
   return { name: '?' };
@@ -204,17 +201,16 @@ function wearItem(it, amt) {
 // 무기 공통 배율
 function wStats(it) {
   const m = mastery(it.b), P = S.player;
-  let mul = RARITY[it.r].mul * durMul(it) * (1 + affV(it, 'dmg') / 100) * (it.forge ? FORGE_DMG : 1); // 공명 단조품 ×1.5
-  if (!['spear', 'censer', 'scatter'].includes(it.b)) mul *= 1 + 0.12 * (m.lv - 1);
+  let mul = RARITY[it.r].mul * durMul(it) * (1 + affV(it, 'dmg') / 100);
+  if (it.b !== 'scatter') mul *= 1 + 0.12 * (m.lv - 1);
+  if (it.tune) mul *= 1 + TUNE_DMG * it.tune; // 정밀 조율 (cabplay.js)
   if ((P._dashBuffT || 0) > 0) mul *= 1 + affV(it, 'dash') / 100;
   if (RS('weaponlab')) mul *= 1.15;
   // 곱연산 상한(A2): 등급·내구·옵션·단조·숙련·연구가 겹친 배율이 4.5배를 넘으면 넘는 부분은 절반만 반영
   if (mul > WMUL_SOFTCAP) mul = WMUL_SOFTCAP + (mul - WMUL_SOFTCAP) * 0.5;
-  if (AUTO[it.b]) mul *= autoBalMul(it.b); // A2 마법 장비 피해 하향 (balance.js)
   const rate = (1 + affV(it, 'rate') / 100 + (hasMod(it, 'm_rate') ? 0.15 : 0)) * ((P._stimT || 0) > 0 ? 1.2 : 1);
-  return { mul, cdm: autoBalCd(it.b) / rate, crit: (affV(it, 'crit') + (hasMod(it, 'm_lens') ? 12 : 0)) / 100, lv: m.lv, evo: m.evo,
-    rangeM: 1 + affV(it, 'range') / 100 + (hasMod(it, 'm_amp') ? 0.2 : 0), chainX: affV(it, 'chain') + (hasMod(it, 'm_amp') ? 1 : 0),
-    durM: 1 + affV(it, 'dur') / 100, slowA: affV(it, 'slowa'), leech: (affV(it, 'leech') + (hasMod(it, 'm_leech') ? 4 : 0)) / 100, echo: affV(it, 'echo') / 100 };
+  return { mul, cdm: 1 / rate, crit: (affV(it, 'crit') + (hasMod(it, 'm_lens') ? 12 : 0)) / 100, lv: m.lv, evo: m.evo,
+    leech: (affV(it, 'leech') + (hasMod(it, 'm_leech') ? 4 : 0)) / 100, echo: affV(it, 'echo') / 100 };
 }
 function gunStats(it) {
   if (isFA(it)) return faStats(it); // 실총: 단일 계산기 (모델 + 파츠 + 탄약 + 상태)
@@ -238,7 +234,7 @@ function applyEquipStats(ps) {
   ps.dr = 0; ps.dashCdM = 1; ps.fx = {}; ps.regen = 0; ps.thorn = 0; ps.dashShield = 0; ps.lootLuck = 0; ps.medMul = 1;
   if (a) {
     const q = RARITY[a.r].mul * durMul(a);
-    ps.dr = A.dr * q + affV(a, 'res') / 100;
+    ps.dr = A.dr * q + affV(a, 'res') / 100 + TUNE_DR * (a.tune || 0);
     ps.speed *= A.spd * (1 + affV(a, 'spd') / 100);
     ps.maxhp += affV(a, 'hp');
     ps.regen = affV(a, 'regen') / 10; ps.thorn = affV(a, 'thorn'); ps.dashShield = affV(a, 'shield');
@@ -279,7 +275,7 @@ function gunBlocked() {
 function updateEquipment(dt, P) {
   const I = S.inv;
   P._swap = Math.max(0, (P._swap || 0) - dt); P._recoil = Math.max(0, (P._recoil || 0) - dt * 3 * (RS('w_recoil') && (P._recoil || 0) > 0 && PRECISE_GUNS[faArk((handGun() || {}).b)] ? 1.5 : 1) * (P._recov || 1));
-  P._dashBuffT = Math.max(0, (P._dashBuffT || 0) - dt); P._stimT = Math.max(0, (P._stimT || 0) - dt);
+  P._dashBuffT = Math.max(0, (P._dashBuffT || 0) - dt); P._stimT = Math.max(0, (P._stimT || 0) - dt); P._sharpT = Math.max(0, (P._sharpT || 0) - dt);
   P._noHitT = (P._noHitT || 0) + dt; P._gunSlowT = Math.max(0, (P._gunSlowT || 0) - dt);
   // 방어구 효과
   const ps = G.ps;
@@ -300,7 +296,7 @@ function updateEquipment(dt, P) {
   const hg = handGun();
   for (let s = 0; s < 2; s++) {
     const it = I.eq.w[s]; if (!it) continue;
-    if (isGun(it)) gunUpdate(it, dt, P, it === hg); else autoUpdate(it, dt, P);
+    if (isGun(it)) gunUpdate(it, dt, P, it === hg);
   }
   G.firePress = false; G.fireRelease = false;
   updateThrown(dt); updateZones(dt);
@@ -374,7 +370,6 @@ function fireGun(it, st, k) {
     if (Math.random() < affV(it, 'fire') / 100) { o.elem = 'fire'; o.burnD = o.dmg * 0.3; }
     else if (Math.random() < affV(it, 'frost') / 100) { o.elem = 'ice'; }
     else if (Math.random() < affV(it, 'shockr') / 100) { const c = o.onHit; o.onHit = (b, e) => { if (c) c(b, e); chainLightning(e.x, e.y, 2, b.dmg * 0.5, 'p', null); }; }
-    if (ws.slowA) o.chillA = ws.slowA;
     if (RS('w_ballist')) { o.vx *= 1.2; o.vy *= 1.2; o.life *= 1.15 / 1.2; } // 탄속 +20%, 사거리 +15% (A3)
     return proj(o);
   };
@@ -442,174 +437,9 @@ function railBeam(x, y, a, L, dmg, ws) {
   G.fx.push({ k: 'trail', x, y, x2: x + ca * end, y2: y + sa * end, t: 0.12, t0: 0.12, col: '#ffffff' });
 }
 
-// ---------- 판타지 자동 공격 ----------
-function autoUpdate(it, dt, P) {
-  const w = wrt(it), st = wStats(it);
-  w.lv = st.lv; w.evo = st.evo; w.it = it; w.st = st;
-  if (P._down) return;
-  const fn = AUTO_FN[it.b]; if (fn) fn(w, dt, P, st, it);
-}
-const autoWear = it => wearItem(it, 0.15);
-const wdmg = (st, v) => v * st.mul * (Math.random() < st.crit ? 2 : 1);
+// ---------- 적 탐색 보조 ----------
 function enemiesIn(x, y, r, f) { const out = []; for (const e of queryEnemies(x, y, r, G.tmp3)) if (!e.dead && !e.under && d2(e.x, e.y, x, y) < (r + e.r) ** 2 && (!f || f(e))) out.push(e); return out; }
 function densest(list, rad) { let best = null, bn = -1; for (const e of list) { let n = 0; for (const o of list) if (d2(o.x, o.y, e.x, e.y) < rad * rad) n++; if (n > bn) { bn = n; best = e; } } return best; }
-const AUTO_FN = {
-  // 번개창: 적이 밀집한 곳을 우선
-  spear(w, dt, P, st, it) {
-    w._t = (w._t || 0) - dt;
-    if (w._t <= 0) {
-      const R = 440 * st.rangeM, list = enemiesIn(P.x, P.y, R);
-      if (list.length) {
-        w._t = (1.15 - 0.06 * w.lv) * G.ps.cdr * st.cdm * (it.sp === 'over' ? 1.25 : 1);
-        const n = w.lv >= 4 ? 2 : 1, chains = Math.floor((w.lv + 1) / 2) + G.ps.chain + (w.evo ? 1 : 0) + st.chainX, dmg = wdmg(st, 16 + 7 * w.lv);
-        const tg = [densest(list, 120)]; if (n > 1) { const o = list.filter(e => e !== tg[0]); if (o.length) tg.push(densest(o, 120)); }
-        for (const t of tg) {
-          const a = Math.atan2(t.y - P.y, t.x - P.x);
-          proj({ kind: 'spear', x: P.x, y: P.y, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, r: 8, dmg, elem: 'bolt', src: 'p', life: 0.7, homing: t, leech: st.leech, chillA: st.slowA,
-            onHit: (b, e) => { chainLightning(e.x, e.y, chains, dmg * 0.6 * (it.sp === 'over' ? 1.6 : 1), 'p', null);
-              if (it.sp === 'split' && !b.child) for (const o of enemiesIn(e.x, e.y, 260, x => x !== e).slice(0, 2)) { const a2 = Math.atan2(o.y - e.y, o.x - e.x); proj({ kind: 'spear', child: true, x: e.x, y: e.y, vx: Math.cos(a2) * 900, vy: Math.sin(a2) * 900, r: 6, dmg: dmg * 0.5, elem: 'bolt', src: 'p', life: 0.5, homing: o, onHit: (b2, e2) => chainLightning(e2.x, e2.y, 1, dmg * 0.35, 'p', null) }); } } });
-        }
-        SFX.play('zap'); autoWear(it);
-      }
-    }
-    if (w.evo) {
-      w._e = (w._e || 2) - dt;
-      if (w._e <= 0) { w._e = 3.6 * G.ps.cdr; const ts = nearestN(P.x, P.y, 520, 12); for (let k = 0; k < Math.min(5, ts.length); k++) { const t = ts.splice(randi(0, ts.length - 1), 1)[0]; lightningStrike(t.x, t.y, (110 + 10 * w.lv) * st.mul, 75, 'p'); } }
-    }
-  },
-  censer(w, dt, P, st, it) {
-    const orbit = it.sp === 'orbit';
-    const n = 2 + Math.floor(w.lv / 2) + (w.evo ? 2 : 0) + (orbit ? 1 : 0) + st.chainX, R0 = (85 + 6 * w.lv) * st.rangeM, orbR = w.evo ? 19 : 14;
-    const R = orbit ? R0 * (0.75 + 0.45 * (0.5 + 0.5 * Math.sin(G.t * 1.6))) : R0;
-    w._a = (w._a || 0) + dt * 2.8 / st.cdm;
-    w._orbs = w._orbs || []; w._orbs.length = n;
-    let boost = 1;
-    if (w.evo) for (const s of S.structs) if (s.type === 'gen' && !s.wreck && d2(s.x, s.y, P.x, P.y) < 300 * 300) { boost = 1.4; break; }
-    const dmg = (9 + 4 * w.lv) * boost * st.mul;
-    w._p = (w._p || 0) - dt; const drop = w.evo && w._p <= 0; if (drop) w._p = 1.2;
-    w._f = (w._f || 2.5) - dt; const boom = it.sp === 'fuel' && w._f <= 0; if (boom) w._f = 2.5;
-    for (let i = 0; i < n; i++) {
-      const ang = w._a + i * TAU / n, ox = P.x + Math.cos(ang) * R, oy = P.y + Math.sin(ang) * R;
-      w._orbs[i] = [ox, oy, orbR];
-      if (drop) G.patches.push({ x: ox, y: oy, r: 42, t: 2.6, dps: 16 + 3 * w.lv, src: 'p' });
-      if (boom) explode(ox, oy, 60, dmg * 1.5, 'fire', 'p');
-      for (const e of queryEnemies(ox, oy, orbR, G.tmp)) {
-        if (e.dead || e.under || d2(ox, oy, e.x, e.y) > (orbR + e.r) ** 2) continue;
-        if ((e._hc || 0) > G.t) continue;
-        e._hc = G.t + 0.35;
-        hurtEnemy(e, dmg * (Math.random() < st.crit ? 2 : 1), 'fire', 'p', { kb: 25, sx: P.x, sy: P.y, burnD: dmg * 0.38 * st.durM });
-        if (Math.random() < 0.05) autoWear(it);
-      }
-    }
-  },
-  // 서리의 인장: 플레이어에게 다가오는 적을 우선
-  frostseal(w, dt, P, st, it) {
-    w._t = (w._t || 0) - dt; if (w._t > 0) return;
-    const list = enemiesIn(P.x, P.y, 400 * st.rangeM); if (!list.length) return;
-    let best = null, bs = -1e9;
-    for (const e of list) { const dx = P.x - e.x, dy = P.y - e.y, dl = Math.hypot(dx, dy) || 1, close = ((e.vx || 0) * dx + (e.vy || 0) * dy) / dl; const s = close - dl * 0.15; if (s > bs) { bs = s; best = e; } }
-    w._t = 1.1 * G.ps.cdr * st.cdm;
-    const a = Math.atan2(best.y - P.y, best.x - P.x), dmg = wdmg(st, 14 + 5 * w.lv);
-    if (it.sp === 'lance') proj({ kind: 'icelance', x: P.x, y: P.y, vx: Math.cos(a) * 900, vy: Math.sin(a) * 900, r: 9, dmg: dmg * 2.5, elem: 'ice', src: 'p', life: 0.6, pierce: 99, chillA: 45 });
-    else for (let k = -1; k <= 1; k++) { const aa = a + k * 0.22; proj({ kind: 'ice', x: P.x, y: P.y, vx: Math.cos(aa) * 800, vy: Math.sin(aa) * 800, r: 7, dmg, elem: 'ice', src: 'p', life: 0.6, chillA: 35 + st.slowA,
-      onHit: it.sp === 'glacier' ? (b, e) => G.zones.push({ k: 'icefloor', x: e.x, y: e.y, r: 60, t: 3 * st.durM, t0: 3 * st.durM }) : null }); }
-    SFX.play('zap'); autoWear(it);
-  },
-  // 공허의 서: 표식이 많이 쌓인 적을 우선
-  voidtome(w, dt, P, st, it) {
-    w._t = (w._t || 0) - dt; if (w._t > 0) return;
-    const list = enemiesIn(P.x, P.y, 420 * st.rangeM); if (!list.length) return;
-    let best = null, bs = -1e9; for (const e of list) { const s = (e.voidN || 0) * 1000 - d2(e.x, e.y, P.x, P.y) * 0.001; if (s > bs) { bs = s; best = e; } }
-    w._t = 0.5 * G.ps.cdr * st.cdm;
-    G.bolts.push({ pts: [[P.x, P.y - 10], [(P.x + best.x) / 2 + rand(-20, 20), (P.y + best.y) / 2 + rand(-20, 20)], [best.x, best.y]], t: 0.18, col: '#c27aff' });
-    best.voidN = (best.voidN || 0) + 1 + (st.chainX ? 1 : 0); best.voidT = 6;
-    hurtEnemy(best, wdmg(st, 6 + 2 * w.lv), 'abyss', 'p');
-    if (best.voidN >= 5 && !best.dead) voidBurst(best, w, st, it);
-    else if (best.voidN >= 5) voidBurst(best, w, st, it);
-    if (Math.random() < 0.3) autoWear(it);
-  },
-  // 가시의 왕관: 가장 큰 무리 아래
-  thorns(w, dt, P, st, it) {
-    w._t = (w._t || 0) - dt; if (w._t > 0) return;
-    const list = enemiesIn(P.x, P.y, 380 * st.rangeM, e => !e.air); if (!list.length) return;
-    w._t = 2.4 * G.ps.cdr * st.cdm;
-    const c = densest(list, 110), dmg = (18 + 6 * w.lv) * st.mul * (it.sp === 'venom' ? 1.5 : 1), T = 2 * st.durM;
-    if (it.sp === 'hedge') { const a = Math.atan2(c.y - P.y, c.x - P.x), mx = (P.x + c.x) / 2, my = (P.y + c.y) / 2; for (let k = -2; k <= 2; k++) G.zones.push({ k: 'thorn', x: mx + Math.cos(a + Math.PI / 2) * k * 55, y: my + Math.sin(a + Math.PI / 2) * k * 55, r: 34, t: T * 1.5, t0: T * 1.5, dmg, tick: 0, venom: false, root: true }); }
-    else G.zones.push({ k: 'thorn', x: c.x, y: c.y, r: 75, t: T, t0: T, dmg, tick: 0, venom: it.sp === 'venom', root: true });
-    SFX.play('break'); autoWear(it);
-  },
-  // 영혼 등불: 처치 가능한 약한 적 우선
-  lantern(w, dt, P, st, it) {
-    w.souls = w.souls || 0;
-    if (it.sp === 'legion' && w.souls > 0) { w._la = (w._la || 0) + dt * 3; for (let i = 0; i < w.souls; i++) { const a = w._la + i / w.souls * TAU, x = P.x + Math.cos(a) * 55, y = P.y + Math.sin(a) * 55; for (const e of queryEnemies(x, y, 10, G.tmp)) if (!e.dead && !e.under && d2(e.x, e.y, x, y) < (e.r + 9) ** 2 && (e._lc || 0) < G.t) { e._lc = G.t + 0.5; hurtEnemy(e, (6 + 2 * w.lv) * st.mul, 'abyss', 'p'); } } }
-    w._t = (w._t || 0) - dt; if (w._t > 0) return;
-    const list = enemiesIn(P.x, P.y, 400 * st.rangeM); if (!list.length) return;
-    let best = list[0]; for (const e of list) if (e.hp < best.hp) best = e;
-    w._t = 0.9 * G.ps.cdr * st.cdm;
-    const a = Math.atan2(best.y - P.y, best.x - P.x), dmg = wdmg(st, 16 + 6 * w.lv);
-    proj({ kind: 'ghost', x: P.x, y: P.y - 12, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 8, dmg, elem: 'abyss', src: 'p', life: 1.2, homing: best,
-      onHit: (b, e) => { if (it.sp === 'reaper' && !e.dead && !e.elite && !ENEMIES[e.type].still && !isBossE(e) && e.hp < e.maxhp * 0.12) { e.hp = 0; killEnemy(e, 'abyss', 'p'); addText(e.x, e.y - 20, '수확', '#c27aff', 1); }
-        if (e.dead) { w.souls = Math.min(10, w.souls + 1); if (w.souls >= 10) { w.souls = 0; explode(P.x, P.y, 220, (60 + 20 * w.lv) * st.mul, 'abyss', 'p'); addFx('nova', P.x, P.y, 220, '#c27aff'); SFX.play('nova'); } } } });
-    autoWear(it);
-  },
-  // 월광 차크람: 가장 먼 적 방향으로 던져 왕복
-  chakram(w, dt, P, st, it) {
-    w._t = (w._t || 0) - dt; if (w._t > 0) return;
-    const R = 420 * st.rangeM, list = enemiesIn(P.x, P.y, R); if (!list.length) return;
-    let far = list[0]; for (const e of list) if (d2(e.x, e.y, P.x, P.y) > d2(far.x, far.y, P.x, P.y)) far = e;
-    w._t = 1.6 * G.ps.cdr * st.cdm;
-    const a = Math.atan2(far.y - P.y, far.x - P.x), dmg = wdmg(st, 20 + 7 * w.lv);
-    const dirs = it.sp === 'twin' ? [a, a + Math.PI] : [a];
-    for (const d of dirs) G.chakrams.push({ x: P.x, y: P.y, a: d, t: 0, out: Math.min(R, Math.sqrt(d2(far.x, far.y, P.x, P.y)) + 40), dmg, hit: new Set(), ph: 0, cres: it.sp === 'crescent', ang: d });
-    autoWear(it);
-  },
-  // 천둥의 종: 주변 전체에 충격파
-  bell(w, dt, P, st, it) {
-    w._t = (w._t || 0) - dt; if (w._t > 0) return;
-    const R = 220 * st.rangeM, list = enemiesIn(P.x, P.y, R); if (!list.length) return;
-    w._t = 3.2 * G.ps.cdr * st.cdm;
-    const dmg = wdmg(st, 22 + 8 * w.lv);
-    for (const e of list) { hurtEnemy(e, dmg, 'bolt', 'p', { kb: it.sp === 'tremor' ? 40 : 110, sx: P.x, sy: P.y }); if (it.sp === 'tremor') stunE(e, 0.8); }
-    if (st.chainX) chainLightning(P.x, P.y, 2 + st.chainX, dmg * 0.5, 'p', null);
-    if (it.sp === 'reso') for (const s of S.structs) if (s.type === 'tesla' && !s.wreck && d2(s.x, s.y, P.x, P.y) < (R + 120) ** 2) s._cd = 0;
-    addFx('nova', P.x, P.y, R, '#8fe0ff'); G.zones.push({ k: 'bellring', x: P.x, y: P.y, r: R, t: 0.4, t0: 0.4 }); SFX.play('nova'); autoWear(it);
-  },
-  // 시간의 모래시계: 가장 빠른 적 무리
-  hourglass(w, dt, P, st, it) {
-    w._t = (w._t || 0) - dt; if (w._t > 0) return;
-    const list = enemiesIn(P.x, P.y, 380 * st.rangeM); if (!list.length) return;
-    let best = list[0]; for (const e of list) if (e.spd > best.spd) best = e;
-    w._t = 6 * G.ps.cdr * st.cdm;
-    const z = { k: 'time', x: best.x, y: best.y, r: 130 * st.rangeM, t: 3 * st.durM, t0: 3 * st.durM, acc: 0, dmg: (30 + 10 * w.lv) * st.mul, haste: it.sp === 'haste' };
-    G.zones.push(z);
-    if (it.sp === 'stasis') for (const e of enemiesIn(z.x, z.y, z.r)) if (!e.still && !isBossE(e)) stunE(e, 1.2);
-    SFX.play('nova'); autoWear(it);
-  },
-  // 수정 정령: 플레이어 근처 위협 우선, 독액 차단
-  sprite(w, dt, P, st, it) {
-    const n = it.sp === 'twin' ? 2 : 1;
-    w.pets = w.pets || []; while (w.pets.length < n) w.pets.push({ x: P.x, y: P.y, cd: 0, bl: 0 }); w.pets.length = n;
-    w.pets.forEach((p, i) => {
-      const a = G.t * 1.4 + i * Math.PI, tx = P.x + Math.cos(a) * 46, ty = P.y + Math.sin(a) * 30 - 26;
-      p.x = lerp(p.x, tx, Math.min(1, dt * 6)); p.y = lerp(p.y, ty, Math.min(1, dt * 6));
-      p.cd -= dt; p.bl -= dt;
-      if (p.cd <= 0) {
-        const list = enemiesIn(P.x, P.y, 300 * st.rangeM);
-        if (list.length) { let best = list[0]; for (const e of list) if (d2(e.x, e.y, P.x, P.y) < d2(best.x, best.y, P.x, P.y)) best = e;
-          p.cd = 0.6 * G.ps.cdr * st.cdm; const aa = Math.atan2(best.y - p.y, best.x - p.x);
-          proj({ kind: 'crystal', x: p.x, y: p.y, vx: Math.cos(aa) * 900, vy: Math.sin(aa) * 900, r: 5, dmg: wdmg(st, 10 + 4 * w.lv), elem: 'phys', src: 'p', life: 0.45, leech: st.leech });
-          if (Math.random() < 0.3) autoWear(it); }
-      }
-      if (p.bl <= 0) for (let k = G.projs.length - 1; k >= 0; k--) { const b = G.projs[k]; if (b.kind === 'glob' && d2(b.x, b.y, P.x, P.y) < 90 * 90) { G.projs.splice(k, 1); addFx('ring', b.x, b.y, 20, '#c8f0ff'); p.bl = it.sp === 'bulwark' ? 1.25 : 2.5; if (it.sp === 'bulwark') P._shield = Math.min(60, (P._shield || 0) + 15); break; } }
-    });
-  },
-};
-function voidBurst(e, w, st, it) {
-  const x = e.x, y = e.y; e.voidN = 0;
-  addFx('nova', x, y, 95, '#c27aff'); SFX.play('boom');
-  for (const o of enemiesIn(x, y, 95)) { hurtEnemy(o, (40 + 14 * w.lv) * st.mul * 0.9, 'abyss', 'p'); if (it.sp === 'collapse' && o !== e && !o.dead) { o.voidN = (o.voidN || 0) + 2; o.voidT = 6; } }
-  if (it.sp === 'siphon') S.player.hp = Math.min(G.ps.maxhp, S.player.hp + 4);
-}
 // 적 상태 이상
 function stunE(e, t) { if (e.type === 'boss') { e.stun = Math.max(e.stun || 0, t * 0.3); return; } if (e.still || e.type === 'guardian' || e.type === 'queen') return; e.stunT = Math.max(e.stunT || 0, t); }
 function pinE(e, t) { if (e.still) return; if (ENEMIES[e.type].heavy || isBossE(e)) { e.slowT = Math.max(e.slowT || 0, t); e.slowF = 0.3; } else e.pinT = Math.max(e.pinT || 0, t); }
@@ -678,28 +508,13 @@ function updateZones(dt) {
   const P = S.player;
   for (let i = G.zones.length - 1; i >= 0; i--) {
     const z = G.zones[i]; z.t -= dt;
-    if (z.k === 'thorn') { z.tick -= dt; if (z.tick <= 0) { z.tick = 0.5; for (const e of enemiesIn(z.x, z.y, z.r, e => !e.air)) { hurtEnemy(e, z.dmg * 0.5, z.venom ? 'poison' : 'phys', 'p'); if (z.root && !e._rooted) { pinE(e, 0.6); e._rooted = true; } if (z.venom) e.burnT = 0; } } }
-    else if (z.k === 'acid') { for (const e of enemiesIn(z.x, z.y, z.r, e => !e.air)) { e.corrT = Math.max(e.corrT || 0, 0.5); e.corrM = Math.max(e.corrM || 1, 1.35); e.hp -= z.dps * dt; if (e.hp <= 0 && !e.dead) killEnemy(e, 'poison', z.src || 'p'); } }
+    if (z.k === 'acid') { for (const e of enemiesIn(z.x, z.y, z.r, e => !e.air)) { e.corrT = Math.max(e.corrT || 0, 0.5); e.corrM = Math.max(e.corrM || 1, 1.35); e.hp -= z.dps * dt; if (e.hp <= 0 && !e.dead) killEnemy(e, 'poison', z.src || 'p'); } }
     else if (z.k === 'icefloor') { for (const e of enemiesIn(z.x, z.y, z.r, e => !e.air)) addChill(e, 40 * dt); }
     else if (z.k === 'grav') { for (const e of enemiesIn(z.x, z.y, z.r)) { if (e.still || e.type === 'boss') continue; const a = Math.atan2(z.y - e.y, z.x - e.x), d = Math.sqrt(d2(e.x, e.y, z.x, z.y)); if (d > 14) { e.kbx += Math.cos(a) * 900 * dt; e.kby += Math.sin(a) * 900 * dt; } } if (z.t <= 0) explode(z.x, z.y, 90, 50, 'abyss', 'p'); }
-    else if (z.k === 'time') {
-      for (const e of enemiesIn(z.x, z.y, z.r)) { e.slowT = Math.max(e.slowT || 0, 0.2); e.slowF = Math.min(e.slowF || 1, 0.55); if (!e._tz) { e._tz = z; e._thp = e.hp; } }
-      if (z.haste && enemiesIn(z.x, z.y, z.r).length) P._hasteT = 0.3;
-      if (z.t <= 0) { let acc = 0; for (const e of G.enemies) if (e._tz === z) { acc += Math.max(0, (e._thp || e.hp) - e.hp); e._tz = null; } explode(z.x, z.y, z.r, z.dmg + acc * 0.22, 'abyss', 'p'); addFx('nova', z.x, z.y, z.r, '#ffd36a'); }
-    }
     if (z.t <= 0) G.zones.splice(i, 1);
   }
   for (let i = G.lures.length - 1; i >= 0; i--) { G.lures[i].t -= dt; if (G.lures[i].t <= 0) G.lures.splice(i, 1); }
   for (let i = G.tethers.length - 1; i >= 0; i--) { const t = G.tethers[i]; t.t -= dt; if (t.t <= 0 || t.e.dead) { G.tethers.splice(i, 1); continue; } if (t.e.condT > 0) { t.e.condT -= dt; t.ct = (t.ct || 0) - dt; if (t.ct <= 0) { t.ct = 0.5; chainLightning(t.e.x, t.e.y, 2, 20 * G.ps.dmg, 'p', null); } } }
-  // 차크람
-  for (let i = G.chakrams.length - 1; i >= 0; i--) {
-    const c = G.chakrams[i]; c.t += dt; c.ph += dt * 20;
-    let x, y;
-    if (c.cres) { const k = c.t / 1.4; if (k >= 1) { G.chakrams.splice(i, 1); continue; } const R = c.out * Math.sin(k * Math.PI); x = P.x + Math.cos(c.ang + k * TAU) * R; y = P.y + Math.sin(c.ang + k * TAU) * R; }
-    else { const T = c.out / 700; if (c.t < T) { x = c.x + Math.cos(c.a) * 700 * c.t; y = c.y + Math.sin(c.a) * 700 * c.t; c.lx = x; c.ly = y; } else { if (!c.back) { c.back = true; c.hit.clear(); } const a = Math.atan2(P.y - c.ly, P.x - c.lx); c.lx += Math.cos(a) * 820 * dt; c.ly += Math.sin(a) * 820 * dt; x = c.lx; y = c.ly; if (d2(x, y, P.x, P.y) < 30 * 30) { G.chakrams.splice(i, 1); continue; } } }
-    c.cx = x; c.cy = y;
-    for (const e of queryEnemies(x, y, 18, G.tmp)) if (!e.dead && !e.under && !c.hit.has(e) && d2(e.x, e.y, x, y) < (e.r + 16) ** 2) { c.hit.add(e); hurtEnemy(e, c.dmg, 'phys', 'p', { sx: x, sy: y }); }
-  }
 }
 
 // ---------- 사망 · 회수 ----------

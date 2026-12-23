@@ -63,6 +63,7 @@ window.addEventListener('keydown', e => {
   if (keyMatch('thr', e.code) && !e.repeat) { throwItem(); return; }
   if (keyMatch('fmode', e.code) && !e.repeat) { faCycleMode(); return; }
   if (e.code === 'Space') { e.preventDefault(); doDash(); }
+  if (e.code === 'Enter' && !e.repeat) { civSkip(); return; }
   if (e.code === 'KeyQ') doNova();
   if (e.code === 'KeyR') doUltimate();
   if (e.code === 'KeyE') { const w = screenToWorld(INPUT.mx, INPUT.my); placeBeacon(G.mouseAim ? w.x : S.player.x, G.mouseAim ? w.y : S.player.y); }
@@ -138,7 +139,7 @@ function doRecall() {
 function startGame(fromSave, weapon) {
   if (!fromSave) newWorld(weapon);
   G.enemies = []; G.projs = []; G.pickups = []; G.fx = []; G.bolts = []; G.texts = []; G.patches = []; G.clouds = []; G.tele = []; G.mines = []; G.events = []; G.radio = []; G.radioCur = null;
-  G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.chakrams = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
+  G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
   if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0, own: q.own ? 1 : 0 }); S.ground = []; }
   G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null; G.up = null; G.upExitReq = null;
   G.raid = null; G.boss = null; G.guardian = null; G.queen = null; G.qSpot = null; G.basePlace = false; G.beaconPlace = null; G.core = null; G.coreSpawned = false; G.tutSpawned = false; G.beacon = null; G.build = null; G.timeScale = 1;
@@ -218,7 +219,7 @@ function update(dt, rdt) {
   if (G.dgExitReq) exitDungeon(G.dgExitReq);
   if (G.ibExitReq) { G.ibExitReq = null; leaveBuilding(true); }
   if (G.upExitReq && G.up) { const w = G.upExitReq; G.upExitReq = null; upLeave(G.up.from, w); }
-  cabTick(dt);
+  cabTick(dt); cabGameTick(rdt || dt);
   G.interact = findInteract();
 }
 
@@ -488,13 +489,6 @@ function render(rdt, cg) {
     if (P._iframe > 0 && (G.t * 20 | 0) % 2) c.globalAlpha = 0.5;
     if (G.dive && G.dive.mode === 'sub') diveDrawSub(c); else if (G.drive && !vehK().show) { /* 운전 중: 차량이 플레이어를 대신 그린다 (자전거 · 오토바이는 지휘관이 올라탄 모습) */ } else { drawPlayer(c, P, G.t, P._aim ?? 0); if (G.dive) diveDrawDiver(c); }
     c.globalAlpha = 1;
-    const csIt = S.inv && S.inv.eq.w.find(w => w && w.b === 'censer'), cs = csIt ? G.wrt[csIt.uid] : P.weapons.find(w => w.id === 'censer');
-    if (cs && cs._orbs) { c.globalCompositeOperation = 'lighter'; const R = Math.hypot(cs._orbs[0][0] - P.x, cs._orbs[0][1] - P.y);
-      c.strokeStyle = 'rgba(255,120,40,0.12)'; c.lineWidth = 10; c.beginPath(); c.arc(P.x, P.y, R, 0, TAU); c.stroke();
-      for (const o of cs._orbs) { if (!o) continue; const [x, y, r] = o; const a0 = Math.atan2(y - P.y, x - P.x);
-        for (let k = 1; k <= 5; k++) { const a = a0 - k * 0.07, tx = P.x + Math.cos(a) * R, ty = P.y + Math.sin(a) * R, rr = r * (1 - k * 0.14); glow(c, tx, ty, rr * 1.6, `rgba(255,${90 - k * 10},20,${0.5 - k * 0.08})`); }
-        glow(c, x, y, r * 2.2, 'rgba(255,120,30,0.85)');
-        glow(c, x, y, r * 0.9, 'rgba(255,245,200,1)'); } c.globalCompositeOperation = 'source-over'; }
   }
   // 입체 장애물(바위·나무·첨탑·결정·산맥·랜드마크): 유닛 위에 그려 깊이감
   if (G.dg) drawDungeonWalls(c, v);
@@ -571,6 +565,7 @@ function render(rdt, cg) {
   if (G.drive) vehDrawScreen(c);
   if (G.cab) cabDraw(c);
   if (G.ride && !G.cab) railRideScreen(c);
+  if (G.skipFx > 0) { c.fillStyle = `rgba(0,0,0,${Math.min(1, G.skipFx * 2)})`; c.fillRect(0, 0, VW, VH); }
   resDrawScreen(c);
   drawGuideArrow(c); navChipUpdate(rdt);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }
@@ -603,8 +598,7 @@ function drawProj(c, b) {
     return;
   }
   c.globalCompositeOperation = 'lighter';
-  if (b.kind === 'spear') { const a = Math.atan2(b.vy, b.vx); c.strokeStyle = 'rgba(140,220,255,0.9)'; c.lineWidth = 4; c.beginPath(); c.moveTo(b.x - Math.cos(a) * 26, b.y - Math.sin(a) * 26); c.lineTo(b.x, b.y); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
-  else if (b.kind === 'pellet') { c.strokeStyle = 'rgba(255,220,140,0.9)'; c.lineWidth = 3; c.beginPath(); c.moveTo(b.x - b.vx * 0.02, b.y - b.vy * 0.02); c.lineTo(b.x, b.y); c.stroke(); }
+  if (b.kind === 'pellet') { c.strokeStyle = 'rgba(255,220,140,0.9)'; c.lineWidth = 3; c.beginPath(); c.moveTo(b.x - b.vx * 0.02, b.y - b.vy * 0.02); c.lineTo(b.x, b.y); c.stroke(); }
   else if (b.kind === 'bullet') { c.strokeStyle = b.elem === 'bolt' ? 'rgba(140,220,255,0.95)' : b.elem === 'fire' ? 'rgba(255,140,50,0.95)' : 'rgba(255,230,160,0.95)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(b.x - b.vx * 0.018, b.y - b.vy * 0.018); c.lineTo(b.x, b.y); c.stroke(); }
   else if (b.kind === 'glob') { if (b.col) { glow(c, b.x, b.y, (b.r || 8) * 2.2, hexA(b.col, 0.8)); c.globalCompositeOperation = 'source-over'; c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x, b.y, (b.r || 8) * 0.45, 0, TAU); c.fill(); } else { c.globalCompositeOperation = 'source-over'; c.fillStyle = '#4a7a1a'; c.beginPath(); c.arc(b.x, b.y, 8, 0, TAU); c.fill(); c.fillStyle = '#b8ff5a'; c.beginPath(); c.arc(b.x - 2, b.y - 2, 4, 0, TAU); c.fill(); } }
   else if (b.kind === 'flak') { c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(b.x, b.y, 4, 0, TAU); c.fill(); glow(c, b.x, b.y, 12, 'rgba(255,170,60,0.6)'); }

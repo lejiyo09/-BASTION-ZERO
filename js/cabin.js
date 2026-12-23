@@ -1,38 +1,50 @@
 'use strict';
 // ============================================================
-// 탈것 내부 공간 (2026-12) — 열차 객차 · 잠수함 선내를 직접 걸어 다니며 대화 · 작업
+// 탈것 내부 공간 (2026-12) — 열차 객차 · 여객선 · 잠수함 선내를 직접 걸어 다니며 대화 · 작업
 //  · 열차: 전망 객차(승객 · 좌석) — 식당칸(요리사: 식사 · 회복) — 화물 · 정비칸(차장: 노선 정보, 작업대: 장비 수리 · 무기고)
+//  · 열차 작업칸 · 오락칸, 여객선(갑판 · 라운지 · 식당 · 작업실 · 조타실): 강화 · 생산 · 놀이는 cabplay.js
 //  · 잠수함: 기관실(선체 응급 수리 · 배터리 충전 · 산소 재순환) — 선원실(동료 대화 · 화물칸) — 조종실(소나 · 항법 · 조종석 복귀)
 //  · 창 · 둥근 창으로 바깥(실제 세계 화면)이 보인다: 열차는 계속 노선을 달리고, 잠수함은 그 자리에 멈춰 떠 있다
 //  · 대화 내용은 실제 상태에서 나온다(노선 운행 상태 · 도시 상태 · 남은 산소 · 가장 가까운 미발견 해저 지점 방위 등)
 //  · 저장하지 않는 일시 상태(G.cab). 승객 소포 의뢰만 S.civ.parcel 에 저장 (하차 역에서 완료)
 // ============================================================
 const CAB_SPD = 260;
-const CAB_TRAIN_CARS = [{ x0: 0, x1: 820, name: '전망 객차' }, { x0: 880, x1: 1700, name: '식당칸' }, { x0: 1760, x1: 2580, name: '화물 · 정비칸' }];
+const CAB_TRAIN_CARS = [['view', '전망 객차'], ['dine', '식당칸'], ['work', '작업칸'], ['play', '오락칸'], ['cargo', '화물 · 정비칸']].map(([k, name], i) => ({ k, name, x0: i * 880, x1: i * 880 + 820 }));
 function cabLayout(kind) {
   const L = { kind, walk: [], solid: [], objs: [], npcs: [], wins: [], W: 0, H: 260 };
   if (kind === 'train') {
-    L.W = 2580;
-    for (const [i, c] of CAB_TRAIN_CARS.entries()) {
+    const CC = CAB_TRAIN_CARS, [c0, c1, c2, c3, c4] = CC, last = CC.length - 1;
+    L.W = CC[last].x1;
+    for (const [i, c] of CC.entries()) {
       L.walk.push([c.x0 + 12, 12, c.x1 - 12, 248]);
-      if (i < 2) L.walk.push([c.x1 - 14, 104, CAB_TRAIN_CARS[i + 1].x0 + 14, 156]);
+      if (i < last) L.walk.push([c.x1 - 14, 104, CC[i + 1].x0 + 14, 156]);
       for (let x = c.x0 + 40; x < c.x1 - 60; x += 120) { L.wins.push([x, -26, 80, 22]); L.wins.push([x, 264, 80, 22]); }
     }
-    const c0 = CAB_TRAIN_CARS[0], c1 = CAB_TRAIN_CARS[1], c2 = CAB_TRAIN_CARS[2];
     for (let x = c0.x0 + 70; x < c0.x1 - 90; x += 115) { L.solid.push([x, 12, 74, 58, 'seat']); L.solid.push([x, 190, 74, 58, 'seat']); }
     L.solid.push([c1.x0 + 40, 12, 320, 62, 'counter']);
     for (const x of [c1.x0 + 440, c1.x0 + 620]) { L.solid.push([x, 184, 100, 64, 'table']); L.solid.push([x, 12, 100, 60, 'table']); }
-    L.solid.push([c2.x0 + 30, 12, 130, 86, 'crate']); L.solid.push([c2.x0 + 30, 162, 130, 86, 'crate']); L.solid.push([c2.x0 + 640, 12, 150, 96, 'crate']); L.solid.push([c2.x0 + 640, 170, 110, 78, 'crate']);
-    L.solid.push([c2.x0 + 290, 12, 240, 58, 'bench']);
-    L.objs.push({ id: 'exit', x: c0.x0 + 34, y: 130, r: 70, kind: 'door' });
-    L.objs.push({ id: 'seat', x: c0.x0 + 300, y: 130, r: 80 });
-    L.objs.push({ id: 'cook', x: c1.x0 + 200, y: 100, r: 80 });
-    L.objs.push({ id: 'bench', x: c2.x0 + 410, y: 96, r: 90 });
-    L.objs.push({ id: 'conductor', x: c2.x0 + 590, y: 160, r: 80 });
-    L.npcs.push({ id: 'cook', x: c1.x0 + 200, y: 92, face: Math.PI / 2, st: 'merchant' });
-    L.npcs.push({ id: 'conductor', x: c2.x0 + 590, y: 150, face: Math.PI, st: 'guard' });
+    // 작업칸: 정밀 조율대 · 이동 작업대 / 오락칸: 사격 연습대 · 카드 탁자
+    L.solid.push([c2.x0 + 80, 12, 240, 58, 'bench'], [c2.x0 + 470, 12, 260, 62, 'lathe'], [c2.x0 + 120, 192, 150, 56, 'crate'], [c2.x0 + 540, 192, 180, 56, 'crate']);
+    L.solid.push([c3.x0 + 60, 12, 260, 40, 'range'], [c3.x0 + 470, 84, 110, 84, 'cards'], [c3.x0 + 690, 12, 100, 58, 'seat'], [c3.x0 + 690, 190, 100, 58, 'seat']);
+    L.solid.push([c4.x0 + 30, 12, 130, 86, 'crate']); L.solid.push([c4.x0 + 30, 162, 130, 86, 'crate']); L.solid.push([c4.x0 + 700, 12, 90, 86, 'boiler']); L.solid.push([c4.x0 + 640, 178, 150, 70, 'crate']);
+    L.solid.push([c4.x0 + 290, 12, 240, 58, 'bench']);
+    L.objs.push({ id: 'exit', x: c0.x0 + 34, y: 130, r: 70, kind: 'door' }, { id: 'seat', x: c0.x0 + 300, y: 130, r: 80 }, { id: 'cook', x: c1.x0 + 200, y: 100, r: 80 });
+    L.objs.push({ id: 'tune', x: c2.x0 + 200, y: 96, r: 90 }, { id: 'prod', x: c2.x0 + 600, y: 100, r: 90 }, { id: 'range', x: c3.x0 + 190, y: 80, r: 90 }, { id: 'cards', x: c3.x0 + 525, y: 190, r: 90 });
+    L.objs.push({ id: 'bench', x: c4.x0 + 410, y: 96, r: 90 }, { id: 'conductor', x: c4.x0 + 590, y: 160, r: 70 }, { id: 'boiler', x: c4.x0 + 740, y: 126, r: 80 });
+    L.npcs.push({ id: 'cook', x: c1.x0 + 200, y: 92, face: Math.PI / 2, st: 'merchant' }, { id: 'conductor', x: c4.x0 + 590, y: 150, face: Math.PI, st: 'guard' }, { id: 'dealer', x: c3.x0 + 525, y: 62, face: Math.PI / 2, st: 'civ' });
     for (let k = 0; k < 3; k++) { const x = c0.x0 + 107 + k * 230, top = k % 2 === 0; L.npcs.push({ id: 'pax' + k, x, y: top ? 48 : 214, face: top ? Math.PI / 2 : -Math.PI / 2, st: ['civ', 'researcher', 'gatherer'][k], seat: 1 }); L.objs.push({ id: 'pax' + k, x, y: top ? 92 : 170, r: 70 }); }
     L.start = { x: c0.x0 + 90, y: 130 };
+  } else if (kind === 'ship') { // 여객선: 후미 갑판(낚시 · 난간) — 라운지 — 식당 · 작업실 — 조타실
+    L.W = 2300; L.H = 280;
+    L.walk.push([24, 24, 520, 256], [506, 112, 560, 168], [546, 16, 1190, 264], [1176, 112, 1230, 168], [1216, 16, 1860, 264], [1846, 112, 1900, 168], [1886, 40, 2230, 240]);
+    for (const x of [600, 760, 920, 1080, 1270, 1430, 1590, 1750]) { L.wins.push([x, -22, 0, 22, 'port']); L.wins.push([x, 280, 0, 22, 'port']); }
+    for (const x of [580, 700]) { L.solid.push([x, 16, 84, 58, 'seat']); L.solid.push([x, 206, 84, 58, 'seat']); }
+    L.solid.push([60, 40, 90, 60, 'crate'], [330, 190, 110, 56, 'crate'], [870, 90, 120, 90, 'cards'], [1060, 16, 110, 60, 'table'], [1060, 204, 110, 60, 'table']);
+    L.solid.push([1250, 16, 240, 60, 'counter'], [1600, 16, 220, 58, 'bench'], [1400, 206, 240, 58, 'lathe'], [2130, 104, 70, 72, 'helm'], [1960, 40, 130, 40, 'chart']);
+    L.objs.push({ id: 'exit', x: 470, y: 60, r: 60 }, { id: 'fish', x: 60, y: 160, r: 90 }, { id: 'seat', x: 680, y: 140, r: 70 }, { id: 'cards', x: 930, y: 204, r: 80 }, { id: 'cook', x: 1370, y: 104, r: 80 }, { id: 'tune', x: 1710, y: 100, r: 90 }, { id: 'prod', x: 1520, y: 180, r: 80 }, { id: 'captain', x: 2080, y: 140, r: 90 });
+    L.npcs.push({ id: 'cook', x: 1370, y: 94, face: Math.PI / 2, st: 'merchant' }, { id: 'captain', x: 2100, y: 140, face: 0, st: 'guard' }, { id: 'dealer', x: 930, y: 66, face: Math.PI / 2, st: 'civ' });
+    for (let k = 0; k < 2; k++) { L.npcs.push({ id: 'pax' + k, x: 622 + k * 120, y: k ? 232 : 48, face: k ? -Math.PI / 2 : Math.PI / 2, st: ['civ', 'gatherer'][k], seat: 1 }); L.objs.push({ id: 'pax' + k, x: 622 + k * 120, y: k ? 186 : 96, r: 55 }); }
+    L.start = { x: 430, y: 130 };
   } else {
     L.W = 1600; L.H = 240;
     L.walk.push([40, 28, 1560, 212]);
@@ -57,7 +69,7 @@ function cabEnter(kind) {
   const L = cabLayout(kind);
   G.cab = { kind, L, x: L.start.x, y: L.start.y, face: 0, mv: false, hp0: P.hp, bubble: null, talk: {}, used: {} };
   G.firing = false; SFX.play('ui');
-  notify(kind === 'train' ? '객차 안 — WASD 이동 · [F] 대화 · 작업 · [Esc] 밖으로' : '잠수함 선내 — 잠수함은 그 자리에 멈춰 떠 있다 · [Esc] 조종석으로', 'info');
+  notify(kind !== 'sub' ? `${kind === 'ship' ? '선실' : '객차'} 안 — WASD 이동 · [F] 대화 · 작업 · 놀이 · [Enter] 도착까지 건너뛰기 · [Esc] 밖으로` : '잠수함 선내 — 잠수함은 그 자리에 멈춰 떠 있다 · [Esc] 조종석으로', 'info');
 }
 function cabLeave(why) { if (!G.cab) return; G.cab = null; if (why) notify(why, 'warn'); }
 function cabOk(x, y, r) {
@@ -72,7 +84,7 @@ function cabOk(x, y, r) {
 }
 // updatePlayer 에서 호출: 이동 입력을 객실 안 이동으로 쓴다
 function cabMove(mx, my, dt) {
-  const C = G.cab; C.mv = Math.hypot(mx, my) > 0.1; if (!C.mv) return;
+  const C = G.cab; if (G.cabGame) { C.mv = false; return; } C.mv = Math.hypot(mx, my) > 0.1; if (!C.mv) return;
   C.face = Math.atan2(my, mx);
   const nx = C.x + mx * CAB_SPD * dt, ny = C.y + my * CAB_SPD * dt;
   if (cabOk(nx, ny, 14)) { C.x = nx; C.y = ny; } else if (cabOk(nx, C.y, 14)) C.x = nx; else if (cabOk(C.x, ny, 14)) C.y = ny;
@@ -81,8 +93,9 @@ function cabTick(dt) {
   const C = G.cab; if (!C) return;
   const P = S.player;
   if (C.kind === 'train' && (!G.ride || G.ride.sea)) return cabLeave();
+  if (C.kind === 'ship' && !(G.ride && G.ride.sea)) return cabLeave();
   if (C.kind === 'sub' && !(G.dive && G.dive.mode === 'sub')) return cabLeave();
-  if (P.hp < C.hp0 - 0.5) return cabLeave(C.kind === 'train' ? '공격받았다 — 객차 밖으로 나왔다' : '선체 충격 — 조종석으로 복귀했다');
+  if (P.hp < C.hp0 - 0.5) return cabLeave(C.kind !== 'sub' ? '공격받았다 — 밖으로 나왔다' : '선체 충격 — 조종석으로 복귀했다');
   C.hp0 = Math.max(C.hp0, P.hp);
   if (C.kind === 'sub' && G.enemies.some(e => !e.dead && d2(e.x, e.y, P.x, P.y) < 520 * 520)) return cabLeave('접근 경보 — 조종석으로 복귀했다'); // 달리는 열차에는 적이 따라붙지 못한다 (피격 시에만 나온다)
   if (C.bubble) { C.bubble.t -= dt; if (C.bubble.t <= 0) C.bubble = null; }
@@ -97,12 +110,19 @@ function cabTrainInfo() {
 function cabConductorLines() {
   const I = cabTrainInfo(); if (!I) return ['…'];
   const { t, L, bad } = I, out = [];
-  out.push(t.stop >= 0 ? `${L.stops[t.stop].name}에 정차 중입니다. ${Math.ceil(t.wait)}초 뒤 출발.` : `다음 역은 ${L.stops[t.next].name}. 약 ${Math.ceil(t.eta / (G.ride.fast || 1))}초 남았습니다.`);
+  out.push(t.stop >= 0 ? `${L.stops[t.stop].name}에 정차 중입니다. ${Math.ceil(t.wait)}초 뒤 출발.` : `다음 역은 ${L.stops[t.next].name}. 약 ${Math.ceil(t.eta)}초 남았습니다.`);
   out.push(`${L.name}은(는) ${L.stops.map(s => s.name).join(' — ')} 구간을 오갑니다. 총연장 약 ${Math.round(L.len / 1000)}km.`);
   const cities = L.stops.map(s => ATLAS.CT[s.id]).filter(Boolean);
   if (cities.length) out.push('노선 위 도시 상황: ' + cities.map(c => `${c.name} 「${CIV_ST_NAME[civCity(c.id).st]}」`).join(', ') + '.');
   out.push(bad.length ? `전 노선 중 ${bad.length}곳이 멈췄거나 손상됐습니다: ${bad.slice(0, 3).map(R => `${R.name}(${S.civ.rail[R.id].st === 'halted' ? '운행 중지' : '손상'})`).join(', ')}${bad.length > 3 ? ' 외' : ''}.` : '오늘은 모든 노선이 정상 운행 중입니다.');
   return out;
+}
+function cabCaptainLines() {
+  const t = civRideVehicle(), P = S.player; if (!t) return ['…']; const W = t.line, R = G.ride, out = [];
+  out.push(`${W.stops[t.next].name}까지 약 ${Math.ceil(t.eta)}초. ${R.storm > 0 ? `폭풍 때문에 느립니다 — ${Math.ceil(R.storm)}초쯤 더 갑니다.` : '바다는 잔잔한 편입니다.'}`);
+  out.push(`지금 수심은 약 ${Math.round(ATLAS.depth(P.x, P.y))}m. ${ATLAS.depth(P.x, P.y) > 800 ? '깊은 바다에선 비행 군락이 더 많이 붙습니다.' : '여긴 얕아서 안전한 편이죠.'}`);
+  const c = ATLAS.CT[W.stops[t.next].id]; if (c) { const q = civCity(c.id); out.push(`${c.name}은(는) 지금 「${CIV_ST_NAME[q.st]}」 상태라고 합니다. 보급 ${Math.round(q.sup)}, 치안 ${Math.round(q.sec)}.`); }
+  out.push(`이 배는 ${W.name}을 다닙니다: ${W.stops.map(s => s.name).join(' — ')}.`); return out;
 }
 function cabPaxLines(k) {
   const I = cabTrainInfo(), out = [];
@@ -129,7 +149,7 @@ function cabCrewLines(n) {
 function cabTalk(id, lines) {
   const C = G.cab, k = C.talk[id] || 0, npc = C.L.npcs.find(n => n.id === id) || null;
   const s = lines[k % lines.length]; C.talk[id] = k + 1;
-  cabSay(npc, s); logEvent(`${npc && npc.name ? npc.name : id === 'conductor' ? '차장' : id === 'cook' ? '요리사' : id.startsWith('crew') ? '선원' : '승객'}: ${s}`, 'info');
+  cabSay(npc, s); logEvent(`${npc && npc.name ? npc.name : id === 'conductor' ? '차장' : id === 'captain' ? '선장' : id === 'cook' ? '요리사' : id.startsWith('crew') ? '선원' : '승객'}: ${s}`, 'info');
 }
 // ---------- 상호작용 ----------
 function cabInteract() {
@@ -137,9 +157,16 @@ function cabInteract() {
   let best = null, bd = 1e12; const P = S.player;
   const cand = (o, label, act, hold) => { const dd = d2(o.x, o.y, C.x, C.y); if (dd < o.r * o.r && dd < bd) { bd = dd; best = { x: P.x, y: P.y, label, act, hold }; } };
   for (const o of C.L.objs) {
-    if (C.kind === 'train') {
-      if (o.id === 'exit') cand(o, '[F] 객차 밖으로 (전망 자리)', () => cabLeave());
-      else if (o.id === 'seat') cand(o, `[F] 좌석에 앉아 쉬기 — 빠른 진행 ${G.ride && G.ride.fast > 1 ? '끄기' : '켜기 (×3)'}`, () => { if (G.ride) G.ride.fast = G.ride.fast > 1 ? 1 : 3; });
+    if (C.kind !== 'sub') {
+      if (o.id === 'exit') cand(o, C.kind === 'ship' ? (G.ride && G.ride.rescue ? '[F] 밖으로 — 구명정 구조!' : '[F] 뱃머리로 나가기') : '[F] 객차 밖으로 (전망 자리)', () => cabLeave());
+      else if (o.id === 'seat') cand(o, '[F] 앉아서 쉬기 — 도착까지 건너뛰기', () => civSkip());
+      else if (o.id === 'tune') cand(o, '[F] 정밀 조율대 — 총기 · 방어구 강화', () => openPanel('cab', { f: 'tune' }));
+      else if (o.id === 'prod') cand(o, `[F] 이동 작업대 — 탄약 · 소모품 생산${(S.civ.prod || []).length ? ` (진행 중 ${S.civ.prod.length})` : ''}`, () => openPanel('cab', { f: 'prod' }));
+      else if (o.id === 'range') cand(o, '[F] 사격 연습대', () => cabGameStart('range'));
+      else if (o.id === 'cards') cand(o, '[F] 카드 짝 맞추기', () => cabGameStart('cards'));
+      else if (o.id === 'fish') cand(o, `[F] 갑판 낚시 (${cabUsed().fish || 0}/3)`, () => cabGameStart('fish'));
+      else if (o.id === 'boiler') cand(o, G.ride && G.ride.boost ? '보일러 — 이번 구간은 이미 최고 속도' : '[F] 화부 일 돕기 — 성공하면 열차 속도 +35%', () => { if (!(G.ride && G.ride.boost)) cabGameStart('boiler'); });
+      else if (o.id === 'captain') cand(o, '[F] 선장과 이야기 (항로 · 바다 상황)', () => cabTalk('captain', cabCaptainLines()));
       else if (o.id === 'cook') cand(o, '[F] 요리사 — 식당칸 메뉴', () => openPanel('cab', { f: 'cook' }));
       else if (o.id === 'bench') cand(o, '[F] 정비 작업대 — 장비 수리 · 무기고', () => openPanel('cab', { f: 'bench' }));
       else if (o.id === 'conductor') cand(o, '[F] 차장과 이야기 (노선 정보)', () => cabTalk('conductor', cabConductorLines()));
@@ -174,8 +201,9 @@ function cabParcelCheck(stopId) {
 // ---------- 패널 ----------
 const CAB_MEAL = [{ id: 'meal', name: '든든한 식사', cost: 25, desc: '지휘관 체력 전부 회복 · 함께 탄 부상 동료 회복' }, { id: 'coffee', name: '진한 커피', cost: 10, desc: '내린 뒤 90초 동안 이동 속도 +20%' }];
 function cabPanelHtml(d) {
+  const pl = cabPlayPanel(d); if (pl) return pl;
   if (d.f === 'cook') {
-    let h = '<h3>식당칸 — 요리사</h3><p class="dsc">열차가 달리는 동안 따뜻한 음식을 판다.</p><div class="acts">';
+    let h = '<h3>식당칸 — 요리사</h3><p class="dsc">이동하는 동안 따뜻한 음식을 판다.</p><div class="acts">';
     for (const m of CAB_MEAL) h += `<button data-act="cab:${m.id}" ${S.scrap >= m.cost ? '' : 'disabled'} title="${m.desc}">${m.name} — ${m.desc} <i>${m.cost}</i></button>`;
     return h + '</div>';
   }
@@ -200,6 +228,7 @@ function cabPanelHtml(d) {
   return '';
 }
 function cabAct(act, v) {
+  if (cabPlayAct(act, v)) return;
   const P = S.player, C = G.cab || { used: {} };
   if (act === 'meal') { if (S.scrap < 25) return; S.scrap -= 25; P.hp = G.ps.maxhp; for (const r of compActive ? compActive() : []) if (r.state === 'injured') { r.hp = 100; r.state = 'idle'; } notify('든든하게 먹었다 — 체력 회복', 'good'); SFX.play('level'); }
   else if (act === 'coffee') { if (S.scrap < 10) return; S.scrap -= 10; S.civ.coffee = 1; notify('커피 — 내린 뒤 90초 동안 이동 속도 +20%', 'good'); }
@@ -221,7 +250,7 @@ function cabDraw(c) {
   // 1) 바깥 어둡게 (창 구멍은 남긴다 → 실제 세계가 보인다)
   c.save(); c.beginPath(); c.rect(0, 0, VW, VH);
   for (const w of L.wins) { if (w[4] === 'port') { const [x, y] = S2(w[0], w[1] + 11); c.moveTo(x + 16 * k, y); c.arc(x, y, 16 * k, 0, TAU, true); } else { const [x, y] = S2(w[0], w[1]); c.rect(x + w[2] * k, y, -w[2] * k, w[3] * k); } }
-  c.fillStyle = C.kind === 'train' ? '#1a1612' : '#0c1418'; c.fill('evenodd');
+  c.fillStyle = C.kind === 'train' ? '#1a1612' : C.kind === 'ship' ? '#10202c' : '#0c1418'; c.fill('evenodd');
   // 창 유리 · 틀
   for (const w of L.wins) {
     if (w[4] === 'port') { const [x, y] = S2(w[0], w[1] + 11); c.fillStyle = 'rgba(40,120,170,0.18)'; c.beginPath(); c.arc(x, y, 16 * k, 0, TAU); c.fill(); c.strokeStyle = '#a08a5a'; c.lineWidth = 4 * k; c.stroke(); for (let q = 0; q < 6; q++) { const a = q / 6 * TAU; c.fillStyle = '#6a5a3a'; c.beginPath(); c.arc(x + Math.cos(a) * 19 * k, y + Math.sin(a) * 19 * k, 2 * k, 0, TAU); c.fill(); } }
@@ -231,19 +260,31 @@ function cabDraw(c) {
   // 2) 바닥 · 벽
   if (C.kind === 'train') {
     for (const [i, car] of CAB_TRAIN_CARS.entries()) {
-      const fl = i === 0 ? '#5a4632' : i === 1 ? '#6a3a2a' : '#4a4440';
+      const fl = { view: '#5a4632', dine: '#6a3a2a', work: '#46484c', play: '#2e4a3e', cargo: '#4a4440' }[car.k];
       c.fillStyle = fl; c.fillRect(car.x0, 0, car.x1 - car.x0, H);
-      c.strokeStyle = 'rgba(0,0,0,0.18)'; c.lineWidth = 2; for (let x = car.x0; x < car.x1; x += i === 2 ? 40 : 24) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
-      if (i === 1) { c.fillStyle = 'rgba(255,255,255,0.05)'; for (let x = car.x0; x < car.x1; x += 40) for (let y = (x / 40 % 2) * 40; y < H; y += 80) c.fillRect(x, y, 40, 40); }
-      if (i === 0) { c.fillStyle = '#6a2a2a'; c.fillRect(car.x0, 96, car.x1 - car.x0, 68); c.fillStyle = '#8a3a3a'; c.fillRect(car.x0, 100, car.x1 - car.x0, 4); c.fillRect(car.x0, 156, car.x1 - car.x0, 4); } // 통로 카펫
+      c.strokeStyle = 'rgba(0,0,0,0.18)'; c.lineWidth = 2; for (let x = car.x0; x < car.x1; x += car.k === 'cargo' || car.k === 'work' ? 40 : 24) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+      if (car.k === 'dine') { c.fillStyle = 'rgba(255,255,255,0.05)'; for (let x = car.x0; x < car.x1; x += 40) for (let y = (x / 40 % 2) * 40; y < H; y += 80) c.fillRect(x, y, 40, 40); }
+      if (car.k === 'view') { c.fillStyle = '#6a2a2a'; c.fillRect(car.x0, 96, car.x1 - car.x0, 68); c.fillStyle = '#8a3a3a'; c.fillRect(car.x0, 100, car.x1 - car.x0, 4); c.fillRect(car.x0, 156, car.x1 - car.x0, 4); } // 통로 카펫
       c.fillStyle = '#2e2a26'; c.fillRect(car.x0, -30, car.x1 - car.x0, 30); c.fillRect(car.x0, H, car.x1 - car.x0, 30); // 벽 (창은 위에서 뚫었다)
       c.fillStyle = '#c8a050'; c.fillRect(car.x0, -4, car.x1 - car.x0, 4); c.fillRect(car.x0, H, car.x1 - car.x0, 4);
       c.fillStyle = 'rgba(255,230,170,0.75)'; c.font = 'bold 15px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(car.name, (car.x0 + car.x1) / 2, H + 22);
-      if (i < 2) { const nx = CAB_TRAIN_CARS[i + 1].x0; c.fillStyle = '#3a3632'; c.fillRect(car.x1, 96, nx - car.x1, 68); c.strokeStyle = '#1a1a1a'; c.lineWidth = 3; for (let x = car.x1 + 6; x < nx; x += 10) { c.beginPath(); c.moveTo(x, 96); c.lineTo(x, 164); c.stroke(); } c.fillStyle = '#1a1612'; c.fillRect(car.x1, 0, nx - car.x1, 96); c.fillRect(car.x1, 164, nx - car.x1, H - 164); }
+      if (i < CAB_TRAIN_CARS.length - 1) { const nx = CAB_TRAIN_CARS[i + 1].x0; c.fillStyle = '#3a3632'; c.fillRect(car.x1, 96, nx - car.x1, 68); c.strokeStyle = '#1a1a1a'; c.lineWidth = 3; for (let x = car.x1 + 6; x < nx; x += 10) { c.beginPath(); c.moveTo(x, 96); c.lineTo(x, 164); c.stroke(); } c.fillStyle = '#1a1612'; c.fillRect(car.x1, 0, nx - car.x1, 96); c.fillRect(car.x1, 164, nx - car.x1, H - 164); }
     }
     // 실내등 (흔들림 — 열차가 달리면)
     const t = civRideVehicle(), mv = t && t.stop < 0;
     c.globalCompositeOperation = 'lighter'; for (let x = 120; x < L.W; x += 240) glow(c, x + (mv ? Math.sin(G.t * 3 + x) * 3 : 0), H / 2, 150, 'rgba(255,220,160,0.07)'); c.globalCompositeOperation = 'source-over';
+  } else if (C.kind === 'ship') {
+    c.fillStyle = '#e4e8ec'; c.beginPath(); c.moveTo(0, -26); c.lineTo(1960, -26); c.quadraticCurveTo(2260, -10, 2330, H / 2); c.quadraticCurveTo(2260, H + 10, 1960, H + 26); c.lineTo(0, H + 26); c.quadraticCurveTo(-30, H / 2, 0, -26);
+    for (const w of L.wins) { c.moveTo(w[0] + 16, w[1] + 11); c.arc(w[0], w[1] + 11, 16, 0, TAU, true); } c.fill('evenodd');
+    const room = (x0, x1, y0, y1, col, gap) => { c.fillStyle = col; c.fillRect(x0, y0, x1 - x0, y1 - y0); c.strokeStyle = 'rgba(0,0,0,0.16)'; c.lineWidth = 2; for (let y = y0; y <= y1; y += gap) { c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke(); } c.strokeStyle = '#8a96a0'; c.lineWidth = 5; c.strokeRect(x0, y0, x1 - x0, y1 - y0); };
+    room(12, 534, 12, 268, '#9a7a50', 16); room(534, 1204, 4, 276, '#7a4a3a', 34); room(1204, 1874, 4, 276, '#8a8478', 34); room(1874, 2244, 28, 252, '#4a5660', 28);
+    c.fillStyle = '#5a3a2a'; for (const x of [524, 1194, 1864]) c.fillRect(x, 112, 20, 56); // 문
+    c.fillStyle = '#2a4a6a'; c.fillRect(560, 100, 290, 80); // 라운지 양탄자
+    c.strokeStyle = '#f4f4f0'; c.lineWidth = 4; for (let x = 20; x < 520; x += 40) { c.beginPath(); c.moveTo(x, 4); c.lineTo(x, 18); c.moveTo(x, 262); c.lineTo(x, 276); c.stroke(); } c.strokeRect(12, 8, 510, 264); // 갑판 난간
+    c.fillStyle = '#e8a030'; for (const y of [120, 200]) { c.beginPath(); c.arc(26, y, 13, 0, TAU); c.fill(); c.fillStyle = '#f4f4f0'; c.beginPath(); c.arc(26, y, 6, 0, TAU); c.fill(); c.fillStyle = '#e8a030'; } // 구명환
+    c.strokeStyle = '#6a4a2a'; c.lineWidth = 4; c.beginPath(); c.moveTo(48, 176); c.lineTo(-40, 150); c.stroke(); // 낚싯대
+    c.globalCompositeOperation = 'lighter'; for (let x = 660; x < 2200; x += 260) glow(c, x + Math.sin(G.t * 1.3 + x) * 4, H / 2, 150, 'rgba(255,230,180,0.08)'); c.globalCompositeOperation = 'source-over';
+    c.fillStyle = '#24343f'; c.font = 'bold 15px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('후미 갑판', 270, H + 21); c.fillText('라운지', 860, H + 21); c.fillText('식당 · 작업실', 1530, H + 21); c.fillText('조타실', 2010, H + 14);
   } else {
     c.fillStyle = '#2a3236'; c.beginPath(); c.moveTo(60, -24); c.lineTo(1520, -24); c.quadraticCurveTo(1640, H / 2, 1520, H + 24); c.lineTo(60, H + 24); c.quadraticCurveTo(-40, H / 2, 60, -24); c.fill();
     c.fillStyle = '#3e4a50'; c.fillRect(40, 28, 1520, H - 56);
@@ -271,8 +312,8 @@ function cabDraw(c) {
   }
   c.restore();
   // 안내
-  c.fillStyle = 'rgba(10,10,10,0.7)'; c.fillRect(VW / 2 - 230, VH - 210, 460, 24); c.fillStyle = '#e8e0c8'; c.font = '13px "Noto Sans KR",sans-serif'; c.textAlign = 'center';
-  c.fillText(C.kind === 'train' ? 'WASD 이동 · [F] 대화 · 작업 · [Esc] 객차 밖으로' : 'WASD 이동 · [F] 설비 · 대화 · [Esc] 조종석으로', VW / 2, VH - 193);
+  c.fillStyle = 'rgba(10,10,10,0.7)'; c.fillRect(VW / 2 - 250, 104, 500, 24); c.fillStyle = '#e8e0c8'; c.font = '13px "Noto Sans KR",sans-serif'; c.textAlign = 'center';
+  c.fillText(C.kind !== 'sub' ? `WASD 이동 · [F] 대화 · 작업 · 놀이 · [Esc] 밖으로${G.ride && G.ride.rescue ? '   ⚠ 구명정 발견 — 밖으로 나가 구조!' : ''}` : 'WASD 이동 · [F] 설비 · 대화 · [Esc] 조종석으로', VW / 2, 121);
 }
 function cabWrap(c, text, w) { const out = []; let line = ''; for (const ch of text) { if (c.measureText(line + ch).width > w && line) { out.push(line); line = ch; } else line += ch; } if (line) out.push(line); return out; }
 function cabDrawSolid(c, s, C) {
@@ -283,6 +324,10 @@ function cabDrawSolid(c, s, C) {
   else if (kind === 'table') { c.fillStyle = '#e8e0d0'; c.fillRect(x, y, w, h); c.fillStyle = '#c8b8a0'; c.fillRect(x, y + h - 6, w, 6); c.fillStyle = '#fff'; c.beginPath(); c.arc(x + 26, y + h / 2, 9, 0, TAU); c.arc(x + w - 26, y + h / 2, 9, 0, TAU); c.fill(); c.fillStyle = '#c84a3a'; c.fillRect(x + w / 2 - 3, y + 8, 6, 14); }
   else if (kind === 'crate') { c.fillStyle = '#7a5a34'; c.fillRect(x, y, w, h); c.strokeStyle = '#4a3418'; c.lineWidth = 4; c.strokeRect(x + 3, y + 3, w - 6, h - 6); c.beginPath(); c.moveTo(x + 3, y + 3); c.lineTo(x + w - 3, y + h - 3); c.stroke(); c.fillStyle = 'rgba(255,255,255,0.5)'; c.font = 'bold 11px monospace'; c.textAlign = 'center'; c.fillText('BZ CARGO', x + w / 2, y + h / 2 + 4); }
   else if (kind === 'bench') { c.fillStyle = '#4a4a4e'; c.fillRect(x, y, w, h); c.fillStyle = '#6a6a70'; c.fillRect(x, y + h - 10, w, 10); c.fillStyle = '#c8913a'; c.fillRect(x + 20, y + 12, 40, 10); c.fillStyle = '#9aa4ae'; c.fillRect(x + 80, y + 8, 60, 18); c.fillStyle = '#3a3a3a'; c.beginPath(); c.arc(x + 190, y + 26, 16, 0, TAU); c.fill(); c.fillStyle = '#ffd36a'; c.fillRect(x + 160, y + 6, 6, 10); }
+  else if (kind === 'lathe') { c.fillStyle = '#3a4a44'; c.fillRect(x, y, w, h); c.fillStyle = '#5a7a6a'; c.fillRect(x, y + h - 10, w, 10); c.fillStyle = '#9aa4ae'; c.fillRect(x + 20, y + 16, 90, 12); c.save(); c.translate(x + 130, y + 22); c.rotate((S.civ.prod || []).length ? G.t * 8 : 0); c.fillStyle = '#c8ccd0'; for (let q = 0; q < 4; q++) { c.fillRect(-14, -3, 28, 6); c.rotate(Math.PI / 4); } c.restore(); c.fillStyle = (S.civ.prod || []).length ? '#7cffb0' : '#6a3a3a'; c.fillRect(x + w - 24, y + 10, 12, 12); c.fillStyle = '#c8913a'; for (let q = 0; q < 5; q++) c.fillRect(x + 165 + q * 9, y + 18, 5, 14); }
+  else if (kind === 'range') { c.fillStyle = '#2a2a2a'; c.fillRect(x, y, w, h); for (let q = 0; q < 3; q++) { const cx = x + 45 + q * 85; for (const [r, col] of [[15, '#d8402e'], [10, '#f4f0e4'], [5, '#d8402e']]) { c.fillStyle = col; c.beginPath(); c.arc(cx, y + 20, r, 0, TAU); c.fill(); } } }
+  else if (kind === 'cards') { c.fillStyle = '#2a6a4a'; c.beginPath(); c.roundRect(x, y, w, h, 18); c.fill(); c.strokeStyle = '#7a4a22'; c.lineWidth = 6; c.stroke(); for (let q = 0; q < 6; q++) { c.fillStyle = q % 2 ? '#8a2a2a' : '#f4ecd8'; c.fillRect(x + 18 + (q % 3) * 26, y + 16 + (q / 3 | 0) * 30, 18, 24); } }
+  else if (kind === 'boiler') { c.fillStyle = '#3a3632'; c.fillRect(x, y, w, h); c.fillStyle = '#1a1612'; c.beginPath(); c.arc(x + w / 2, y + h / 2, 28, 0, TAU); c.fill(); c.globalCompositeOperation = 'lighter'; glow(c, x + w / 2, y + h / 2, 40 + Math.sin(G.t * 9) * 4, 'rgba(255,130,40,0.7)'); c.globalCompositeOperation = 'source-over'; c.strokeStyle = '#8a7a5a'; c.lineWidth = 4; c.beginPath(); c.arc(x + w / 2, y + h / 2, 30, 0, TAU); c.stroke(); }
   else if (kind === 'engine') { c.fillStyle = '#5a5048'; c.fillRect(x, y, w, h); c.fillStyle = '#3a342e'; for (let q = 0; q < 4; q++) c.fillRect(x + 12 + q * 34, y + 12, 24, h - 24); c.save(); c.translate(x + w - 22, y + h / 2); c.rotate(G.t * 4); c.strokeStyle = '#8a8a8a'; c.lineWidth = 4; for (let q = 0; q < 3; q++) { c.beginPath(); c.moveTo(0, 0); c.lineTo(16, 0); c.stroke(); c.rotate(TAU / 3); } c.restore(); const V = G.dive; c.fillStyle = V && V.pw < V.pwm * 0.25 ? '#ff4a3a' : '#7cffb0'; c.fillRect(x + 8, y + h - 10, 10, 6); }
   else if (kind === 'bunk') { c.fillStyle = '#4a4e52'; c.fillRect(x, y, w, h); c.fillStyle = '#6a7a8a'; c.fillRect(x + 6, y + 6, w - 40, h - 12); c.fillStyle = '#d8d4c8'; c.fillRect(x + w - 32, y + 8, 26, h - 16); }
   else if (kind === 'rack') { c.fillStyle = '#3a3e42'; c.fillRect(x, y, w, h); const V = G.dive, n = V ? V.cargo.length : 0; for (let q = 0; q < Math.min(14, n); q++) { c.fillStyle = ['#c8913a', '#9aa4ae', '#c27aff', '#9be15d'][q % 4]; c.fillRect(x + 8 + q * 29, y + 8, 22, h - 16); } }

@@ -83,11 +83,6 @@ function buildHumanSprites() {
       g.fillStyle = lg(g, 10, 0, 10, 10, [[0, '#7a8288'], [1, '#2a2e32']]); g.beginPath(); g.roundRect(10, 0, 16, 10, 2); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 1; g.stroke();
       g.fillStyle = '#c8913a'; g.fillRect(13, -0.5, 2.5, 11); g.fillRect(20, -0.5, 2.5, 11);
       g.fillStyle = '#1a1a1a'; for (const y of [2, 5, 8]) { g.beginPath(); g.arc(26.5, y, 1.5, 0, TAU); g.fill(); } }),
-    censer: mk(80, 80, (g) => { g.translate(40, 40);
-      g.strokeStyle = '#8a7a5a'; g.lineWidth = 1.2; g.setLineDash([2, 1.5]); g.beginPath(); g.moveTo(13, 5); g.quadraticCurveTo(18, 9, 22, 7); g.stroke(); g.setLineDash([]);
-      g.fillStyle = rg(g, 24, 7, 0, 9, [[0, 'rgba(255,200,90,0.8)'], [1, 'rgba(255,90,20,0)']]); g.beginPath(); g.arc(24, 7, 9, 0, TAU); g.fill();
-      g.fillStyle = lg(g, 20, 3, 28, 11, [[0, '#f0c070'], [1, '#6a4210']]); g.beginPath(); g.arc(24, 7, 4.5, 0, TAU); g.fill(); g.strokeStyle = '#2a1806'; g.lineWidth = 1; g.stroke();
-      g.fillStyle = '#ffe2a0'; g.fillRect(22.5, 5.5, 3, 3); }),
   };
   // ---------- 주민 (직업별 복장) ----------
   const style = {
@@ -160,7 +155,6 @@ function drawCommander(g, p, t, aim) {
   const bob = moving ? Math.sin(p._ph * 2) * 0.6 : Math.sin(t * 2) * 0.25;
   const body = S.inv && typeof commanderBody === 'function' ? commanderBody(S.inv.eq.armor && S.inv.eq.armor.b, S.inv.eq.pack && S.inv.eq.pack.b) : HUMAN.body;
   drawSpr(g, body, p.x - Math.cos(aim) * bob, p.y - Math.sin(aim) * bob, aim, SC * (S.inv && S.inv.eq.armor && S.inv.eq.armor.b === 'bastion' ? 1.06 : 1));
-  if (typeof drawGearAura === 'function') drawGearAura(g, p);
 }
 function drawResident(g, r, x, y, face, moving, style, alpha) {
   const ph = G.t * 11 + r.id * 1.7;

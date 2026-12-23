@@ -13,7 +13,7 @@ const ADM_ACT = {
   heal: () => { S.player.hp = G.ps.maxhp; S.player._down = 0; admSay('체력 회복'); },
   spd: v => { G.adminSpd = +v; admSay('이동 속도 ×' + v); },
   time: v => { G.timeScale = +v; admSay('시간 배속 ×' + v); },
-  res: () => { matGive({ scrap: 99999, alloy: 9999, crystal: 9999, bio: 9999, parts: 999, ess: 999 }); admSay('자원 지급 (고철 · 합금 · 결정 · 시료 · 고대 부품 · 마력 정수)'); },
+  res: () => { matGive({ scrap: 99999, alloy: 9999, crystal: 9999, bio: 9999, parts: 999 }); admSay('자원 지급 (고철 · 합금 · 결정 · 시료 · 고대 부품)'); },
   ammo: () => { for (const a of AMMO_ORDER) S.inv.ammo[a] = Math.max(S.inv.ammo[a], 9999); for (const c in FA_CAL) for (const l of FA_CAL[c].loads) if (l !== 'std') S.inv.ammoX[c + ':' + l] = Math.max(S.inv.ammoX[c + ':' + l] || 0, 999); refreshAmmoHud(); admSay('모든 탄약 · 모든 구경 특수 탄종 지급'); },
   kill: () => { let n = 0; const P = S.player; for (const e of G.enemies) if (!e.dead && d2(e.x, e.y, P.x, P.y) < 2500 * 2500) { hurtEnemy(e, 1e9, 'phys', 'p', { sx: P.x, sy: P.y }); n++; } admSay(`주변 적 ${n}마리 처치`); },
   reveal: () => { S.fogAll = 1; G.fogWDirty = true; G.fogDirty = true; if (typeof fogWinRedraw === 'function') fogWinRedraw(); G.mapBase = null; forSectors((m, i) => revealSector(i)); S.atlasKnown = S.atlasKnown || {}; for (const c of ATLAS.CITIES) S.atlasKnown[c.id] = 1; admSay('전 지도 공개'); },
@@ -26,13 +26,12 @@ const ADM_ACT = {
   bps: () => {
     let n = 0; const reg = tg => { if (!S.bpReg[tg]) { S.bpReg[tg] = true; n++; } };
     for (const id in GUN) if (!(typeof FA_LEGACY !== 'undefined' && FA_LEGACY[id])) reg('wpn:' + id);
-    for (const id in AUTO) reg('wpn:' + id); for (const id in ARMORS) reg('arm:' + id); for (const id in PACKS) reg('pack:' + id);
+    for (const id in ARMORS) reg('arm:' + id); for (const id in PACKS) reg('pack:' + id);
     for (const id in MODULES) reg('mod:' + id); for (const id in TMODS) reg('tmod:' + id); for (const tg in CONSUMABLE) reg(tg);
     for (const k in STRUCTS) S.unlocks[k] = true; if (typeof buildHud === 'function') buildHud(); admSay(`설계도 ${n}개 등록 · 모든 시설 건설 해금`);
   },
   guns: () => { let n = 0; for (const id of FA_ORDER) { S.inv.stash.push(newItem('wpn', id, 0, { raw: false, src: '관리자' })); n++; } admSay(`실총 ${n}정 → 본진 보관함`); },
   parts: () => { let n = 0; for (const pid in FA_PART) { S.inv.stash.push(faPartItem(pid, { src: '관리자' })); n++; } admSay(`총기 부품 ${n}종 → 본진 보관함`); },
-  magic: () => { let n = 0; for (const id in AUTO) { S.inv.stash.push(newItem('wpn', id, 3, { raw: false, src: '관리자' })); n++; } admSay(`마법 장비 ${n}종 → 본진 보관함`); },
   gear: () => { for (const id in ARMORS) S.inv.stash.push(newItem('arm', id, 3, { raw: false, src: '관리자' })); for (const id in MEDS) S.inv.stash.push(newItem('med', id, 0, { n: 20 })); for (const id in THROWS) S.inv.stash.push(newItem('thr', id, 0, { n: 20 })); admSay('방어구 전부 · 회복품/투척물 ×20 → 본진 보관함'); },
   veh: () => { const V = S.veh; for (const k in VEH_KIND) V.owned[k] = 1; V.bp = {}; V.dev = null; admSay('모든 이동수단 보유 (요새 [이동수단]에서 교체)'); },
   vehPick: k => { const V = S.veh; V.owned[k] = 1; if (V.out) vehAct('vehRecall'); vehAct('vehPick:' + k); vehAct('vehOut'); const P = S.player; P.x = V.x; P.y = V.y; G.drive = true; admSay(VEH_KIND[k].name + ' 출동 · 탑승'); },
@@ -86,7 +85,7 @@ function admHtml() {
     h += `<h4>이동 속도</h4>${[1, 2, 4, 8].map(v => B('spd', '×' + v, v, (G.adminSpd || 1) === v)).join('')}`;
     h += `<h4>시간 배속</h4>${[0.5, 1, 3, 8].map(v => B('time', '×' + v, v, G.timeScale === v)).join('')}`;
     h += `<h4>자원</h4>${B('res', '자원 대량 지급')}${B('ammo', '탄약 전부 지급')}`;
-    h += `<p class="dsc">현재: 고철 ${Math.floor(S.scrap)} · 합금 ${S.res.alloy || 0} · 결정 ${S.res.crystal || 0} · 시료 ${S.res.bio || 0} · 마력 정수 ${S.res.ess || 0}</p>`;
+    h += `<p class="dsc">현재: 고철 ${Math.floor(S.scrap)} · 합금 ${S.res.alloy || 0} · 결정 ${S.res.crystal || 0} · 시료 ${S.res.bio || 0}</p>`;
   } else if (ADM.tab === 'move') {
     h += `<h4>순간이동</h4><select id="adm_tp">${admTpOptions()}</select>${B('tp', '이동')}${B('tpFort', '요새로')}`;
     h += `<p class="dsc">Alt+클릭: 화면에서 누른 지점으로 바로 이동 (물이면 가장 가까운 육지).</p>`;
@@ -97,7 +96,7 @@ function admHtml() {
     h += `<h4>스토리 <small>현재 ${st.ch}장 · ${esc(st.step || '')}${st.ending ? ' · 엔딩 ' + st.ending : ''}</small></h4>${B('ch', '1장 시작', '1')}${B('ch', '최종장(2장)으로', '2')}${B('ch', '엔딩 선택 열기', 'end')}`;
     h += `<p class="dsc">장 이동은 실제 진행 함수(중계 장치 복구 · 최종장 시작 · 엔딩 선택)를 그대로 부른다. 관리자 저장 슬롯에만 남는다.</p>`;
   } else if (ADM.tab === 'item') {
-    h += `<h4>본진 보관함으로 지급</h4>${B('guns', '실총 ' + FA_ORDER.length + '정 전부')}${B('parts', '총기 부품 전부')}${B('magic', '마법 장비 전부')}${B('gear', '방어구 · 소모품')}`;
+    h += `<h4>본진 보관함으로 지급</h4>${B('guns', '실총 ' + FA_ORDER.length + '정 전부')}${B('parts', '총기 부품 전부')}${B('gear', '방어구 · 소모품')}`;
     h += `<p class="dsc">보관함은 요새 · 거점 근처에서 [Tab] 인벤토리로 연다.</p>`;
   } else if (ADM.tab === 'fight') {
     const types = Object.keys(ENEMIES).filter(k => !['boss', 'guardian', 'queen', 'core', 'pylon', 'nest'].includes(k));

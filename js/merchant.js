@@ -19,7 +19,7 @@ function genStock(visit) {
   const bps = ['tesla', 'mortar', 'frost', 'wallR', 'wallE', 'rocket', 'prism', 'harpoon', 'sonic', 'mender', 'minelayer', 'wallF', 'wallC', 'wallB', 'medbay', 'depot', 'hangar', 'pwrcore'].filter(k => STRUCTS[k] && !S.unlocks[k]);
   for (let i = 0; i < 2 && bps.length; i++) { const k = bps.splice(Math.floor(rng() * bps.length), 1)[0]; st.items.push({ id: 'bp:' + k, kind: 'bp', k, name: `설계도: ${STRUCTS[k].name}`, desc: STRUCTS[k].role + ' — 본진에서 등록하면 영구 해금', cost: { scrap: STRUCTS[k].adv ? 300 : 220, crystal: 2 }, n: 1 }); }
   // 장비 1점 (개량~희귀)
-  const gid = pickR(FA_ORDER.filter(x => x !== 'rem870')); // 실총 (등급 없음). 마법 장비는 팔지 않는다 (공명 단조 전용)
+  const gid = pickR(FA_ORDER.filter(x => x !== 'rem870')); // 실총 (등급 없음)
   st.items.push({ id: 'gear', kind: 'gear', k: gid, r: 0, name: `무기: ${FA_MODEL[gid].name}`, desc: GUN[gid].desc, cost: { scrap: 240, alloy: 3 }, n: 1 });
   // 총기 부품 2점
   const pp = Object.keys(FA_PART).filter(k => !/_std$|_145$/.test(k));

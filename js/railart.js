@@ -17,7 +17,7 @@ function railStations() {
   if (RAIL_ST) return RAIL_ST;
   const m = new Map();
   for (const L of ATLAS.RAILS) L.stops.forEach((s, k) => {
-    const p1 = ATLAS.pointAt(L, Math.max(0, L.at[k] - 400)), p2 = ATLAS.pointAt(L, Math.min(L.len, L.at[k] + 400)), a = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+    const p1 = ATLAS.pointAt(L, Math.max(0, L.at[k] - 400)), p2 = ATLAS.pointAt(L, Math.min(L.len, L.at[k] + 400)), rev = Math.hypot(p2.x - p1.x, p2.y - p1.y) < 500, pq = L.at[k] > 400 ? p1 : p2, a = rev ? Math.atan2(s.y - pq.y, s.x - pq.x) : Math.atan2(p2.y - p1.y, p2.x - p1.x); // 되돌아 나오는 노선은 앞뒤 점이 겹치므로 한쪽 점만 쓴다
     let st = m.get(s.id);
     if (!st) { const city = ATLAS.CT[s.id] || null; st = { id: s.id, name: city ? city.name + '역' : s.name, city, way: !!s.way, x: s.x, y: s.y, a, L, at: L.at[k], lines: [] }; m.set(s.id, st); }
     st.lines.push({ L, k, a, at: L.at[k] });
@@ -39,7 +39,6 @@ function railStLayout(st) {
       const b = at(u * sg, side * 430); if (ATLAS.water(b.x, b.y) || ATLAS.water(at(u * sg, side * 180).x, at(u * sg, side * 180).y)) continue;
       let sc = -u * 0.2;
       for (const L of ATLAS.RAILS) { const bb = railLineBox(L); if (b.x < bb[0] - 400 || b.x > bb[2] + 400 || b.y < bb[1] - 400 || b.y > bb[3] + 400) continue; if (ATLAS.nearestOn(L, b.x, b.y).d < 300) sc -= 900; }
-      if (st.city) { const c = st.city, a0 = civLayout0(c); for (const k of [0, 1]) { const ca = a0 + k * Math.PI / 2, d = Math.abs((b.x - c.x) * -Math.sin(ca) + (b.y - c.y) * Math.cos(ca)); sc += Math.min(d, 420); } }
       if (!best || sc > best.sc) best = { sc, side, u: u * sg };
     }
     best = best || { side: 1, u: 0 };
@@ -55,8 +54,6 @@ function railStLayout(st) {
     for (const sd of [1, -1]) { const v = sd * (TRK + RAIL_G + 34 + 65); let lo = 0, hi = 0; while (hi < 900 && !blocked(hi + 100, v)) hi += 100; while (lo > -900 && !blocked(lo - 100, v)) lo -= 100; o.pl[sd] = [lo, hi]; }
   }
 }
-// 도시 대로 각도 (civLayout 과 같은 난수 첫 값 — 배치를 만들지 않고 각도만)
-function civLayout0(c) { return mulberry32(0xc17 + c.k * 7919)() * Math.PI / 2; }
 const railStationAt = id => railStations().find(s => s.id === id) || null;
 function railNearStationBld(x, y, r) { for (const st of railStations()) { if (Math.abs(st.x - x) > r + 1200 || Math.abs(st.y - y) > r + 1200) continue; if (d2(x, y, st.bld.x, st.bld.y) < r * r) return true; } return false; }
 // 선로망의 끝(한 구간에만 붙은 꼭짓점) = 종착역. a: 선로가 끝나는 방향
@@ -129,6 +126,64 @@ function railDrawTracks(c, v) {
       c.fillStyle = '#2a1a14'; c.beginPath(); c.ellipse(p.x, p.y, 130, 90, p.a, 0, TAU); c.fill();
       c.save(); c.translate(p.x, p.y); c.rotate(p.a); c.strokeStyle = '#8a6a5a'; c.lineWidth = 7; for (const o of [RAIL_G, -RAIL_G]) { c.beginPath(); c.moveTo(-150, o); c.quadraticCurveTo(-40, o * 2.6, 10, o * 3.2); c.moveTo(150, o); c.quadraticCurveTo(60, o * -1.2, 30, o * -2.4); c.stroke(); }
       c.restore(); c.strokeStyle = '#ff8a3a'; c.lineWidth = 4; c.setLineDash([12, 8]); c.beginPath(); c.arc(p.x, p.y, 170, 0, TAU); c.stroke(); c.setLineDash([]); } }
+  }
+}
+// ---------- 건널목 (c5): 길이 선로를 건너는 모든 곳 — 선로 사이를 포장판으로 메우고 정지선 · 경보등 · 차단기. 열차가 1.6 km 안에 오면 차단기가 내려온다 ----------
+const RAIL_X = new Map(), RAIL_XC = 2000;
+function railCrossCell(gx, gy) {
+  const key = gy * 1000 + gx; let l = RAIL_X.get(key); if (l) return l; RAIL_X.set(key, l = []);
+  const x0 = gx * RAIL_XC, y0 = gy * RAIL_XC, x1 = x0 + RAIL_XC, y1 = y0 + RAIL_XC, tr = ATLAS.TRACKS.filter(T => Math.max(T.a[0], T.b[0]) >= x0 && Math.min(T.a[0], T.b[0]) <= x1 && Math.max(T.a[1], T.b[1]) >= y0 && Math.min(T.a[1], T.b[1]) <= y1); if (!tr.length) return l;
+  const roads = luHwQuery(x0, y0, x1, y1).concat(civRoadSegs(x0, y0, x1, y1));
+  for (let j = Math.max(0, gy - 1); j <= Math.min(GH - 1, gy + 1); j++) for (let i = Math.max(0, gx - 1); i <= Math.min(GW - 1, gx + 1); i++) if (luZone(j * GW + i) !== 'wild') for (const g of luPlan(j * GW + i).roads) roads.push(g);
+  for (const T of tr) for (const g of roads) {
+    const rx = T.b[0] - T.a[0], ry = T.b[1] - T.a[1], sx = g.x2 - g.x1, sy = g.y2 - g.y1, D = rx * sy - ry * sx; if (Math.abs(D) < 1e-6) continue;
+    const t = ((g.x1 - T.a[0]) * sy - (g.y1 - T.a[1]) * sx) / D, u = ((g.x1 - T.a[0]) * ry - (g.y1 - T.a[1]) * rx) / D; if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+    const x = T.a[0] + rx * t, y = T.a[1] + ry * t; if (x < x0 || x >= x1 || y < y0 || y >= y1 || ATLAS.water(x, y)) continue;
+    const rl = Math.hypot(rx, ry), sl = Math.hypot(sx, sy), sin = Math.abs(D) / (rl * sl); if (l.some(q => Math.hypot(q.x - x, q.y - y) < 90 && Math.abs(q.dx * sy / sl - q.dy * sx / sl) < 0.2)) continue;
+    l.push({ x, y, rx: rx / rl, ry: ry / rl, dx: sx / sl, dy: sy / sl, sin, w: g.w, dirt: g.t === 'dirt', over: g.t === 'hw' && !g.city && g.w >= HW_W && !cityNear(x, y, 1200) && !railStationHit(x, y, 500, true), g });
+  }
+  return l;
+}
+function railCrossings(v) { const out = []; for (let gy = Math.floor((v.y0 - 300) / RAIL_XC); gy <= Math.floor((v.y1 + 300) / RAIL_XC); gy++) for (let gx = Math.floor((v.x0 - 300) / RAIL_XC); gx <= Math.floor((v.x1 + 300) / RAIL_XC); gx++) if (gx >= 0 && gy >= 0 && gx < GW && gy < GH) for (const q of railCrossCell(gx, gy)) out.push(q); return out; }
+function railDrawCrossings(c, v) {
+  const xs = railCrossings(v).filter(X => !X.over); if (!xs.length) return; const tr = []; for (const t of civTrains()) tr.push(ATLAS.pointAt(t.line, t.s)); if (G.ride && !G.ride.sea) tr.push(S.player);
+  c.save(); c.lineCap = 'butt';
+  for (const X of xs) {
+    if (X.x < v.x0 - 400 || X.x > v.x1 + 400 || X.y < v.y0 - 400 || X.y > v.y1 + 400) continue;
+    const sin = Math.max(0.3, X.sin), RH = 122, hd = RH / sin, hr = X.w / 2 / sin, P = (a, b) => [X.x + X.dx * a + X.rx * b, X.y + X.dy * a + X.ry * b], poly = (a0, a1, b0, b1) => { c.beginPath(); [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].forEach((q, k) => { const z = P(q[0], q[1]); k ? c.lineTo(z[0], z[1]) : c.moveTo(z[0], z[1]); }); c.closePath(); };
+    poly(-hd, hd, -hr - 8, hr + 8); c.fillStyle = X.dirt ? '#5e4c34' : '#55524c'; c.fill(); poly(-hd, hd, -hr, hr); c.fillStyle = X.dirt ? '#6e5a3e' : '#3e3e40'; c.fill();
+    const sg = X.dx * -X.ry + X.dy * X.rx >= 0 ? 1 : -1; // 길 방향 부호 → 선로 수직 오프셋
+    for (const o of [TRK, -TRK]) { const m = o * sg / sin, h = (RAIL_G + 18) / sin; poly(m - h, m + h, -hr, hr); c.fillStyle = X.dirt ? '#5a4028' : '#77736a'; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 2; for (let b = -hr + 40; b < hr; b += 40) { const p = P(m - h, b), q = P(m + h, b); c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); } // 건널목 포장판
+      for (const r of [RAIL_G, -RAIL_G]) { const a = (o + r) * sg / sin, p = P(a, -hr - 8), q = P(a, hr + 8); c.strokeStyle = '#1c1a18'; c.lineWidth = 14; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); c.strokeStyle = '#b4aea2'; c.lineWidth = 4; c.stroke(); } }
+    if (X.dirt) continue;
+    const near = tr.some(q => Math.abs(q.x - X.x) < 1600 && Math.abs(q.y - X.y) < 1600), nx = -X.dy, ny = X.dx, blink = near && Math.sin(G.t * 9) > 0; X.g8 = clamp((X.g8 || 0) + (near ? 0.03 : -0.03), 0, 1);
+    for (const s of [1, -1]) { // 양쪽 진입로: 정지선(오른쪽 차로) · 경보등 기둥 · 차단기
+      const a = -s * (hd + hr * Math.sqrt(1 - sin * sin) + 46), W = X.w / 2, bx = X.x + X.dx * a, by = X.y + X.dy * a, side = (f) => [bx - nx * s * f * -1, by - ny * s * f * -1];
+      const e0 = side(8), e1 = side(W - 6); c.strokeStyle = '#e8e8e2'; c.lineWidth = 12; c.globalAlpha = 0.85; c.beginPath(); c.moveTo(e0[0], e0[1]); c.lineTo(e1[0], e1[1]); c.stroke(); c.globalAlpha = 1;
+      const px = side(W + 26), ux = X.dx * s, uy = X.dy * s, qx = px[0] + ux * 26, qy = px[1] + uy * 26;
+      const ga = X.g8 * Math.PI / 2, tx = ux * -Math.cos(ga) - nx * s * Math.sin(ga), ty = uy * -Math.cos(ga) - ny * s * Math.sin(ga), GL = X.w * 0.62;
+      c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = 9; c.beginPath(); c.moveTo(qx + 7, qy + 10); c.lineTo(qx + tx * GL + 7, qy + ty * GL + 10); c.stroke();
+      c.strokeStyle = '#f0ece0'; c.lineWidth = 8; c.beginPath(); c.moveTo(qx, qy); c.lineTo(qx + tx * GL, qy + ty * GL); c.stroke(); c.strokeStyle = '#d02a1e'; c.setLineDash([16, 16]); c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#26282c'; c.beginPath(); c.arc(qx, qy, 15, 0, TAU); c.fill(); c.fillStyle = '#e0b020'; c.beginPath(); c.arc(qx, qy, 9, 0, TAU); c.fill();
+      for (const k of [1, -1]) { const lx = qx + ux * 22 + nx * k * 13, ly = qy + uy * 22 + ny * k * 13; c.fillStyle = '#181a1c'; c.beginPath(); c.arc(lx, ly, 10, 0, TAU); c.fill(); c.fillStyle = near && (k > 0) === blink ? '#ff3a28' : '#5a1a14'; c.beginPath(); c.arc(lx, ly, 6, 0, TAU); c.fill(); }
+    }
+  }
+  c.restore();
+}
+// 고속도로는 선로를 고가로 넘는다 (철도와 도로의 교차는 입체화가 원칙 — 철도 설계도서 작성기준). 교각 · 교대 · 상판 · 방호벽 · 차선
+function railDrawOverpasses(c, v) {
+  for (const X of railCrossings(v)) {
+    if (!X.over || X.x < v.x0 - 700 || X.x > v.x1 + 700 || X.y < v.y0 - 700 || X.y > v.y1 + 700) continue;
+    const sin = Math.max(0.35, X.sin), H = Math.min(520, 150 / sin + X.w / 2 * Math.sqrt(1 - sin * sin) / sin + 40), W = X.w, a = Math.atan2(X.dy, X.dx);
+    c.save(); c.translate(X.x, X.y); c.rotate(a);
+    c.fillStyle = 'rgba(0,0,0,0.34)'; c.fillRect(-H + 24, -W / 2 + 6, H * 2 - 30, W + 44);                       // 선로에 지는 그림자
+    for (const s of [1, -1]) { c.fillStyle = '#6e6a62'; c.fillRect(s * H - (s > 0 ? 0 : 46), -W / 2 - 26, 46, W + 52); c.fillStyle = '#8c887e'; c.fillRect(s * H - (s > 0 ? 0 : 46), -W / 2 - 26, 46, 8); } // 교대
+    c.fillStyle = '#8d8a82'; c.fillRect(-H, -W / 2 - 16, H * 2, W + 32); c.fillStyle = '#3a3a3c'; c.fillRect(-H - 46, -W / 2, H * 2 + 92, W);
+    c.fillStyle = 'rgba(0,0,0,0.35)'; for (const s of [1, -1]) c.fillRect(s * H - 3, -W / 2, 6, W);              // 신축 이음
+    c.fillStyle = '#d9b43a'; c.globalAlpha = 0.85; c.fillRect(-H - 46, -6.5, H * 2 + 92, 3.5); c.fillRect(-H - 46, 3, H * 2 + 92, 3.5); c.fillStyle = '#e8e8e2'; c.globalAlpha = 0.7;
+    for (const o of [W / 4 + 2, -W / 4 - 2]) for (let x = -H - 40; x < H; x += 100) c.fillRect(x, o - 1.5, 40, 3); c.fillRect(-H - 46, W / 2 - 10, H * 2 + 92, 3); c.fillRect(-H - 46, -W / 2 + 7, H * 2 + 92, 3); c.globalAlpha = 1;
+    for (const s of [1, -1]) { c.fillStyle = '#5a5852'; c.fillRect(-H - 20, s * (W / 2 + 9) - 8, H * 2 + 40, 16); c.fillStyle = '#c4c0b4'; c.fillRect(-H - 20, s * (W / 2 + 9) - 7, H * 2 + 40, 6); c.fillStyle = '#4a4e54'; for (let x = -H; x <= H; x += 60) c.fillRect(x - 3, s * (W / 2 + 9) - 8, 6, 16); } // 방호벽 · 난간
+    c.restore();
   }
 }
 // ---------- 역 (지면: 승강장) ----------
@@ -299,28 +354,35 @@ function railDrawCar(c, t, k, seat) {
 // shade(hex, d): human.js 의 같은 함수(덧셈 밝기)를 쓴다 — 이름이 겹쳐 bldgart 의 비율 음영을 덮던 중복 정의를 뺐다
 // ---------- 탑승 화면 (속도선 · 노선 진행) ----------
 function railRideScreen(c) {
-  const R = G.ride; if (!R || R.sea) return;
+  const R = G.ride; if (!R) return;
   const t = civRideVehicle(); if (!t) return;
   const mv = t.stop < 0, L = t.line;
   // 속도선: 진행 반대 방향으로 흐른다
   if (mv) {
-    const p = ATLAS.pointAt(L, t.s), a = p.a + (t.dir < 0 ? Math.PI : 0), ca = Math.cos(a), sa = Math.sin(a), sp = R.fast > 1 ? 2.2 : 1;
+    const p = ATLAS.pointAt(L, t.s), a = p.a + (t.dir < 0 ? Math.PI : 0), ca = Math.cos(a), sa = Math.sin(a), sp = R.sea ? 0.5 : 1;
     c.strokeStyle = 'rgba(230,240,255,0.16)'; c.lineWidth = 2; c.beginPath();
     for (let q = 0; q < 34; q++) { const h1 = (q * 7919) % 997 / 997, h2 = (q * 104729) % 991 / 991, ph = ((G.t * 1.6 * sp + h1) % 1); const cx = VW / 2 + (h2 - 0.5) * VW * 1.3 * -sa + (0.5 - ph) * VW * 1.3 * ca, cy = VH / 2 + (h2 - 0.5) * VW * 1.3 * ca + (0.5 - ph) * VW * 1.3 * sa; const ln = 60 + h1 * 120 * sp; c.moveTo(cx, cy); c.lineTo(cx - ca * ln, cy - sa * ln); }
     c.stroke();
   }
-  // 노선 진행 막대
-  const w = Math.min(640, VW - 420), x0 = (VW - w) / 2, y0 = 108;
-  c.fillStyle = 'rgba(10,14,20,0.84)'; c.fillRect(x0 - 16, y0 - 8, w + 32, 78); c.strokeStyle = '#4a6a8a'; c.lineWidth = 1; c.strokeRect(x0 - 16, y0 - 8, w + 32, 78);
-  c.fillStyle = '#e8f0ff'; c.font = 'bold 14px "Noto Sans KR",sans-serif'; c.textAlign = 'left';
-  c.fillText(`${L.name} · ${TRAIN_KIND[t.k].name}${R.fast > 1 ? ' · 빠른 진행 ×3' : ''}`, x0, y0 + 10);
-  const kmh = mv ? Math.round(TRAIN_SPD * (t.k === 'cargo' ? 0.8 : t.k === 'maint' ? 0.6 : 1) * 0.06 * R.fast) : 0;
-  c.textAlign = 'right'; c.fillStyle = mv ? '#9fe6ff' : '#ffd36a'; c.fillText(mv ? `시속 ${kmh}km · 다음 ${L.stops[t.next].name} 약 ${Math.ceil(t.eta / R.fast)}초` : `${L.stops[t.stop].name} 정차 — ${Math.ceil(t.wait)}초 뒤 출발 · [F] 하차`, x0 + w, y0 + 10);
-  const by = y0 + 40; c.strokeStyle = '#5a6a7a'; c.lineWidth = 4; c.beginPath(); c.moveTo(x0, by); c.lineTo(x0 + w, by); c.stroke();
-  const fx = x0 + w * (t.s / L.len); c.strokeStyle = '#9fe6ff'; c.beginPath(); c.moveTo(t.dir > 0 ? x0 : x0 + w, by); c.lineTo(fx, by); c.stroke();
-  c.font = '11px "Noto Sans KR",sans-serif'; c.textAlign = 'center';
-  L.stops.forEach((s, k) => { const sx = x0 + w * (L.at[k] / L.len); c.fillStyle = k === t.stop ? '#ffd36a' : '#c8d4e0'; c.beginPath(); c.arc(sx, by, 6, 0, TAU); c.fill(); c.fillStyle = '#c8d4e0'; c.fillText(s.name, Math.max(x0 + 30, Math.min(x0 + w - 30, sx)), by + 22); });
-  c.fillStyle = '#ffd36a'; c.beginPath(); c.moveTo(fx + t.dir * 10, by); c.lineTo(fx - t.dir * 6, by - 8); c.lineTo(fx - t.dir * 6, by + 8); c.closePath(); c.fill();
+  // 노선 진행 막대 — 이번 구간(탄 역 → 내릴 역)만 펼쳐 보이고, 글씨는 겹치지 않을 때만 쓴다 (출발 · 도착 · 다음 역 우선)
+  const K = (R.sea ? SHIP_KIND : TRAIN_KIND)[t.k], L0 = 364, R0 = VW - 226, w = Math.min(860, R0 - L0), x0 = L0 + (R0 - L0 - w) / 2, y0 = 116, /* 왼쪽 상태창 · 오른쪽 미니맵 사이 */ spd = R.ch ? R.ch.spd : R.sea ? SHIP_SPD : TRAIN_SPD;
+  const ia = R.ch ? R.ch.a : t.dir > 0 ? 0 : L.stops.length - 1, ib = R.ch ? R.ch.b : t.dir > 0 ? L.stops.length - 1 : 0, sa = L.at[ia], sb = L.at[ib], X = s => x0 + 14 + (w - 28) * clamp((s - sa) / ((sb - sa) || 1), 0, 1);
+  const lo = Math.min(ia, ib), hi = Math.max(ia, ib), mid = []; for (let k = lo; k <= hi; k++) mid.push(k);
+  const nextK = mid.filter(k => (L.at[k] - t.s) * t.dir > 1).sort((a, b) => Math.abs(L.at[a] - t.s) - Math.abs(L.at[b] - t.s))[0] ?? ib, eta = Math.abs(sb - t.s) / spd;
+  c.fillStyle = 'rgba(10,14,20,0.92)'; c.fillRect(x0 - 16, y0 - 12, w + 32, 116); c.strokeStyle = '#4a6a8a'; c.lineWidth = 1; c.strokeRect(x0 - 16, y0 - 12, w + 32, 116);
+  c.fillStyle = '#ffffff'; c.font = 'bold 17px "Noto Sans KR",sans-serif'; c.textAlign = 'left'; c.fillText(`${L.stops[ia].name} → ${L.stops[ib].name}`, x0, y0 + 9);
+  const hw = c.measureText(`${L.stops[ia].name} → ${L.stops[ib].name}`).width; c.font = '13px "Noto Sans KR",sans-serif'; c.fillStyle = '#a8b8c8'; if (hw < w * 0.45) c.fillText(`${L.name} · ${K.name}`, x0 + hw + 12, y0 + 9);
+  c.textAlign = 'right'; c.font = 'bold 15px "Noto Sans KR",sans-serif'; c.fillStyle = mv ? '#9fe6ff' : '#ffd36a'; c.fillText(mv ? `도착까지 약 ${Math.ceil(eta)}초${R.storm > 0 ? ' (폭풍)' : ''}` : `${L.stops[t.stop].name} 정차 — ${Math.ceil(t.wait)}초 뒤 출발`, x0 + w, y0 + 9);
+  const by = y0 + 52; c.strokeStyle = '#5a6a7a'; c.lineWidth = 5; c.beginPath(); c.moveTo(X(sa), by); c.lineTo(X(sb), by); c.stroke();
+  const fx = X(t.s); c.strokeStyle = '#9fe6ff'; c.beginPath(); c.moveTo(X(sa), by); c.lineTo(fx, by); c.stroke();
+  for (const k of mid) { const big = k === ia || k === ib || k === nextK; c.fillStyle = k === ib ? '#7cffb0' : k === nextK ? '#ffd36a' : '#c8d4e0'; c.beginPath(); c.arc(X(L.at[k]), by, big ? 7 : 3.5, 0, TAU); c.fill(); }
+  const taken = [[], []], order = [ib, ia, nextK, ...mid.filter(k => ATLAS.CT[L.stops[k].id]), ...mid.filter((k, q) => q % 2 === 0), ...mid], seen = new Set();
+  for (const k of order) { // 두 줄(위 · 아래)에 빈 자리가 있을 때만 이름을 쓴다
+    if (seen.has(k)) continue; seen.add(k); const key = k === ia || k === ib || k === nextK; c.font = `${key ? 'bold 14' : '13'}px "Noto Sans KR",sans-serif`;
+    const nm = L.stops[k].name, tw = c.measureText(nm).width, cx = clamp(X(L.at[k]), x0 + tw / 2 - 8, x0 + w - tw / 2 + 8);
+    for (const row of [1, 0]) { if (taken[row].some(q => cx - tw / 2 - 12 < q[1] && cx + tw / 2 + 12 > q[0])) continue; taken[row].push([cx - tw / 2, cx + tw / 2]); c.textAlign = 'center'; c.fillStyle = k === ib ? '#7cffb0' : k === nextK ? '#ffd36a' : k === ia ? '#ffffff' : '#c8d4e0'; c.fillText(nm, cx, row ? by + 26 : by - 14); break; }
+  }
+  c.fillStyle = '#ffffff'; c.beginPath(); c.moveTo(fx + 12, by); c.lineTo(fx - 7, by - 9); c.lineTo(fx - 7, by + 9); c.closePath(); c.fill();
 }
 // ============================================================
 // 선로 · 역 점유 (2026-12-22): 기지 · 시설 · 비콘 · 요새 정박이 선로나 역과 겹치지 않게

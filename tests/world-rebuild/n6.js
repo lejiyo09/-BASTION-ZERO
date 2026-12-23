@@ -12,7 +12,7 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html', SH = '/tm
   // 출발: 아르카역. 목적지: 아르카에서 환승이 가장 많은 미발견 중간역
   out.pick = await p.evaluate(() => {
     const from = 'arka'; let best = null;
-    for (const s of railStations()) { if (!s.way || ATLAS.contAt(s.x, s.y) === ATLAS.contAt(railStationAt(from).x, railStationAt(from).y)) continue; const pl = railTripPlan(from, s.id); if (pl && (!best || pl.legs.length < best.pl.legs.length || (pl.legs.length === best.pl.legs.length && pl.t < best.pl.t))) best = { id: s.id, name: s.name, pl }; }
+    for (const s of railStations()) { if (!s.way || ATLAS.contAt(s.x, s.y) !== ATLAS.contAt(railStationAt(from).x, railStationAt(from).y)) continue; const pl = railTripPlan(from, s.id); if (pl && pl.legs.length >= 2 && (!best || pl.legs.length < best.pl.legs.length || (pl.legs.length === best.pl.legs.length && pl.t < best.pl.t))) best = { id: s.id, name: s.name, pl }; }
     const reach = railStations().filter(s => s.id !== from && railTripPlan(from, s.id)).length;
     return { dest: best.id, name: best.name, legs: best.pl.legs.length, t: best.pl.t, reach, plan: best.pl.legs.map(g => g.line + ':' + g.from + '>' + g.to), sea: best.pl.legs.some(g => ATLAS.SEAWAYS.some(W => W.id === g.line)), fog: !G.fogS.has(sectorIdx(railStationAt(best.id).x, railStationAt(best.id).y)) };
   });
@@ -43,8 +43,8 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html', SH = '/tm
   await p.reload(); await p.waitForTimeout(800); await p.click('#contbtn'); await p.waitForTimeout(2000);
   out.load = await p.evaluate(() => ({ trip: S.civ.trip, st: railStations().length }));
   ok('count', out.base.st >= 280 && out.base.st <= 420); // c1: 도로망이 역 실제 넓이로 도로를 자르므로 역 배치가 시작 때 미리 계산된다 (도로망 생성 시간은 v24 로 1.5초 이하 확인)
-  ok('pick', out.pick.legs >= 2 && out.pick.reach > 200 && out.pick.sea && out.pick.fog);
-  ok('panel', out.panel.sel === out.pick.dest && out.panel.buy && out.panel.opts > 250);
+  ok('pick', out.pick.legs >= 2 && out.pick.reach > 100 && !out.pick.sea && out.pick.fog);
+  ok('panel', out.panel.sel === out.pick.dest && out.panel.buy && out.panel.opts === out.pick.reach + 1);
   ok('bought', out.bought.trip === out.pick.legs);
   ok('arrive', !out.end.trip && !out.end.ride && out.end.d < 900 && out.end.alights.length === out.pick.legs);
   ok('load', out.load.trip === null || out.load.trip === undefined);

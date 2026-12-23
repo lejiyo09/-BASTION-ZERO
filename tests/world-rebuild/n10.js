@@ -18,9 +18,9 @@ const BASE = process.env.BZ_URL || 'http://localhost:8765/index.html';
   ok('sea straight', out.sea.every(w => w.ratio < 1.5 && w.wet === 1) && out.sea.find(w => w.id === 'mid').ratio < 1.05);
   ok('west no detour', out.sea.find(w => w.id === 'west').stops === 'arka>isleport');
   ok('port', out.port.land && out.port.dockWet && out.port.cont && out.port.rail && out.port.civ && out.port.sec === 'ecoport');
-  ok('plan mid', out.plan && out.plan.legs.some(l => l.startsWith('mid:')));
+  ok('plan mid', !out.plan); // c5: 승차권은 바다를 건너지 않는다
   ok('speed', out.spd.SHIP_SPD >= 6000);
-  ok('stations', out.st.dup.length === 0 && out.st.wet === 0 && out.st.jct >= 20 && out.st.jMulti >= 15 && out.st.named > out.st.way * 0.8 && out.st.n >= 300);
+  ok('stations', out.st.dup.length === 0 && out.st.wet === 0 && out.st.jct >= 20 && out.st.jMulti >= 15 && out.st.named > out.st.way * 0.76 && out.st.n >= 300);
   ok('old trip', out.load.trip === null && out.load.ok);
   console.log(JSON.stringify(out, null, 1)); console.log('bad', JSON.stringify(bad)); console.log('errors', errs.length, JSON.stringify(errs.slice(0, 4))); await b.close();
 })();

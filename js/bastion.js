@@ -92,9 +92,9 @@ function carrierTick(dt) {
   if (K.phase === 'load') { K.t -= dt; const A = ATLAS.pointAt(L, 0); f.x = lerp(K.home.x, A.x, 1 - Math.max(0, K.t) / CARRIER_LOAD); f.y = lerp(K.home.y, A.y, 1 - Math.max(0, K.t) / CARRIER_LOAD); if (K.t <= 0) { K.phase = 'sail'; notify('바스티온 캐리어 출항', 'info'); } }
   else if (K.phase === 'sail') {
     K.storm = Math.max(0, K.storm - dt);
-    K.s = Math.min(L.len, K.s + CARRIER_SPD * (K.storm > 0 ? 0.5 : 1) * (K.fast || 1) * dt);
+    K.s = Math.min(L.len, K.s + CARRIER_SPD * (K.storm > 0 ? 0.5 : 1) * dt);
     const p = ATLAS.pointAt(L, K.s); f.x = p.x; f.y = p.y; K.a = p.a;
-    K.ev -= dt * (K.fast || 1); if (K.ev <= 0) { K.ev = 50 + Math.random() * 40; carrierEvent(); }
+    K.ev -= dt; if (K.ev <= 0) { K.ev = 50 + Math.random() * 40; carrierEvent(); }
     if (K.s >= L.len) { K.phase = 'unload'; K.t = CARRIER_LOAD; notify('하역 시작', 'info'); }
   } else if (K.phase === 'unload') {
     K.t -= dt; const d = ATLAS.CITIES.find(c => c.id === K.to), B = carrierSpot(d), E = ATLAS.pointAt(L, L.len), k = 1 - Math.max(0, K.t) / CARRIER_LOAD;
@@ -109,9 +109,14 @@ function carrierEvent() {
   else if (r < 0.75) { const n = 5 + (Math.random() * 5 | 0); for (let k = 0; k < n; k++) { const a = Math.random() * TAU; spawnEnemy('flyer', f.x + Math.cos(a) * 600, f.y + Math.sin(a) * 600, 40, false); } notify('해상 습격! 비행 군락이 캐리어를 덮친다 — 갑판 포탑 응전', 'warn'); S.player._iframe = 0; }
   else { const n = 60 + (Math.random() * 80 | 0); S.scrap += n; logEvent(`표류 화물 인양 — 고철 +${n}`, 'good'); }
 }
+// 건너뛰기: 남은 항해를 바로 끝내고 하역한다 (적재 중이면 적재도)
+function carrierSkip() {
+  const K = S.fortress.carrier; if (!K || K.phase === 'unload') return; const L = carrierLine(K), left = (K.phase === 'load' ? Math.max(0, K.t) : 0) + (L.len - K.s) / CARRIER_SPD;
+  K.s = L.len; K.phase = 'unload'; K.t = 0.05; K.storm = 0; S.time += left; notify(`상륙까지 건너뛰었다 (약 ${Math.ceil(left)}초 경과)`, 'info');
+}
 function carrierInteractRide(cand) {
   const K = S.fortress.carrier, P = S.player; if (!K) return;
-  if (K.phase === 'sail') cand(P.x, P.y, 999, `바스티온 캐리어 항해 중 — 남은 거리 ${Math.round((K.len - K.s) / 1000)}k · [F] 빠른 진행 ${K.fast > 1 ? '끄기' : '(×3)'}`, () => { K.fast = K.fast > 1 ? 1 : 3; });
+  if (K.phase === 'sail') cand(P.x, P.y, 999, `바스티온 캐리어 항해 중 — 남은 거리 ${Math.round((K.len - K.s) / 1000)}k · [F] 도착까지 건너뛰기`, () => civSkip());
   else cand(P.x, P.y, 999, K.phase === 'load' ? `적재 중… ${Math.ceil(K.t)}초` : `하역 중… ${Math.ceil(K.t)}초`, () => { });
 }
 function drawCarrier(c, v) {

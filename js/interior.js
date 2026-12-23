@@ -577,7 +577,7 @@ function ibLoot(o) {
     if (Math.random() < (gunSpot ? 0.28 : o.kind === 'toolbox' || o.kind === 'bench' ? 0.22 : 0.05)) out.push(rollLoot(fam, { kind: 'fpart' })); // 총기 부품
     if (Math.random() < (R.sec ? 0.7 : o.kind === 'safe' || o.kind === 'servers' || o.kind === 'desk' ? 0.25 : 0.08)) out.push(rollLoot(fam, { kind: 'bp' }));
     if (Math.random() < 0.35) dropAmmo(o.x, o.y + 20, fam);
-    if (Math.random() < (R.sec ? 0.3 : o.kind === 'safe' ? 0.1 : 0)) giveEss(1, o.x, o.y); // 보안 구역 · 금고: 마력 정수
+    if (Math.random() < (R.sec ? 0.3 : o.kind === 'safe' ? 0.1 : 0)) giveCrystal(1, o.x, o.y); // 보안 구역 · 금고: 공명 결정
     // 재료
     const mm = R.mat || 0.6, mat = {};
     if (Math.random() < 0.5 * mm) mat.scrap = randi(8, 22);

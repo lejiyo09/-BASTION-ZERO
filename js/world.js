@@ -4,7 +4,7 @@
 // ============================================================
 let S = null;    // 저장되는 영속 세계 상태
 const G = {      // 실행 중에만 존재하는 상태
-  t: 0, enemies: [], projs: [], pickups: [], fx: [], bolts: [], texts: [], patches: [], clouds: [], tele: [], mines: [], drones: [], zones: [], thrown: [], lures: [], tethers: [], chakrams: [],
+  t: 0, enemies: [], projs: [], pickups: [], fx: [], bolts: [], texts: [], patches: [], clouds: [], tele: [], mines: [], drones: [], zones: [], thrown: [], lures: [], tethers: [],
   eGrid: new Grid(PHYS, 96), sGrid: new Grid(PHYS, 128), tmp: [], tmp2: [], tmp3: [],
   lava: [], haz: [], decor: [], landmarks: [], poi: [], timeScale: 1, paused: true, raid: null, simT: 0, saveT: 0, shake: 0,
   cam: { x: 0, y: 0, z: 1 }, ps: null, beacon: null, build: null, panel: null, channel: null,
@@ -824,7 +824,7 @@ function analyzePlayer() {
   const aa = live.filter(s => STRUCTS[s.type].air && STRUCTS[s.type].dmg).length;
   const turrets = live.filter(s => STRUCTS[s.type].cat === 'atk').length;
   const share = S.adapt.sd / (S.adapt.sd + S.adapt.pd);
-  const melee = S.inv ? S.inv.eq.w.some(w => w && ['censer', 'scatter', 'thorns', 'bell'].includes(w.b)) : S.player.weapons.some(w => w.id === 'censer' || w.id === 'scatter');
+  const melee = S.inv ? S.inv.eq.w.some(w => w && isGun(w) && ['scatter', 'rem870'].includes(w.b)) : S.player.weapons.some(w => w.id === 'scatter');
   return { walls, aa, turrets, share, melee, turretHeavy: share > 0.55 && turrets >= 4 };
 }
 // 위협 + 생물군계 + 플레이어 전략에 따른 적 구성 (공정성: 배수 상한)

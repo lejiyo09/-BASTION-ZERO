@@ -451,7 +451,7 @@ function faFire(it, st, ws, P, aim, mx, my) {
   F.dirt = Math.min(100, (F.dirt || 0) + 0.035 * st.dirtM);
   // 걸림 (신뢰성)
   if (Math.random() < st.jamP) { F.jam = true; addText(P.x, P.y - 44, '걸림! [재장전]으로 해소', '#ffb347', 1.4); SFX.play('break'); }
-  const spreadK = 1 + P._recoil * 1.5 + ((P._readyT || 0) > 0 ? 0.8 : 0);
+  const spreadK = (1 + P._recoil * 1.5 + ((P._readyT || 0) > 0 ? 0.8 : 0)) * ((P._sharpT || 0) > 0 ? 0.8 : 1);
   const evoPen = ws.evo ? 1 : 0;
   for (let i = 0; i < st.pellets; i++) {
     let a;

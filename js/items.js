@@ -43,28 +43,6 @@ const GUN = {
   rail:     { name: '썬더코일 레일라이플', elem: 'bolt', ammo: 'special', mag: 3, mode: 'charge', cd: 0.4, rl: 2.6, dmg: 80, chargeT: 0.9, range: 1150, recoil: 0.9,
     desc: '[충전] 누르고 있다가 놓으면 발사. 직선상의 모든 적을 관통하고 장갑을 무시한다.', mods: [{ id: 'over', name: '과충전 코일', desc: '충전 1.6초, 완충 피해 2.2배 + 끝 지점 폭발' }, { id: 'multi', name: '다중 관통 코일', desc: '평행 광선 3줄 (양옆은 피해 50%)' }] },
 };
-const AUTO = {
-  spear:     { name: '번개창',       elem: 'bolt',   target: '적이 밀집한 위치', desc: '밀집한 적 무리에 번개창을 던져 연쇄 감전시킨다.',
-    mods: [{ id: 'split', name: '분열 도체', desc: '명중 시 창이 2개로 갈라져 다른 적을 노린다' }, { id: 'over', name: '과충전 코어', desc: '연쇄 피해 +60%, 공격 간격 +25%' }] },
-  censer:    { name: '화염 향로',    elem: 'fire',   target: '주위를 도는 화구', desc: '주위를 도는 화구가 닿는 적을 불태운다.',
-    mods: [{ id: 'fuel', name: '연료 증폭 장치', desc: '2.5초마다 화구가 폭발(범위 60)' }, { id: 'orbit', name: '회전 제어 장치', desc: '화구 +1, 궤도 반경이 커졌다 작아졌다 한다' }] },
-  frostseal: { name: '서리의 인장',  elem: 'ice',    target: '접근 중인 적', desc: '다가오는 적에게 얼음 파편 3개를 날려 얼린다.',
-    mods: [{ id: 'glacier', name: '빙하 인장', desc: '파편이 떨어진 자리에 빙판(둔화)' }, { id: 'lance', name: '서리 창', desc: '파편 대신 관통하는 얼음 창 1개(피해 2.5배)' }] },
-  voidtome:  { name: '공허의 서',    elem: 'abyss',  target: '표식이 많이 쌓인 적', desc: '적에게 공허 표식을 새긴다. 5개가 쌓이면 공허 폭발.',
-    mods: [{ id: 'collapse', name: '연쇄 붕괴', desc: '폭발이 주변 적에게 표식 2개를 옮긴다' }, { id: 'siphon', name: '심연 흡수', desc: '폭발마다 체력 4 회복' }] },
-  thorns:    { name: '가시의 왕관',  elem: 'poison', target: '가장 큰 적 무리', desc: '적 무리 아래에 가시 지대를 솟게 해 묶어 둔다.',
-    mods: [{ id: 'hedge', name: '가시 울타리', desc: '플레이어와 적 사이에 가시 울타리 5칸' }, { id: 'venom', name: '독가시', desc: '가시 피해 +50%, 중독' }] },
-  lantern:   { name: '영혼 등불',    elem: 'abyss',  target: '처치 가능한 약한 적', desc: '약한 적부터 유령 불꽃으로 처치하고 영혼을 모은다. 10개면 영혼 폭발.',
-    mods: [{ id: 'legion', name: '영혼 군단', desc: '모은 영혼이 주위를 돌며 적을 친다' }, { id: 'reaper', name: '수확자', desc: '체력 12% 이하의 일반 적을 즉시 처치' }] },
-  chakram:   { name: '월광 차크람',  elem: 'phys',   target: '가장 먼 적', desc: '차크람이 날아갔다 돌아오며 길 위의 모든 적을 벤다.',
-    mods: [{ id: 'twin', name: '쌍월', desc: '차크람 2개를 양쪽으로 던진다' }, { id: 'crescent', name: '초승 궤도', desc: '플레이어 주위를 크게 한 바퀴 돈 뒤 돌아온다' }] },
-  bell:      { name: '천둥의 종',    elem: 'bolt',   target: '주변 전체(충격파)', desc: '주기적으로 울려 주변에 번개 충격파와 넉백.',
-    mods: [{ id: 'reso', name: '공명 종', desc: '충격파가 범위 안 전격탑을 즉시 발사시킨다' }, { id: 'tremor', name: '진동 종', desc: '맞은 적 기절 0.8초' }] },
-  hourglass: { name: '시간의 모래시계', elem: 'abyss', target: '가장 빠른 적 무리', desc: '시간장을 펼쳐 적을 느리게 하고, 끝날 때 쌓인 피해 일부를 다시 터뜨린다.',
-    mods: [{ id: 'stasis', name: '정지 장치', desc: '시간장 시작 시 일반 적 1.2초 정지' }, { id: 'haste', name: '가속 장치', desc: '시간장 안의 적이 있는 동안 플레이어 이동 +20%' }] },
-  sprite:    { name: '수정 정령',    elem: 'phys',   target: '플레이어 근처의 위협', desc: '정령이 곁을 떠다니며 가까운 위협을 쏘고, 날아오는 독액을 막는다.',
-    mods: [{ id: 'bulwark', name: '수정 방벽', desc: '방어 간격 -50%, 막을 때 보호막 15' }, { id: 'twin', name: '쌍둥이 정령', desc: '정령 2기' }] },
-};
 // 숙련도 설명
 const MASTERY_DESC = l => `숙련도 Lv${l}: 이 계열 무기 피해 +${Math.round((l - 1) * 12)}%`;
 
@@ -117,7 +95,6 @@ const MODULES = {
   m_rate:  { name: '속사 기관',   for: 'any',  desc: '공격 속도 +15%' },
   m_lens:  { name: '정밀 렌즈',   for: 'any',  desc: '치명타 확률 +12% (피해 2배)' },
   m_ward:  { name: '수호 회로',   for: 'any',  desc: '내구도 감소 -60%, 받는 피해 -5%' },
-  m_amp:   { name: '공명 증폭기', for: 'auto', desc: '사거리 +20%, 연쇄 +1' },
   m_leech: { name: '흡혈 회로',   for: 'any',  desc: '명중 시 4% 확률로 체력 3 회복' },
 };
 // ---------- 포탑 모듈 (Lv3 시설 1칸) ----------
@@ -130,7 +107,7 @@ const TMODS = {
 };
 
 // ---------- 랜덤 옵션 (affix) ----------
-// for: gun / auto / any(무기) / arm(방어구). ex: 같은 장비에 함께 붙지 않는 그룹
+// for: gun / any(무기) / arm(방어구). ex: 같은 장비에 함께 붙지 않는 그룹
 const AFFIX = {
   dmg:    { for: 'any',  ex: 'p', name: v => `피해 +${v}%`,             lo: 6,  hi: 18 },
   rate:   { for: 'any',  ex: 'r', name: v => `공격 속도 +${v}%`,        lo: 5,  hi: 14 },
@@ -145,10 +122,6 @@ const AFFIX = {
   fire:   { for: 'gun',  ex: 'e', name: v => `${v}% 확률로 화염탄`,     lo: 15, hi: 35 },
   frost:  { for: 'gun',  ex: 'e', name: v => `${v}% 확률로 냉각탄`,     lo: 15, hi: 35 },
   shockr: { for: 'gun',  ex: 'e', name: v => `${v}% 확률로 연쇄 번개`,  lo: 10, hi: 25 },
-  chain:  { for: 'auto', ex: 'x', name: v => `연쇄 · 대상 +${v}`,       lo: 1,  hi: 1 },
-  range:  { for: 'auto',           name: v => `사거리 +${v}%`,          lo: 10, hi: 25 },
-  dur:    { for: 'auto',           name: v => `효과 지속 +${v}%`,       lo: 15, hi: 35 },
-  slowa:  { for: 'auto',           name: v => `명중 시 냉각 +${v}`,     lo: 8,  hi: 18 },
   echo:   { for: 'proto',          name: v => `${v}% 확률로 공격 반복`,  lo: 10, hi: 18 },
   hp:     { for: 'arm',            name: v => `최대 체력 +${v}`,        lo: 10, hi: 35 },
   res:    { for: 'arm',  ex: 'd', name: v => `받는 피해 -${v}%`,       lo: 3,  hi: 9 },
@@ -164,13 +137,12 @@ const AFFIX = {
 // tg: 'struct:<id>' / 'wpn:<id>' / 'arm:<id>' / 'med:<id>' / 'thr:<id>' / 'pack:<id>' / 'mod:<id>' / 'tmod:<id>'
 function bpName(tg) {
   const [k, id] = tg.split(':');
-  const n = k === 'struct' ? STRUCTS[id] && STRUCTS[id].name : k === 'wpn' ? (GUN[id] || AUTO[id]).name : k === 'arm' ? ARMORS[id].name : k === 'med' ? MEDS[id].name
+  const n = k === 'struct' ? STRUCTS[id] && STRUCTS[id].name : k === 'wpn' ? (GUN[id] || { name: id }).name : k === 'arm' ? ARMORS[id].name : k === 'med' ? MEDS[id].name
     : k === 'thr' ? THROWS[id].name : k === 'pack' ? PACKS[id].name : k === 'mod' ? MODULES[id].name : k === 'tmod' ? TMODS[id].name : id;
   return n || id;
 }
 const BP_KIND_NAME = { struct: '시설', wpn: '무기', arm: '방어구', med: '회복품', thr: '투척물', pack: '배낭', mod: '장비 모듈', tmod: '포탑 모듈' };
 // 시작부터 등록된 제작법 (기본 장비)
-// 마법(판타지 자동) 장비는 시작 제작법에 없다 — 설계도 + 마력 정수로 '공명 단조'해야만 얻는다
 const BP_START = ['wpn:revolver', 'wpn:scatter', 'med:medkit', 'med:bandage', 'thr:frag', 'arm:jacket', 'pack:pack1'];
 
 // ---------- 전리품 테이블 ----------
@@ -178,13 +150,13 @@ const BP_START = ['wpn:revolver', 'wpn:scatter', 'med:medkit', 'med:bandage', 't
 const LOOT = {
   mil: { wpn: ['revolver', 'burst', 'smg', 'battle', 'mg', 'sniper', 'launcher', 'scatter'], arm: ['plate', 'bastion', 'scout', 'jacket'], thr: ['frag', 'shock', 'emp', 'sticky', 'smoke', 'flare'], med: ['medkit', 'bandage', 'stim'],
     bp: ['struct:rocket', 'struct:harpoon', 'struct:minelayer', 'struct:command', 'struct:sniper', 'struct:mortar', 'wpn:burst', 'wpn:smg', 'wpn:battle', 'wpn:mg', 'wpn:sniper', 'wpn:launcher', 'thr:emp', 'thr:sticky', 'mod:m_mag', 'arm:plate'], ammo: ['light', 'heavy', 'shell', 'special'] },
-  lab: { wpn: ['frostseal', 'voidtome', 'hourglass', 'sprite', 'rail', 'spear', 'bell'], arm: ['reso', 'insul', 'adaptive'], thr: ['ice', 'grav', 'emp', 'shock'], med: ['battery', 'antidote', 'revive'],
-    bp: ['struct:prism', 'struct:sonic', 'struct:tesla', 'struct:frost', 'struct:wallE', 'wpn:frostseal', 'wpn:voidtome', 'wpn:hourglass', 'wpn:sprite', 'wpn:rail', 'wpn:bell', 'mod:m_amp', 'mod:m_lens', 'tmod:t_lens', 'tmod:t_cryo', 'thr:grav', 'arm:reso', 'arm:insul', 'med:battery'], ammo: ['special'] },
-  fac: { wpn: ['mg', 'launcher', 'harpoon', 'censer', 'scatter'], arm: ['heat', 'plate', 'bastion', 'jacket'], thr: ['molotov', 'frag', 'sticky'], med: ['medkit', 'stim'],
+  lab: { wpn: ['rail'], arm: ['reso', 'insul', 'adaptive'], thr: ['ice', 'grav', 'emp', 'shock'], med: ['battery', 'antidote', 'revive'],
+    bp: ['struct:prism', 'struct:sonic', 'struct:tesla', 'struct:frost', 'struct:wallE', 'wpn:rail', 'mod:m_lens', 'tmod:t_lens', 'tmod:t_cryo', 'thr:grav', 'arm:reso', 'arm:insul', 'med:battery'], ammo: ['special'] },
+  fac: { wpn: ['mg', 'launcher', 'harpoon', 'scatter'], arm: ['heat', 'plate', 'bastion', 'jacket'], thr: ['molotov', 'frag', 'sticky'], med: ['medkit', 'stim'],
     bp: ['struct:modbench', 'struct:assembler', 'struct:quake', 'struct:acid', 'struct:mender', 'struct:dronebay', 'struct:wallR', 'wpn:harpoon', 'arm:heat', 'arm:bastion', 'pack:pack2', 'thr:molotov', 'mod:m_rate', 'mod:m_ward', 'tmod:t_cap', 'tmod:t_ap', 'tmod:t_rep'], ammo: ['heavy', 'special'] },
-  bio: { wpn: ['thorns', 'lantern', 'chakram', 'censer', 'frostseal'], arm: ['biohaz', 'medic', 'scout'], thr: ['acid', 'molotov', 'smoke', 'flare'], med: ['medkit', 'medkit2', 'ampoule', 'antidote', 'revive'],
-    bp: ['struct:acid', 'struct:dronebay', 'wpn:thorns', 'wpn:lantern', 'wpn:chakram', 'arm:biohaz', 'arm:medic', 'med:medkit2', 'med:ampoule', 'med:antidote', 'thr:acid', 'mod:m_leech', 'pack:pack2'], ammo: ['light', 'shell'] },
-  abyss: { wpn: ['rail', 'voidtome', 'lantern', 'hourglass', 'chakram'], arm: ['adaptive', 'reso'], thr: ['grav', 'emp'], med: ['revive', 'medkit2'],
+  bio: { wpn: [], arm: ['biohaz', 'medic', 'scout'], thr: ['acid', 'molotov', 'smoke', 'flare'], med: ['medkit', 'medkit2', 'ampoule', 'antidote', 'revive'],
+    bp: ['struct:acid', 'struct:dronebay', 'arm:biohaz', 'arm:medic', 'med:medkit2', 'med:ampoule', 'med:antidote', 'thr:acid', 'mod:m_leech', 'pack:pack2'], ammo: ['light', 'shell'] },
+  abyss: { wpn: ['rail'], arm: ['adaptive', 'reso'], thr: ['grav', 'emp'], med: ['revive', 'medkit2'],
     bp: ['wpn:rail', 'arm:adaptive', 'pack:pack3', 'med:revive', 'thr:grav', 'struct:prism', 'struct:command'], ammo: ['special'] },
 };
 const BIOME_LOOT = { city: 'mil', snow: 'lab', forest: 'bio', volcano: 'fac', abyss: 'abyss' };

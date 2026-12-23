@@ -57,6 +57,7 @@
     I.eq.w[1] = newItem('wpn', g, gr, { raw: false, src: '진행 가정' }); I.hand = 1; I.eq.armor = newItem('arm', ar, Math.min(3, gr), { raw: false, src: '진행 가정' });
     I.bag.push(newItem('med', 'medkit', 0, { n: med })); for (const a of AMMO_ORDER) I.ammo[a] = Math.max(I.ammo[a] || 0, 400); refreshStats();
     B.assist.push(`${n}장 진입 장비: ${g}(등급 ${gr}) · ${ar} · 응급 키트 ${med} · 탄 400`); L(`진행 가정 장비 지급: ${g} 등급 ${gr}, ${ar}, 응급 키트 ${med}`); };
+  setInterval(() => { if (B.on && G.choiceOpen) choose(); }, 1500); // 일시정지 중에도 선택 창 처리
   B.assistDmg = (S.story.ch >= 1 || S.story.arc) ? 0.35 : 0; if (B.assistDmg) B.assist.push('1장 이후 전투 보조: 받는 피해 ×0.35');
   let lastHp = S.player.hp;
   B.tick = dt => {
@@ -69,6 +70,7 @@
     { const n = st.arc ? st.arc.n : st.ch >= 1 ? 1 : 0; if (n) B.gearTier(n); }
     if (phase !== B.cur) { B.phaseT[B.cur] = Math.round(S.time - B.curT0); L(`단계 전환 → ${phase} (이전 단계 ${Math.round(S.time - B.curT0)}초)`); B.cur = phase; B.curT0 = S.time; }
     if (P._down) { if (!B.wasDown) { B.deaths++; B.wasDown = true; B.lastDeathT = S.time; const cnt = {}; for (const q of G.enemies) if (!q.dead && Math.hypot(q.x - P.x, q.y - P.y) < 600) cnt[q.type] = (cnt[q.type] || 0) + 1; L(`사망 (${B.deaths}회) 탄 ${JSON.stringify(S.inv.ammo)} 주변 ${JSON.stringify(cnt)} 피해원 ${JSON.stringify(B.dmgBy)}`); B.dmgBy = {}; } setMove(0, 0); INPUT.down = false; G.firing = false; return; }
+    if (B.wasDown || !B.fixed0) { B.fixed0 = 1; let n = 0; for (const it of S.inv.eq.w) if (it && it.fa) { if (it.dur < 60 || it.fa.dirt > 40) n++; it.dur = 100; it.fa.dirt = 0; it.fa.jam = null; } if (n) { B.freeFix = (B.freeFix || 0) + n; B.assist.push('부활 후 총기 무료 수리 ' + n + '자루'); L('부활 후 총기 수리 (비용 없음 가정)'); } }
     B.wasDown = false;
     B.hpLow = Math.min(B.hpLow, P.hp / G.ps.maxhp);
     if (P.hp < G.ps.maxhp * 0.45 && (B.healCd = (B.healCd || 0) - dt) <= 0) { B.healCd = 2.5; if (typeof useMed === 'function') useMed(); }
@@ -80,8 +82,8 @@
     let goal = mainGoal();
     // 탄약 보급: 손에 든 총 탄이 적고 고철이 있으면 요새로 가서 [탄약 보급] (요새 패널 버튼과 같은 buyAmmo)
     { const g = S.inv && handGun(); const pool = g ? (isFA(g) ? FA_CAL[FA_MODEL[g.b].cal].pool : (GUN[g.b] || {}).ammo) : null;
-      if (pool && (S.inv.ammo[pool] || 0) < 12 && S.scrap >= AMMO_BUY[pool] * 3 && !G.proDef) B.resup = pool;
-      if (B.resup) { const f = S.fortress; if (Math.hypot(P.x - f.x, P.y - f.y) < 320) { let n = 0; while ((S.inv.ammo[B.resup] || 0) < 90 && S.scrap >= AMMO_BUY[B.resup] && n < 12) { buyAmmo(B.resup); n++; } L(`요새 탄약 보급: ${B.resup} ${n}회 구매 → ${S.inv.ammo[B.resup]}`); B.resups = (B.resups || 0) + 1; B.resup = null; }
+      if (pool && (S.inv.ammo[pool] || 0) < 30 && S.scrap >= AMMO_BUY[pool] * 3 && !G.proDef) B.resup = pool;
+      if (B.resup) { const f = S.fortress; if (Math.hypot(P.x - f.x, P.y - f.y) < 320) { let n = 0; while ((S.inv.ammo[B.resup] || 0) < 300 && S.scrap >= AMMO_BUY[B.resup] + 50 && n < 40) { buyAmmo(B.resup); n++; } L(`요새 탄약 보급: ${B.resup} ${n}회 구매 → ${S.inv.ammo[B.resup]}`); B.resups = (B.resups || 0) + 1; B.resup = null; }
         else goal = { text: '탄약 보급 — 요새', x: f.x, y: f.y + 200 }; } }
     // 중계 장치 약화: 그 영토의 살아 있는 네스트를 목표로
     if (st.ch === 1 && goal && /군락 약화/.test(goal.text)) { let n = null, bd = Infinity; for (const k of RELAY_ORDER) { const R = RELAYS[k]; if (st.relays[k].st !== 'found') continue; for (const q of S.sectors[R.sector].nests) if (q.alive) { const d = d2(q.x, q.y, P.x, P.y); if (d < bd) { bd = d; n = q; } } } if (n) goal = { text: goal.text, x: n.x, y: n.y }; }
@@ -90,13 +92,14 @@
     const ok = goal && G.interact && !/요새 관리|시설 관리|거점 관리|매표|탑승|상점|입장|들어가/.test(G.interact.label || '') && Math.hypot(G.interact.x - goal.x, G.interact.y - goal.y) < 260;
     if (ok) { setMove(0, 0); if ((B.fCd = (B.fCd || 0) - dt) <= 0) { B.fCd = 0.8; if (B.lastF !== G.interact.label) L(`상호작용: ${G.interact.label || ''}`); B.lastF = G.interact.label; key('KeyF'); } return; }
     // 교전 (목표 상호작용이 먼저 · 네스트는 목표일 때만)
-    const wantNest = goal && /군락|네스트|수호자|처치|파괴/.test(goal.text);
+    const wantNest = goal && /군락|네스트|수호자|처치|파괴|격파/.test(goal.text);
     // 전투 목표 보조: 같은 전투 목표에 200초 넘게 막히면 목표 지점 근처의 네스트 · 수호자 · 보스 1개를 관리자 처치와 같은 hurtEnemy 로 쓰러뜨린다 (보고서에 횟수 기록)
     if (wantNest) { const key = st.ch + '/' + st.step + '/' + (st.arc ? st.arc.n + st.arc.step : '') + '/' + (st.final || ''); if (B.stallK !== key) { B.stallK = key; B.stallT = 0; } B.stallT += dt;
-      if (B.stallT > 200) { B.stallT = 120; let best = null, bd = 1e12; for (const q of G.enemies) { if (q.dead || !['nest', 'guardian', 'boss', 'queen', 'pylon', 'core'].includes(q.type) && !q.arcBoss && !q.boss) continue; const d = Math.min((q.x - goal.x) ** 2 + (q.y - goal.y) ** 2, (q.x - P.x) ** 2 + (q.y - P.y) ** 2); if (d < bd && d < 1600 * 1600) { bd = d; best = q; } }
+      if (B.stallT > 200) { B.stallT = 120; let best = null, bd = 1e12; const wantT = /군락|네스트/.test(goal.text) ? ['nest'] : ['guardian', 'boss', 'queen', 'pylon', 'core']; for (const q of G.enemies) { if (q.dead || !wantT.includes(q.type) && !(wantT.length > 1 && (q.arcBoss || q.boss))) continue; const d = Math.min((q.x - goal.x) ** 2 + (q.y - goal.y) ** 2, (q.x - P.x) ** 2 + (q.y - P.y) ** 2); if (d < bd && d < 1600 * 1600) { bd = d; best = q; } }
         if (!best) { const p2 = { x: goal.x, y: goal.y }; P.x = p2.x; P.y = p2.y + 300; L('전투 보조: 목표 근처로 이동'); }
         else { hurtEnemy(best, 1e9, 'phys', 'p', { sx: P.x, sy: P.y }); B.killAssist = (B.killAssist || 0) + 1; B.assist.push(`전투 목표 보조 처치: ${best.type} (${goal.text.slice(0, 30)})`); L(`전투 보조 처치: ${best.type}`); } } }
-    const e = (wantNest && !nearestEnemy(P.x, P.y, 140, q => q.type !== 'nest') && nearestEnemy(P.x, P.y, 650, q => q.type === 'nest')) || nearestEnemy(P.x, P.y, 420, q => q.type !== 'nest') || nearestEnemy(P.x, P.y, 640, q => wantNest || q.type !== 'nest'); // 목표가 군락이면 네스트 우선 (바짝 붙은 적만 먼저)
+    const farGoal = goal && Math.hypot(goal.x - P.x, goal.y - P.y) > 1500 && !nearestEnemy(P.x, P.y, 250, q => q.type !== 'nest');
+    const e = farGoal ? null : (wantNest && !nearestEnemy(P.x, P.y, 140, q => q.type !== 'nest') && nearestEnemy(P.x, P.y, 650, q => q.type === 'nest')) || nearestEnemy(P.x, P.y, 420, q => q.type !== 'nest') || nearestEnemy(P.x, P.y, 640, q => wantNest || q.type !== 'nest'); // 목표가 군락이면 네스트 우선 (바짝 붙은 적만 먼저)
     if (e && B.retreat > 0) { B.retreat -= dt; const ux = P.x - e.x, uy = P.y - e.y; setMove(ux, uy); if (B.retreat < 2 && (B.dashCd = (B.dashCd || 0) - dt) <= 0) { B.dashCd = 2; key('Space'); } const s = W2S(e.x, e.y); INPUT.mx = s.x; INPUT.my = s.y; INPUT.down = true; G.firing = true; return; }
     if (B.retreat > 0) B.retreat -= dt; else B.retreat = 0;
     if (e) {
