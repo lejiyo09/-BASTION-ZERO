@@ -553,7 +553,22 @@ function luDrawRoads(g, roads, snowAt) {
   const pass = (list, col, wd) => { for (const d of list) { g.strokeStyle = col(d); g.lineWidth = wd(d); g.beginPath(); g.moveTo(d.x1, d.y1); g.lineTo(d.x2, d.y2); g.stroke(); } };
   pass(dirt, d => sn.get(d) ? '#8c9094' : '#4e3e2a', d => d.w + 8);   // 흙길 가장자리
   pass(dirt, d => sn.get(d) ? '#a8acb0' : '#6e5a3e', d => d.w);
-  pass(paved, d => sn.get(d) ? '#8a9098' : '#6a665c', d => d.w + 22); // 보도
+  // 다리 (c2): 물 위를 지나는 포장도로 — 물 위 그림자 · 교각 · 콘크리트 상판 · 양쪽 난간
+  const wetAt = (x, y) => ATLAS.water(x, y), brOf = d => { if (d._br === undefined) { const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1), k = Math.max(2, Math.ceil(L / 120)); let w = 0; for (let j = 0; j <= k; j++) if (wetAt(d.x1 + (d.x2 - d.x1) * j / k, d.y1 + (d.y2 - d.y1) * j / k)) w++; d._br = w > 0 ? 1 : 0; } return d._br; };
+  const bridges = paved.filter(brOf);
+  if (bridges.length) {
+    g.lineCap = 'butt'; g.globalAlpha = 0.32; pass(bridges, () => '#06121c', d => d.w + 46); g.globalAlpha = 1; // 물 위 그림자는 아래 오프셋으로
+    g.save(); g.translate(16, 22); g.globalAlpha = 0.28; pass(bridges, () => '#041018', d => d.w + 40); g.restore(); g.globalAlpha = 1;
+    for (const d of bridges) { // 교각: 진행 방향으로 180 마다(전역 위상) 물 위에만, 상판 양옆으로 비죽 나오게
+      const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1); if (L < 1) continue; let ux = (d.x2 - d.x1) / L, uy = (d.y2 - d.y1) / L; const a = Math.atan2(uy, ux); let sx = ux, sy = uy; if (sx < -1e-6 || (Math.abs(sx) < 1e-6 && sy < 0)) { sx = -sx; sy = -sy; }
+      const u0 = d.x1 * sx + d.y1 * sy, dirS = ux * sx + uy * sy > 0 ? 1 : -1, P = 180;
+      for (let t = 0; t <= L; t += 4) { const u = u0 + dirS * t; if (((u % P) + P) % P >= 4) continue; const px = d.x1 + ux * t, py = d.y1 + uy * t; if (!wetAt(px, py)) continue;
+        g.save(); g.translate(px, py); g.rotate(a); g.globalAlpha = 0.4; g.fillStyle = '#041018'; g.fillRect(-14 + 10, -(d.w / 2 + 34) + 14, 28, d.w + 68);
+        g.globalAlpha = 1; g.fillStyle = '#5e5b55'; g.fillRect(-14, -(d.w / 2 + 34), 28, d.w + 68); g.fillStyle = '#8a867c'; g.fillRect(-14, -(d.w / 2 + 34), 28, 8); g.fillRect(-14, d.w / 2 + 26, 28, 8);
+        g.fillStyle = '#3a3834'; g.fillRect(8, -(d.w / 2 + 34), 6, d.w + 68); g.restore(); } }
+    pass(bridges, () => '#4a4842', d => d.w + 34); pass(bridges, () => '#8d8a82', d => d.w + 26); // 상판 테두리 · 연석
+    g.lineCap = 'round'; }
+  pass(paved, d => brOf(d) ? '#8d8a82' : sn.get(d) ? '#8a9098' : '#6a665c', d => d.w + 22); // 보도 (다리 위는 콘크리트 연석)
   pass(paved, () => '#26262a', d => d.w + 3);                        // 가장자리 선 (합친 바깥 테두리만 남는다)
   pass(paved, d => sn.get(d) ? '#5c6068' : '#3a3a3c', d => d.w - 3); // 포장면
   // 노면 표시 (대한민국 기준): 중앙선 노란색 — 고속도로 · 국도는 노란 겹실선, 골목은 노란 점선 / 차선 흰 점선 / 길가장자리 흰 실선
@@ -579,6 +594,16 @@ function luDrawRoads(g, roads, snowAt) {
   g.globalAlpha = 0.7; g.lineWidth = 4; g.beginPath(); mark(small, 0, 36, 66); g.stroke();                                           // 골목 노란 점선
   g.globalAlpha = 0.7; g.strokeStyle = '#e8e8e2'; g.lineWidth = 3; g.beginPath(); mark(hwy, d => d.w / 4 + 2, 40, 100); mark(hwy, d => -d.w / 4 - 2, 40, 100); g.stroke(); // 차선 흰 점선 (편도 2차로)
   g.globalAlpha = 0.6; g.lineWidth = 3; g.beginPath(); mark(big, d => d.w / 2 - 9, 0, 0); mark(big, d => -d.w / 2 + 9, 0, 0); g.stroke(); // 길가장자리 흰 실선
+  if (bridges.length) { // 다리 난간: 아래 그림자 · 철제 난간대 · 기둥(전역 위상 60 마다)
+    const ST = 40, wetMask = d => { if (d._bm) return d._bm; const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1), n = Math.max(1, Math.ceil(L / ST)), w = []; for (let j = 0; j <= n; j++) w.push(wetAt(d.x1 + (d.x2 - d.x1) * j / n, d.y1 + (d.y2 - d.y1) * j / n)); const m = w.map((_, j) => w.slice(Math.max(0, j - 4), j + 5).some(Boolean)); return (d._bm = m); }; // 물 위 + 양끝 160 (교대) 에만 난간
+    const rail = (o) => { for (const d of bridges) { const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1); if (L < 1) continue; const ux = (d.x2 - d.x1) / L, uy = (d.y2 - d.y1) / L, nx = -uy * o(d), ny = ux * o(d), m = wetMask(d), n = m.length - 1;
+      for (let j = 0; j < n; j++) if (m[j] && m[j + 1]) { const t0 = L * j / n, t1 = L * (j + 1) / n; g.moveTo(d.x1 + ux * t0 + nx, d.y1 + uy * t0 + ny); g.lineTo(d.x1 + ux * t1 + nx, d.y1 + uy * t1 + ny); } } };
+    const sides = [d => d.w / 2 + 12, d => -d.w / 2 - 12];
+    g.globalAlpha = 0.45; g.strokeStyle = '#000'; g.lineWidth = 9; g.beginPath(); for (const o of sides) rail(d => o(d) + 3); g.stroke();
+    g.globalAlpha = 1; g.strokeStyle = '#3c4046'; g.lineWidth = 7; g.beginPath(); for (const o of sides) rail(o); g.stroke();
+    g.strokeStyle = '#b8bcc0'; g.lineWidth = 3; g.beginPath(); for (const o of sides) rail(o); g.stroke();
+    g.fillStyle = '#2a2d32'; for (const d of bridges) { const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1); if (L < 1) continue; const ux = (d.x2 - d.x1) / L, uy = (d.y2 - d.y1) / L; let sx = ux, sy = uy; if (sx < -1e-6 || (Math.abs(sx) < 1e-6 && sy < 0)) { sx = -sx; sy = -sy; } const u0 = d.x1 * sx + d.y1 * sy, dirS = ux * sx + uy * sy > 0 ? 1 : -1;
+      const m = wetMask(d), n = m.length - 1; for (let t = 0; t <= L; t += 3) { const u = u0 + dirS * t; if (((u % 60) + 60) % 60 >= 3 || !m[Math.round(t / L * n)]) continue; for (const o of sides) { const v = o(d); g.fillRect(d.x1 + ux * t - uy * v - 4, d.y1 + uy * t + ux * v - 4, 8, 8); } } } }
   g.restore();
 }
 function luDraw(g, d, snow) {

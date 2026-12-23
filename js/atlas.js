@@ -373,10 +373,20 @@ const ATLAS = (() => {
     // 곡선: m 에서 n 으로 들어온 뒤 가장 곧게 이어지는 다음 점 (종점이면 같은 방향의 가상 점)
     const beyond = (m, n) => { if (n.nb.size === 1) return { x: 2 * n.x - m.x, y: 2 * n.y - m.y }; let best = null, bv = -2; const ux = n.x - m.x, uy = n.y - m.y, ul = Math.hypot(ux, uy) || 1; for (const k of n.nb) { if (k === m) continue; const vx = k.x - n.x, vy = k.y - n.y, v = (ux * vx + uy * vy) / (ul * (Math.hypot(vx, vy) || 1)); if (v > bv) { bv = v; best = k; } } return best || { x: 2 * n.x - m.x, y: 2 * n.y - m.y }; };
     const crv = new Map(), ekey = (a, b) => a.ci < b.ci ? a.ci + ':' + b.ci : b.ci + ':' + a.ci;
-    const curve = (a, b) => { // a → b 곡선 점 (양 끝 포함), 구심 캣멀-롬
-      const k = ekey(a, b); let c = crv.get(k); if (!c) { const [p, q] = a.ci < b.ci ? [a, b] : [b, a], P0 = beyond(q, p), P3 = beyond(p, q), Ps = [P0, p, q, P3].map(z => [z.x, z.y]);
+    // 분기점 (c3): 차수 3 이상 노드에서 가장 곧게 이어지는 두 이웃 = 본선, 나머지 = 분기. 분기선은 본선 방향으로 접해서 출발해 길게 벌어진다 (실제 분기기처럼)
+    const trunkOf = new Map(), jTan = (n, q) => { if (n.nb.size < 3) return null; let t = trunkOf.get(n); if (!t) { const nb = [...n.nb]; let bv = 2, pr = null; for (let i = 0; i < nb.length; i++) for (let j = i + 1; j < nb.length; j++) { const ax = nb[i].x - n.x, ay = nb[i].y - n.y, bx = nb[j].x - n.x, by = nb[j].y - n.y, c = (ax * bx + ay * by) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1)); if (c < bv) { bv = c; pr = [nb[i], nb[j]]; } } const dx = pr[1].x - pr[0].x, dy = pr[1].y - pr[0].y, l = Math.hypot(dx, dy) || 1; t = { pr, tx: dx / l, ty: dy / l }; trunkOf.set(n, t); }
+      if (t.pr.includes(q)) return null; const sg = (q.x - n.x) * t.tx + (q.y - n.y) * t.ty >= 0 ? 1 : -1; return [t.tx * sg, t.ty * sg]; };
+    const curve = (a, b) => { // a → b 곡선 점 (양 끝 포함), 구심 캣멀-롬 (분기선은 접선을 맞춘 베지에)
+      const k = ekey(a, b); let c = crv.get(k);
+      if (!c) { const [p, q] = a.ci < b.ci ? [a, b] : [b, a], Tp = jTan(p, q), Tq = jTan(q, p);
+        if (Tp || Tq) { const L = Math.hypot(q.x - p.x, q.y - p.y), P0 = beyond(q, p), P3 = beyond(p, q), nrm = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+          const tp = Tp || nrm(q.x - P0.x, q.y - P0.y), tq = Tq ? [-Tq[0], -Tq[1]] : nrm(P3.x - p.x, P3.y - p.y), lp = L * (Tp ? 0.5 : 0.33), lq = L * (Tq ? 0.5 : 0.33);
+          const C1 = [p.x + tp[0] * lp, p.y + tp[1] * lp], C2 = [q.x - tq[0] * lq, q.y - tq[1] * lq], n = Math.max(4, Math.ceil(L / 160)); c = [[p.x, p.y]];
+          for (let j = 1; j < n; j++) { const t = j / n, u = 1 - t; c.push([u * u * u * p.x + 3 * u * u * t * C1[0] + 3 * u * t * t * C2[0] + t * t * t * q.x, u * u * u * p.y + 3 * u * u * t * C1[1] + 3 * u * t * t * C2[1] + t * t * t * q.y]); }
+          c.push([q.x, q.y]); crv.set(k, c); return a.ci < b.ci ? c : c.slice().reverse(); } }
+      if (!c) { const [p, q] = a.ci < b.ci ? [a, b] : [b, a], P0 = beyond(q, p), P3 = beyond(p, q), Ps = [P0, p, q, P3].map(z => [z.x, z.y]);
         const tj = (u, v) => Math.pow(Math.hypot(v[0] - u[0], v[1] - u[1]) || 1e-3, 0.5), t0 = 0, t1 = t0 + tj(Ps[0], Ps[1]), t2 = t1 + tj(Ps[1], Ps[2]), t3 = t2 + tj(Ps[2], Ps[3]);
-        const L = Math.hypot(q.x - p.x, q.y - p.y), n = Math.max(2, Math.ceil(L / 650)); c = [[p.x, p.y]];
+        const L = Math.hypot(q.x - p.x, q.y - p.y), n = Math.max(2, Math.ceil(L / 300)); c = [[p.x, p.y]];
         for (let j = 1; j < n; j++) { const t = t1 + (t2 - t1) * j / n, mix = (A, B, ta, tb) => [A[0] * (tb - t) / (tb - ta) + B[0] * (t - ta) / (tb - ta), A[1] * (tb - t) / (tb - ta) + B[1] * (t - ta) / (tb - ta)];
           const A1 = mix(Ps[0], Ps[1], t0, t1), A2 = mix(Ps[1], Ps[2], t1, t2), A3 = mix(Ps[2], Ps[3], t2, t3), B1 = mix(A1, A2, t0, t2), B2 = mix(A2, A3, t1, t3); c.push(mix(B1, B2, t1, t2)); }
         c.push([q.x, q.y]); crv.set(k, c); }

@@ -7,5 +7,5 @@ const { chromium } = require('playwright');
     for (const st of railStations()) { if (st.city || !st.bld) continue; const q = luHwNearest(st.bld.x, st.bld.y, 1200); if (q) { sf = [st.x, st.y]; break; } }
     return { br, sf }; });
   console.log(JSON.stringify(spots));
-  for (const [k, v] of Object.entries(spots)) { if (!v) continue; const walk = await p.evaluate(([x, y]) => { const P = S.player; P.x = x; P.y = y; G.cam.x = x; G.cam.y = y; G.camZoomOverride = 0.3; for (const e of G.enemies) e.dead = true; return civOnDeck(x, y); }, v); await p.waitForTimeout(3500); console.log(k, 'walk', walk); await p.screenshot({ path: '/tmp/claude-0/s/478473098749/scratchpad/tr/m/c_' + k + '.png' }); }
+  for (const [k, v] of Object.entries(spots)) { if (!v) continue; const walk = await p.evaluate(([x, y, Z]) => { const P = S.player; P.x = x; P.y = y; G.cam.x = x; G.cam.y = y; G.camZoomOverride = Z; for (const e of G.enemies) e.dead = true; return civOnDeck(x, y); }, [...v, +(process.env.Z || 0.3)]); await p.waitForTimeout(3500); console.log(k, 'walk', walk); await p.screenshot({ path: '/tmp/claude-0/s/478473098749/scratchpad/tr/m/c_' + k + '.png' }); }
   console.log(errs.slice(0, 3)); await b.close(); })();

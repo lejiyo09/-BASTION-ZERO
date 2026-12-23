@@ -597,7 +597,7 @@ function railTripBuy(fromId, toId) {
   logEvent(`승차권: ${railStName(fromId)} → ${railStName(toId)} (${plan.legs.length > 1 ? '환승 ' + (plan.legs.length - 1) + '회' : '직통'} · 고철 ${fare})`, 'info'); SFX.play('build');
 }
 function railTripCancel() { if (!S.civ.trip) return; S.civ.trip = null; G.tripWait = 0; if (G.ride) G.ride.trip = 0; notify('승차권을 취소했다 (운임은 돌려받지 못한다).', 'info'); }
-const RAIL_NET_VER = 2; // 철도망 판 (c2: 한국식 선로 재배치 — 중간역 @w 번호가 바뀜)
+const RAIL_NET_VER = 3; // 철도망 판 (c2: 한국식 선로 재배치, c3: 분기기 곡선 — 중간역 @w 번호 · 위치가 바뀜)
 function railTripLegInfo(g) { const L = tripLine(g.line); if (!L) return null; return { L, sea: tripIsSea(L), fi: L.stops.findIndex(s => s.id === g.from), ti: L.stops.findIndex(s => s.id === g.to) }; }
 // 다음 맞는 방향 열차가 출발역에 설 때까지 남은 시간 (시간표를 앞으로 굴려 찾는다)
 function railTripNextWait(g) {
