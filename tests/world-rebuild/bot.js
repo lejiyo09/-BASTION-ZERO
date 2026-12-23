@@ -92,10 +92,10 @@
     const ok = goal && G.interact && !/요새 관리|시설 관리|거점 관리|매표|탑승|상점|입장|들어가/.test(G.interact.label || '') && Math.hypot(G.interact.x - goal.x, G.interact.y - goal.y) < 260;
     if (ok) { setMove(0, 0); if ((B.fCd = (B.fCd || 0) - dt) <= 0) { B.fCd = 0.8; if (B.lastF !== G.interact.label) L(`상호작용: ${G.interact.label || ''}`); B.lastF = G.interact.label; key('KeyF'); } return; }
     // 교전 (목표 상호작용이 먼저 · 네스트는 목표일 때만)
-    const wantNest = goal && /군락|네스트|수호자|처치|파괴|격파/.test(goal.text);
+    const wantNest = goal && /군락|네스트|수호자|처치|파괴|격파|증폭기|정지|방어망|본체|ORPHEUS/.test(goal.text);
     // 전투 목표 보조: 같은 전투 목표에 200초 넘게 막히면 목표 지점 근처의 네스트 · 수호자 · 보스 1개를 관리자 처치와 같은 hurtEnemy 로 쓰러뜨린다 (보고서에 횟수 기록)
     if (wantNest) { const key = st.ch + '/' + st.step + '/' + (st.arc ? st.arc.n + st.arc.step : '') + '/' + (st.final || ''); if (B.stallK !== key) { B.stallK = key; B.stallT = 0; } B.stallT += dt;
-      if (B.stallT > 200) { B.stallT = 120; let best = null, bd = 1e12; const wantT = /군락|네스트/.test(goal.text) ? ['nest'] : ['guardian', 'boss', 'queen', 'pylon', 'core']; for (const q of G.enemies) { if (q.dead || !wantT.includes(q.type) && !(wantT.length > 1 && (q.arcBoss || q.boss))) continue; const d = Math.min((q.x - goal.x) ** 2 + (q.y - goal.y) ** 2, (q.x - P.x) ** 2 + (q.y - P.y) ** 2); if (d < bd && d < 1600 * 1600) { bd = d; best = q; } }
+      if (B.stallT > 200) { B.stallT = 120; let best = null, bd = 1e12; const wantT = /군락|네스트/.test(goal.text) && !/증폭기/.test(goal.text) ? ['nest'] : ['guardian', 'boss', 'queen', 'pylon', 'core']; for (const q of G.enemies) { if (q.dead || !wantT.includes(q.type) && !(wantT.length > 1 && (q.arcBoss || q.boss))) continue; const d = Math.min((q.x - goal.x) ** 2 + (q.y - goal.y) ** 2, (q.x - P.x) ** 2 + (q.y - P.y) ** 2); if (d < bd && d < 1600 * 1600) { bd = d; best = q; } }
         if (!best) { const p2 = { x: goal.x, y: goal.y }; P.x = p2.x; P.y = p2.y + 300; L('전투 보조: 목표 근처로 이동'); }
         else { hurtEnemy(best, 1e9, 'phys', 'p', { sx: P.x, sy: P.y }); B.killAssist = (B.killAssist || 0) + 1; B.assist.push(`전투 목표 보조 처치: ${best.type} (${goal.text.slice(0, 30)})`); L(`전투 보조 처치: ${best.type}`); } } }
     const farGoal = goal && Math.hypot(goal.x - P.x, goal.y - P.y) > 1500 && !nearestEnemy(P.x, P.y, 250, q => q.type !== 'nest');
