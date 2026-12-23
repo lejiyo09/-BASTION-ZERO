@@ -8,6 +8,7 @@
 
 const BEACON_R = 320, BEACON_LINK = 700, BEACON_UP_COST = 200;
 const BMODE = { defend: '위치 방어', zone: '공격 구역' };
+function bcR(bc) { return bc.radius * (PK('isles') ? 1.12 : 1); } // 등대 신호망 특전
 function baseBeacons(b) { b.beacons = b.beacons || []; b.bslots = b.bslots || 1; return b.beacons; }
 function allBaseBeacons() { const a = []; for (const b of allBases()) for (const bc of baseBeacons(b)) a.push(bc); return a; }
 function beaconById(id) { for (const b of allBases(true)) for (const bc of (b.beacons || [])) if (bc.beaconId === id) return bc; return null; }
@@ -17,20 +18,20 @@ function beaconName(bc) { const b = beaconBase(bc); return `${b ? baseName(b) : 
 function linkedBeacon(s) {
   if (G._blv !== G.t) { G._blv = G.t; G._bl = new Map(); for (const b of allBases()) for (const bc of (b.beacons || [])) if (bc.active && !(bc.jamT > 0)) for (const id of bc.assignedTurretIds) G._bl.set(id, bc); }
   const bc = G._bl.get(s.id); if (!bc) return null;
-  bc.name = beaconName(bc); bc.r = bc.radius;
+  bc.name = beaconName(bc); bc.r = bcR(bc);
   return bc;
 }
 // turretTarget 보조: 집중 표적 · 공격 구역 · 위치 방어
 function beaconMarkFor(s, range, air) {
   const bc = linkedBeacon(s); if (!bc || !bc._mark) return null;
   const m = bc._mark;
-  if (m.dead || d2(m.x, m.y, bc.x, bc.y) > (bc.radius + 600) ** 2) { bc._mark = null; bc.markedTargetId = null; return null; }
+  if (m.dead || d2(m.x, m.y, bc.x, bc.y) > (bcR(bc) + 600) ** 2) { bc._mark = null; bc.markedTargetId = null; return null; }
   if (m.under || (m.air && !air) || d2(s.x, s.y, m.x, m.y) > (range + m.r) ** 2) return null;
   return m;
 }
 function beaconScore(s, e, score) {
   const bc = linkedBeacon(s); if (!bc) return score;
-  const inside = d2(e.x, e.y, bc.x, bc.y) < bc.radius * bc.radius;
+  const inside = d2(e.x, e.y, bc.x, bc.y) < bcR(bc) * bcR(bc);
   if (bc.mode === 'zone' && !inside) return null;      // 공격 구역 밖: 사격 금지
   return inside ? score - 1e7 : score;
 }
@@ -66,7 +67,7 @@ function placeBaseBeacon(x, y) {
     for (const s of S.structs) if (!s.wreck && isTurret(s) && !taken.has(s.id) && d2(s.x, s.y, x, y) < BEACON_LINK * BEACON_LINK) bc.assignedTurretIds.push(s.id);
   }
   G.beaconPlace = null; G._blv = -1;
-  addFx('ring', x, y, bc.radius, '#9cffb0'); SFX.play('build');
+  addFx('ring', x, y, bcR(bc), '#9cffb0'); SFX.play('build');
   notify(`${beaconName(bc)} ${pl.beaconId ? '이동' : '설치'} — 연결 포탑 ${bc.assignedTurretIds.length}기`, 'good');
   saveGame(true);
   openPanel('beacon', bc.beaconId);
@@ -94,7 +95,7 @@ function drawBaseBeacons(c, v) {
     if (bc.x < v.x0 - bc.radius || bc.x > v.x1 + bc.radius || bc.y < v.y0 - bc.radius || bc.y > v.y1 + bc.radius) continue;
     const on = bc.active && !(bc.jamT > 0), col = !on ? '#888' : bc.mode === 'zone' ? '#ffb347' : '#9cffb0', focus = bc === sel || bc === sLink;
     c.strokeStyle = on ? hexA(col, focus ? 0.7 : 0.28) : 'rgba(140,140,140,0.25)'; c.lineWidth = focus ? 2.5 : 1.5; c.setLineDash(bc.mode === 'zone' ? [4, 6] : [14, 10]); c.lineDashOffset = -G.t * 20;
-    c.beginPath(); c.arc(bc.x, bc.y, bc.radius, 0, TAU); c.stroke(); c.setLineDash([]); c.lineDashOffset = 0;
+    c.beginPath(); c.arc(bc.x, bc.y, bcR(bc), 0, TAU); c.stroke(); c.setLineDash([]); c.lineDashOffset = 0;
     // 비콘 기둥
     c.fillStyle = '#2a2f33'; c.fillRect(bc.x - 4, bc.y - 30, 8, 30); c.fillStyle = '#1a1d20'; c.beginPath(); c.ellipse(bc.x, bc.y, 12, 6, 0, 0, TAU); c.fill();
     c.globalCompositeOperation = 'lighter'; glow(c, bc.x, bc.y - 32, 12 + Math.sin(G.t * 5) * 3, hexA(col, on ? 0.8 : 0.3)); c.globalCompositeOperation = 'source-over';
@@ -133,7 +134,7 @@ function beaconPanelHtml(bc) {
   <div class="row"><span>비콘 ID</span><b>${bc.beaconId}</b></div>
   <div class="row"><span>소속 거점</span><b>${b ? esc(baseName(b)) : '-'}</b></div>
   <div class="row"><span>상태</span><b>${!bc.active ? '정지' : bc.jamT > 0 ? '교란 ' + Math.ceil(bc.jamT) + '초' : '가동'}</b></div>
-  <div class="row"><span>반경</span><b>${bc.radius}</b></div>
+  <div class="row"><span>반경</span><b>${Math.round(bcR(bc))}</b></div>
   <div class="row"><span>연결 포탑</span><b>${bc.assignedTurretIds.length}기</b></div>
   <div class="row"><span>집중 사격</span><b>${m ? ENEMIES[m.type].name + (m.elite ? ' (정예)' : '') : '없음 — 적을 우클릭해 지정'}</b></div>
   <h4>운용 방식</h4><div class="acts">${Object.keys(BMODE).map(k => `<button data-act="bcmode" data-v="${k}" ${bc.mode === k ? 'disabled' : ''}>${BMODE[k]}<em>${k === 'defend' ? '반경 안의 적을 최우선으로 사격' : '반경 밖의 적은 사격하지 않는다 (매복 · 화력 집중)'}</em></button>`).join('')}
@@ -168,7 +169,7 @@ function beaconAct(act, v) {
   else if (act === 'bclinkall') { for (const s of S.structs) if (!s.wreck && isTurret(s) && d2(s.x, s.y, bc.x, bc.y) < BEACON_LINK * BEACON_LINK && !bc.assignedTurretIds.includes(s.id)) beaconLinkTurret(s, bc); }
   else if (act === 'bcunlink') bc.assignedTurretIds = [];
   else if (act === 'bcunmark') { bc._mark = null; bc.markedTargetId = null; }
-  else if (act === 'bcauto') { let best = null; for (const e of queryEnemies(bc.x, bc.y, bc.radius + 200, G.tmp3)) if (!e.dead && !e.under && (!best || e.hp > best.hp)) best = e; if (best) beaconMark(bc, best); else notify('비콘 반경 근처에 적이 없다.', 'info'); }
+  else if (act === 'bcauto') { let best = null; for (const e of queryEnemies(bc.x, bc.y, bcR(bc) + 200, G.tmp3)) if (!e.dead && !e.under && (!best || e.hp > best.hp)) best = e; if (best) beaconMark(bc, best); else notify('비콘 반경 근처에 적이 없다.', 'info'); }
   else if (act === 'bcmove') { startBeaconPlace(bc.baseId, bc.beaconId); return true; }
   else if (act === 'bcact') bc.active = !bc.active;
   else if (act === 'bcdel') { const b = beaconBase(bc); if (b) b.beacons = b.beacons.filter(x => x !== bc); closePanel(); G._blv = -1; saveGame(true); return true; }
@@ -180,6 +181,6 @@ function beaconRight(w) {
   const p = G.panel; if (!p || p.kind !== 'beacon') return false;
   const bc = beaconById(p.data); if (!bc) return false;
   const e = enemyAt(w.x, w.y); if (!e) return false;
-  if (d2(e.x, e.y, bc.x, bc.y) > (bc.radius + 600) ** 2) { notify('비콘에서 너무 먼 적이다.', 'warn'); return true; }
+  if (d2(e.x, e.y, bc.x, bc.y) > (bcR(bc) + 600) ** 2) { notify('비콘에서 너무 먼 적이다.', 'warn'); return true; }
   beaconMark(bc, e); renderPanel(); return true;
 }

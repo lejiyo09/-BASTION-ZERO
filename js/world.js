@@ -101,7 +101,7 @@ function structMaxHp(s) {
   let h = d.hp * (1 + 0.35 * (s.lv - 1)) * (G.ps ? G.ps.shp : 1);
   if (s.mod === 'reinforce') h *= 2;
   if (s.home !== 'f' && typeof terrHpMul === 'function') h *= terrHpMul(s);
-  if (d.cat === 'wall') h *= (1 + 0.2 * (S.fortress.up.wallwork || 0) + 0.1 * (S.fortress.up.command || 0)) * (RS('wallres') ? 1.25 : 1);
+  if (d.cat === 'wall') h *= (1 + 0.2 * (S.fortress.up.wallwork || 0) + 0.1 * (S.fortress.up.command || 0)) * (RS('wallres') ? 1.25 : 1) * (PK('highland') ? 1.1 : 1);
   return h;
 }
 
@@ -545,11 +545,11 @@ function fogWinRedraw() {
   }
 }
 function fogCanvas() { if (!G.fogWin) fogWinRedraw(); return G.fogWin; }
-function scanRadius() { return (900 + 250 * ((S.story && S.story.scan) || 0)) * (RS('deepscan') ? 1.5 : 1); }
+function scanRadius() { return (900 + 250 * ((S.story && S.story.scan) || 0)) * (RS('deepscan') ? 1.5 : 1) * regScanMul(); }
 function updateFog(dt) {
   G.fogT = (G.fogT || 0) - dt; if (G.fogT > 0) return; G.fogT = 0.3;
   const P = S.player;
-  if (!G.ib && !G.up) revealCircle(P.x, P.y, 650);
+  if (!G.ib && !G.up) revealCircle(P.x, P.y, PK('westcity') ? 715 : 650);
   if (S.story && S.story.flags.scanner) revealCircle(S.fortress.x, S.fortress.y, scanRadius());
   for (const s of S.sectors) if (s.outpost && s.outpost.state === 'active') revealCircle(s.outpost.x, s.outpost.y, 600);
   // 랜드마크·터널 발견
@@ -875,7 +875,7 @@ function worldTick() {
       // 자연 증가는 [기본 위협 + 10 + 진행 단계 × 8] 까지만. 그 위는 사망 · 대이동 · 거점 함락 같은 사건으로만 오르고, 천천히 상한으로 돌아온다.
       const top = S.story.ending === 'A' || S.story.final === 'A' ? 60 : S.story.final === 'D' ? 80 : 100;
       const ceil = Math.min(top, threatCeil(s, i));
-      if (s.threat < ceil) s.threat = Math.min(ceil, s.threat + (0.12 * alive + 0.02) * growth);
+      if (s.threat < ceil) s.threat = Math.min(ceil, s.threat + (0.12 * alive + 0.02) * growth * regGrowth(i));
       else if (s.threat > ceil) s.threat = Math.max(ceil, s.threat - 0.3);
     }
     else if (s.owner === 'player' && s.outpost && s.outpost.state === 'active') s.threat = Math.max(3, s.threat - 0.4);
@@ -947,7 +947,7 @@ function updateRaids(dt) {
   }
   if (S.shieldT > 0) { S.shieldT -= dt; if (!G.raid) { if (S.raidT < RAID_WARN + 30) S.raidT = RAID_WARN + 30; return; } } // 차폐 프로토콜: 새 습격 없음
   S.raidT -= dt;
-  if (!G.raid && S.raidT <= RAID_WARN) {
+  if (!G.raid && S.raidT <= regRaidWarn()) {
     if (S.raidT < 45) S.raidT = 45; // 불러온 직후 등: 최소 경고 시간
     const ts = raidTargets(); const ws = {}; ts.forEach((t, i) => ws[i] = t.w);
     const tg = ts[+wpick(ws)];
@@ -1153,7 +1153,7 @@ function updateFortress(dt) {
   const f = S.fortress;
   if (f.carrier) return; // 캐리어 위 (bastion.js carrierTick 이 위치를 정한다)
   if (f.route.length) {
-    const sp = fortMarchMul() * 48 * (onRoad(f.x, f.y) ? 1.3 : 1) * (1 + 0.35 * (f.up.engine || 0)) * (f.crippled > 0 ? 0.5 : 1) * (RS('fortdrive') ? 1.3 : 1);
+    const sp = fortMarchMul() * 48 * (onRoad(f.x, f.y) ? 1.3 : 1) * (1 + 0.35 * (f.up.engine || 0)) * (f.crippled > 0 ? 0.5 : 1) * (RS('fortdrive') ? 1.3 : 1) * (PK('arctic') ? 1.08 : 1);
     const t = f.route[0], dx = t.x - f.x, dy = t.y - f.y, l = Math.hypot(dx, dy);
     if (l < 6) { f.route.shift(); if (!f.route.length) { f.tx = f.ty = null; f.march = false; notify(`요새가 ${SECTORS[sectorAt(f.x, f.y)].name}에 정박했다.`, 'good'); G.navDirty = true; storyHook('fortArrive', sectorAt(f.x, f.y)); saveGame(true); } }
     else {

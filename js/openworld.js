@@ -54,7 +54,7 @@ function genOpenSector(i, m) {
   if (m.sea) return { owner: 'sea', threat: 0, nests: [], outpost: null, caches: [], survivor: null, site: { x: c.x, y: c.y }, seen: false, cleared: true };
   const rng = mulberry32(((S ? S.seed : 1) ^ Math.imul(100000 + i, 0x9e3779b1)) >>> 0);
   const ok = (x, y, pad) => !ATLAS.water(x, y) && !ATLAS.water(x + pad, y) && !ATLAS.water(x - pad, y) && !ATLAS.water(x, y + pad) && !ATLAS.water(x, y - pad) && !cityNear(x, y, 500) && !owOnRail(x, y, 260) && !(typeof luBlocked === 'function' && luBlocked(i, x, y, pad + 60));
-  const s = { owner: m.owner, threat: m.threat, nests: [], outpost: null, caches: [], survivor: null, site: null, seen: false, cleared: m.owner !== 'enemy' };
+  const s = { owner: m.owner, threat: Math.max(Math.min(m.threat, 4), m.threat - regCalmed(i)), nests: [], outpost: null, caches: [], survivor: null, site: null, seen: false, cleared: m.owner !== 'enemy' };
   const spot = (minD) => {
     for (let k = 0; k < 60; k++) {
       const p = { x: o.x + 260 + rng() * (SECT - 520), y: o.y + 260 + rng() * (SECT - 520) };
@@ -129,6 +129,7 @@ function owLoad(i) {
   for (const st of S.structs) if (st.home !== 'f' && st.x >= o.x - 100 && st.x < o.x + SECT + 100 && st.y >= o.y - 100 && st.y < o.y + SECT + 100) avoid(st.x, st.y, 60);
   if (S.bases) for (const b of S.bases) if (b.sec === i) avoid(b.x, b.y, 220);
   const f = S.fortress; if (Math.abs(f.x - o.x - SECT / 2) < SECT && Math.abs(f.y - o.y - SECT / 2) < SECT) avoid(f.x, f.y, 300);
+  if (typeof regAvoid === 'function') regAvoid(i, avoid); // 지역 이야기의 현장 자리
   const pq = [];
   const fits = (x, y, r, pad) => {
     if (x < o.x + 40 || y < o.y + 40 || x > o.x + SECT - 40 || y > o.y + SECT - 40) return false;

@@ -79,6 +79,7 @@ Object.assign(RESEARCH, {
   x_reso:    { field: 'abyss', name: '공명 동조',        tier: 2, cost: { crystal: 6, bio: 2 }, rp: 110, need: ['x_ecology'], desc: '모든 번개 연쇄 +1 (플레이어·전격탑)' },
   x_nest:    { field: 'abyss', name: '군락 해부학',      tier: 2, cost: { bio: 6, alloy: 2 }, rp: 110, need: ['x_ecology'], desc: '군락·수호자에게 피해 +30%, 군락 파괴 시 고대 부품 +1' },
   x_ancient: { field: 'abyss', name: '고대 기술 해독',   tier: 3, cost: { crystal: 6, bio: 4, parts: 2 }, rp: 180, need: ['x_nest'], bp: ['tmod:t_ap', 'tmod:t_cryo', 'arm:adaptive'], desc: '설계 등록: 포탑 모듈 철갑 장전기 · 냉각 탄두, 프로토타입 적응형 장갑' },
+  x_perk4:   { field: 'abyss', name: '지역 기술 통합',   tier: 3, cost: { alloy: 10, crystal: 8, parts: 2 }, rp: 180, gate: () => regDone() >= 4, gateText: '지역 공략 4곳 완료', desc: '지역 특전 장착 슬롯 +1 (3 → 4)' },
   // 연구소 발전
   lab2:      { field: 'lab', name: '연구소 확장 I',      tier: 1, cost: { alloy: 5, crystal: 3 }, rp: 70, desc: '동시 연구 슬롯 2개, 모든 연구소 Lv2 (속도 +30%) · 연구소 특화(집중/기록) 개방' },
   lab3:      { field: 'lab', name: '연구소 확장 II',     tier: 2, cost: { alloy: 8, crystal: 6, bio: 4 }, rp: 160, need: ['lab2'], desc: '모든 연구소 Lv3 (속도 +60%), 연구원 효율 +50%, 분야 전공 장비 보너스 +25%→+40%' },

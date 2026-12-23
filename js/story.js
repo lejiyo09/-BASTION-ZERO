@@ -161,6 +161,7 @@ function regionalGoals() {
       const d = d2(p.x, p.y, P.x, P.y); if (d < bd) { bd = d; best = { tag: 'LOCAL', text: `${ls.name} (${ls.recs.filter((_, k) => S.story.got[ls.id + ':' + k]).length}/3) — 기록 장치`, x: p.x, y: p.y }; }
     }
   }
+  const rg = regGoal(); if (rg && (!best || d2(rg.x, rg.y, P.x, P.y) < bd)) best = rg;
   if (best) out.push(best);
   return out.slice(0, 2);
 }
@@ -237,6 +238,7 @@ function updateStory(dt) {
     if (G.coreSpawned && d2(P.x, P.y, CORE_C.x, CORE_C.y) > 2600 * 2600) despawnCore();
   }
   if (st.ch >= 3) arcUpdate(dt);
+  regTick(dt);
   st.leapT = Math.max(0, (st.leapT || 0) - dt);
   updateRadio(dt);
 }
@@ -246,7 +248,7 @@ function storyInteracts(cand) {
   const st = S.story, f = S.fortress;
   if (st.ch === 0 && st.step === 'power') cand(f.x - FORT_HW - 30, f.y + 40, 90, '[F] 동력실 복구 (유지)', () => startChannel(2.5, '동력실 복구 중…', () => { st.flags.power = true; SFX.play('level'); advancePrologue('arm'); }), true);
   if (st.ch === 0 && st.step === 'scanner') { const p = poiOf('scanner'); cand(p.x, p.y, 90, '[F] 스캐너 부품 회수 (유지)', () => startChannel(2, '스캐너 부품 분리 중…', () => { st.flags.scanner = true; SFX.play('level'); advancePrologue('signal'); }), true); }
-  proInteracts(cand);
+  proInteracts(cand); regInteracts(cand);
   if (st.ch >= 3) arcInteracts(cand);
   if (st.ch === 1) for (const k of RELAY_ORDER) {
     const r = st.relays[k], p = poiOf('relay', k);
@@ -491,7 +493,7 @@ function choiceKey(c) {
   const m = /^엔딩 ([ABC])/.exec(c.text); return m ? 'ending:' + m[1] : null;
 }
 function choiceHtml(c, tm) {
-  const I = CHOICE_INFO[choiceKey(c)];
+  const I = CHOICE_INFO[choiceKey(c)] || regChoiceInfo(c.key);
   if (!I) return `<div class="jent"><time>${tm(c.t)}</time><p>${esc(c.text)}</p></div>`;
   return `<div class="jent jchoice"><time>${tm(c.t)}</time><b>${esc(I.title)}</b> <small>${esc(I.who)}</small>
     <p><b class="jl">전개</b> ${esc(I.story)}</p>
@@ -513,7 +515,7 @@ function renderJournal() {
     h += `<div class="jrel">${RELAY_ORDER.map(k => { const r = st.relays[k]; return `<span class="${r.st}">${RELAYS[k].name} · ${{ unknown: '미발견', found: '발견', weak: '군락 약화', guardian: '수호자 교전', ready: '가동 대기', done: '복구 완료' }[r.st]}</span>`; }).join('')}</div>`;
     h += J.main.slice().reverse().map(e => `<div class="jent"><time>${tm(e.t)}</time><b>${esc(e.title)}</b><p>${esc(e.text)}</p></div>`).join('');
   } else if (G.jTab === 'local') {
-    h += LOCAL_STORIES.map(ls => { const n = ls.recs.filter((_, j) => st.got[ls.id + ':' + j]).length;
+    h += regJournalHtml() + LOCAL_STORIES.map(ls => { const n = ls.recs.filter((_, j) => st.got[ls.id + ':' + j]).length;
       return `<div class="jent"><b>${esc(ls.name)}</b> <small>${st.localDone[ls.id] ? '완결' : n + '/3'}</small><p>보상: ${esc(ls.reward)}</p>${ls.recs.map((r, j) => st.got[ls.id + ':' + j] ? `<p class="q">「${esc(r.title)}」 ${esc(r.text)}</p>` : `<p class="unk">??? — ${S.sectors[r.sec].seen ? SECTORS[r.sec].name + ' 어딘가' : '미탐사 지역'}</p>`).join('')}</div>`; }).join('');
   } else if (G.jTab === 'chars') {
     h += Object.keys(CHARACTERS).map(k => J.chars[k] ? `<div class="jent"><b style="color:${CHARACTERS[k].col}">${esc(CHARACTERS[k].name)}</b><p>${esc(CHARACTERS[k].role)}</p></div>` : `<div class="jent unk"><b>???</b></div>`).join('');
@@ -525,5 +527,5 @@ function renderJournal() {
   } else if (G.jTab === 'events') {
     h += S.log.slice(0, 80).map(l => `<div class="jent ${l.kind}"><time>${tm(l.t)}</time><p>${esc(l.text)}</p></div>`).join('');
   }
-  $('jbody').innerHTML = h;
+  $('jbody').innerHTML = h; regBind($('jbody'));
 }

@@ -104,7 +104,7 @@ function hurtEnemy(e, dmg, elem, src, o) {
   if (e.markT || e.weakT) m *= compDamageMul(e);
   if (RS('elitebane') && (e.elite || e.type === 'brute' || isBossE(e))) m *= 1.18;
   if (RS('abyss') && (e.type === 'core' || e.type === 'pylon')) m *= 1.4;
-  m *= growthFoeMul(e);
+  m *= growthFoeMul(e) * perkFoe(e);
   if (e.corrT > 0) m *= e.corrM || 1.35;                       // 부식(산성 웅덩이 · 부식성 박격포)
   if (src === 's' && e.tmark > 0) m *= e.tmarkM || 1.25;       // 표적 지휘탑 표식
   const st = o.st || (src === 's' ? G.curStruct : null);
@@ -481,7 +481,7 @@ function damageStruct(s, d, attacker) {
   const def = STRUCTS[s.type];
   d = shieldAbsorb(s.x, s.y, d, attacker);
   if (d <= 0) return;
-  const arm = (def.armor || 0) + (def.cat === 'wall' && RS('wallres') ? 0.1 : 0); if (arm) d *= 1 - arm;
+  const arm = (def.armor || 0) + (def.cat === 'wall' && RS('wallres') ? 0.1 : 0); if (arm) d *= 1 - arm; d *= perkWet(s);
   s.hp -= d; s._hit = 0.15;
   // 전기 방벽 반격
   if (s.type === 'wallE' && s._pw && attacker && attacker.type && !attacker.dead && (s._zap || 0) <= G.t) {

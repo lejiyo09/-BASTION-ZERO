@@ -62,3 +62,5 @@ cd tests/world-rebuild && mkdir -p shots && for t in m1 s6d d1 d23 p1 p5 p6 p8 p
 | barrage | d1: 요새 일제 포격 소리 구성과 동시 재생 수 |
 | drop | d2: 이동수단 투하 기술(지정·피해·재사용·교체·대파·저장), 타고 건물에 들어갔다 나오기 |
 | indoor | d2: 동료·인솔 주민이 건물·지하 통로 벽 밖에 있지 않은지 매 프레임 확인 |
+| region | d3: 지역 공략 16곳 — `node region.js [port] [shots\|-] [place\|flow\|perk\|live]` 자리 · A/B 전체 진행 · 특전 · 실제 조작 · 컷씬 · 저장 |
+| region_ob | d3: 지역 현장 · 기록 · 인물 자리가 바위 · 건물에 막히지 않는지 (시드 2개 × 16곳, 결과 `[]` 이면 정상) |

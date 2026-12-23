@@ -134,7 +134,7 @@ function researchRate(id) {
   for (const s of S.structs) if (s.type === 'lab' && !s.wreck && s._pw && !s.temp) base += (1 + 0.3 * (s.lv - 1)) * (s.mod === 'focus' ? 1.4 : 1) * (fld && s.field === fld ? fb : 1);
   if (!base) return 0;
   let crew = 0; for (const r of S.colony.residents) if (r.job === 'researcher' && r._atLab) crew += skillMul(r);
-  return base * (1 + (RS('lab3') ? 0.675 : 0.45) * crew);
+  return base * (1 + (RS('lab3') ? 0.675 : 0.45) * crew) * (regPicked('zeroobs', 'A') ? 1.05 : 1);
 }
 function finishResearch(id, slot) {
   const D = resDef(id);
@@ -163,18 +163,18 @@ STRUCT_FN.refinery = function (s, dt, d, rate) {
   s._work = false; if (!prodPowered(s)) return;
   const need = s.mod === 'eff' ? 3 : 5; if (S.scrap < 60 + need) return;
   s._work = true;
-  s.pt = (s.pt || 0) + dt * (s.mod === 'bulk' ? 1.6 : 1) * (RS('refine2') ? 1.5 : 1) * (1 + 0.25 * (s.lv - 1));
+  s.pt = (s.pt || 0) + dt * (s.mod === 'bulk' ? 1.6 : 1) * (RS('refine2') ? 1.5 : 1) * (1 + 0.25 * (s.lv - 1)) * perkProd('alloy');
   if (s.pt >= 12) { s.pt = 0; S.scrap -= need; addRes('alloy', 1, s.x, s.y); addFx('smoke', s.x + 8, s.y - 22, 10, 'rgba(120,110,100,0.5)'); }
 };
 STRUCT_FN.extractor = function (s, dt, d, rate) {
   s._work = false; if (!prodPowered(s)) return; s._work = true;
   if (s.mod === 'sonar' && !s._sonar) { s._sonar = true; revealCircle(s.x, s.y, 1100); }
-  s.pt = (s.pt || 0) + dt * (1 + 0.25 * (s.lv - 1));
+  s.pt = (s.pt || 0) + dt * (1 + 0.25 * (s.lv - 1)) * perkProd('crystal');
   if (s.pt >= 20) { s.pt = 0; s.acc = (s.acc || 0) + bioMul(s) * (s.mod === 'deep' ? 1.5 : s.mod === 'sonar' ? 1.15 : 1) * (RS('harvest') ? 1.5 : 1); const n = Math.floor(s.acc); if (n > 0) { s.acc -= n; addRes('crystal', n, s.x, s.y); } }
 };
 STRUCT_FN.vat = function (s, dt, d, rate) {
   s._work = false; if (!prodPowered(s)) return; s._work = true;
-  if (s.mod === 'cult') { s.pt = (s.pt || 0) + dt; if (s.pt >= 30) { s.pt = 0; addRes('bio', 1, s.x, s.y); } }
+  if (s.mod === 'cult') { s.pt = (s.pt || 0) + dt * perkProd('bio'); if (s.pt >= 30) { s.pt = 0; addRes('bio', 1, s.x, s.y); } }
 };
 STRUCT_FN.lab = function (s, dt) { s._work = prodPowered(s) && resBusy(); };
 function industryOnKill(e) {
@@ -185,7 +185,7 @@ function industryOnKill(e) {
     if (s.type !== 'vat' || !prodPowered(s)) continue;
     const R = STRUCTS.vat.range * (s.mod === 'wide' ? 1.5 : 1) * (1 + 0.15 * (s.lv - 1));
     if (d2(s.x, s.y, e.x, e.y) > R * R) continue;
-    const amt = v * (RS('harvest') ? 1.5 : 1);
+    const amt = v * (RS('harvest') ? 1.5 : 1) * perkProd('bio');
     s.acc = (s.acc || 0) + amt; const n = Math.floor(s.acc); if (n > 0) { s.acc -= n; addRes('bio', n, s.x, s.y); }
     G.bolts.push({ pts: [[e.x, e.y], [s.x, s.y - 16]], t: 0.16, col: '#9be15d' });
     return;
@@ -207,6 +207,7 @@ function applyResearchStats(ps) {
   if (RS('medicine')) ps.maxhp += 25;
   if (RS('weaponlab')) ps.dmg *= 1.15;
   if (RS('cmdnet')) { ps.beaconR *= 1.2; ps.beaconB += 0.1; }
+  if (PK('isles')) ps.beaconR *= 1.12;
 }
 
 // ---------- 연구 화면 ----------
@@ -230,7 +231,8 @@ function renderResearch() {
   h += `<div class="labstate">연구소 <b>${labGrade()}단계</b> · 슬롯 ${(R.cur ? 1 : 0) + (R.slot2 ? 1 : 0)}/${resSlots()} · 기본 속도 <b>${rate.toFixed(2)}/초</b> — 연구소 ${labs.length}개${labs.some(s => s.field) ? ' (전공: ' + labs.filter(s => s.field).map(s => LAB_FIELDS[s.field].name).join(', ') + ')' : ''} · 연구원 ${crew}명 · 완료 ${researchDoneCount()}${!labs.length ? ' · <b style="color:var(--bad)">연구소를 지어야 연구가 진행된다 ([P] 생산 시설)</b>' : rate === 0 ? ' · <b style="color:var(--bad)">연구소에 동력이 없다</b>' : ''}</div>`;
   if (R.cur) h += curBlock(R.cur, R.prog, 1);
   if (R.slot2) h += curBlock(R.slot2.id, R.slot2.prog, 2);
-  h += `<div class="rtabs">${FIELD_ORDER.map(f => { const F = LAB_FIELDS[f], st = fieldStats(f); return `<button class="rtab ${f === tab ? 'on' : ''}" data-tab="${f}" style="--c:${F.col}"><b>${F.name}</b><small>${st.done}/${st.all}${st.open ? ` · 가능 ${st.open}` : ''}</small></button>`; }).join('')}</div>`;
+  h += `<div class="rtabs">${FIELD_ORDER.map(f => { const F = LAB_FIELDS[f], st = fieldStats(f); return `<button class="rtab ${f === tab ? 'on' : ''}" data-tab="${f}" style="--c:${F.col}"><b>${F.name}</b><small>${st.done}/${st.all}${st.open ? ` · 가능 ${st.open}` : ''}</small></button>`; }).join('')}<button class="rtab ${tab === 'perk' ? 'on' : ''}" data-tab="perk" style="--c:#ffb36a"><b>지역 특전</b><small>${Object.keys(perkSt().got).length}/16 · 장착 ${perkSt().eq.length}/${perkSlots()}</small></button></div>`;
+  if (tab === 'perk') { $('rbody').innerHTML = h + perkHtml(); regResBind(); return; }
   const busy = !resFree();
   // 등록한 시설 도면 (모든 탭 위에 표시)
   const bq = bpQueue();
@@ -268,6 +270,7 @@ function renderResearch() {
   $('rbody').querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => { cancelResearch(+b.dataset.cancel); renderResearch(); });
 }
 
+function regResBind() { const q = (s, f) => $('rbody').querySelectorAll(s).forEach(f); q('[data-tab]', b => b.onclick = () => { G.resTab = b.dataset.tab; renderResearch(); }); q('[data-cancel]', b => b.onclick = () => { cancelResearch(+b.dataset.cancel); renderResearch(); }); q('[data-perk]', b => b.onclick = () => { perkToggle(b.dataset.perk); renderResearch(); }); }
 // ---------- 생산 시설 스프라이트 ----------
 function buildProdSprites() {
   const plate = (g, r) => { g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.roundRect(-r + 2, -r + 4, r * 2, r * 2, 6); g.fill(); g.fillStyle = lg(g, -r, -r, r, r, [[0, '#5a5048'], [1, '#2a2420']]); g.beginPath(); g.roundRect(-r, -r, r * 2, r * 2, 6); g.fill(); g.strokeStyle = '#121010'; g.lineWidth = 2; g.stroke(); for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) rivet(g, x * (r - 4), y * (r - 4), 1.6); };

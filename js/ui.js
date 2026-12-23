@@ -46,7 +46,7 @@ function buildHud() {
   const slot = (g, k, key, label, isNew) => {
     const d = STRUCTS[k], b = document.createElement('button');
     b.className = 'bslot' + (isNew ? ' fresh' : ''); b.id = 'b_' + (label || k); b.dataset.k = k;
-    b.innerHTML = `<span class="hk">${key || ''}</span><span class="ic"></span><span class="nm">${d.name}</span><span class="ct">${d.cost}</span>`;
+    b.innerHTML = `<span class="hk">${key || ''}</span><span class="ic"></span><span class="nm">${d.name}</span><span class="ct">${bCost(d)}</span>`;
     b.querySelector('.ic').appendChild(iconCanvas(k, 36));
     b.title = `${d.name} — ${d.role}\n${d.desc}`;
     b.onclick = () => label === 'prodslot' ? cycleProd() : label ? cycleWall() : selectBuild(k);
@@ -82,13 +82,13 @@ function refreshWallSlot() {
   const k = G.wallType || 'wall', b = $('b_wallslot'); if (!b || b.dataset.k === k) return;
   b.dataset.k = k; const d = STRUCTS[k];
   b.querySelector('.ic').innerHTML = ''; b.querySelector('.ic').appendChild(iconCanvas(k, 36));
-  b.querySelector('.nm').textContent = d.name; b.querySelector('.ct').textContent = d.cost; b.title = `${d.name} — ${d.role}\n${d.desc}\nZ: 방벽 종류 전환 · 드래그로 연속 설치`;
+  b.querySelector('.nm').textContent = d.name; b.querySelector('.ct').textContent = bCost(d); b.title = `${d.name} — ${d.role}\n${d.desc}\nZ: 방벽 종류 전환 · 드래그로 연속 설치`;
 }
 function refreshProdSlot() {
   const k = G.prodType || 'refinery', b = $('b_prodslot'); if (!b || b.dataset.k === k) return;
   b.dataset.k = k; const d = STRUCTS[k];
   b.querySelector('.ic').innerHTML = ''; b.querySelector('.ic').appendChild(iconCanvas(k, 36));
-  b.querySelector('.nm').textContent = d.name; b.querySelector('.ct').textContent = d.cost; b.title = `${d.name} — ${d.role}\n${d.desc}\nP: 생산 시설 종류 전환`;
+  b.querySelector('.nm').textContent = d.name; b.querySelector('.ct').textContent = bCost(d); b.title = `${d.name} — ${d.role}\n${d.desc}\nP: 생산 시설 종류 전환`;
 }
 function cycleProd() {
   if (G.dg) return selectBuild('refinery');
@@ -317,6 +317,7 @@ function drawWorldMapTo(g, W, opt) {
   if (typeof drawTransitOnMap === 'function') drawTransitOnMap(g, sc, tier, big, R);
   if (typeof deepDrawOnMap === 'function') deepDrawOnMap(g, sc, tier, big, R);
   if (typeof arcDrawOnMap === 'function') arcDrawOnMap(g, sc, tier, big, R);
+  regMapDraw(g, sc, tier, big, R); if (tier >= 2) perkMapDraw(g, sc, R);
   const f = S.fortress; { g.fillStyle = f.carrier ? '#7fd8ff' : '#ffd36a'; g.fillRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); g.strokeStyle = '#000'; g.strokeRect(f.x * sc - 5 * R, f.y * sc - 4 * R, 10 * R, 8 * R); }
   if (f.route.length) { g.strokeStyle = '#ffd36a'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(f.x * sc, f.y * sc); for (const p of f.route) g.lineTo(p.x * sc, p.y * sc); g.stroke(); g.setLineDash([]); }
   if (tier >= 3) for (const r of S.colony.residents) if (r._x !== undefined && r.state !== 'expedition') { g.fillStyle = JOBS[r.job].col; g.fillRect(r._x * sc - 1, r._y * sc - 1, 2, 2); }
@@ -430,7 +431,7 @@ function buildCheck(k, x, y) {
   const slot = d.slot ? slotAt(x, y) : -1;
   if (slot >= 0) {
     if (S.structs.some(s => s.home === 'f' && s.slot === slot)) return { ok: false, why: '이미 시설이 있는 장착 지점' };
-    if (S.scrap < d.cost) return { ok: false, why: '고철 부족' };
+    if (S.scrap < bCost(d)) return { ok: false, why: '고철 부족' };
     if (d.mat && !matOk(d.mat)) return { ok: false, why: '재료 부족 (' + matTxt(d.mat) + ')' };
     return { ok: true, slot, x: S.fortress.x + FORT_SLOTS[slot].x, y: S.fortress.y + FORT_SLOTS[slot].y };
   }
@@ -446,7 +447,7 @@ function buildCheck(k, x, y) {
   for (const s of G.sGrid.query(x, y, 80, G.tmp2)) if (s.home !== 'f' && !STRUCTS[s.type].grid && d2(x, y, s.x, s.y) < (STRUCTS[s.type].r + d.r - 2) ** 2) return { ok: false, why: '다른 시설과 겹친다' };
   for (const b of allBases()) if (d2(x, y, b.x, b.y) < 90 * 90) return { ok: false, why: '거점과 겹친다' };
   for (const s of S.sectors) { for (const n of s.nests) if (n.alive && d2(x, y, n.x, n.y) < 120 * 120) return { ok: false, why: '군락과 너무 가깝다' }; }
-  if (S.scrap < d.cost) return { ok: false, why: '고철 부족' };
+  if (S.scrap < bCost(d)) return { ok: false, why: '고철 부족' };
   if (d.mat && !matOk(d.mat)) return { ok: false, why: '재료 부족 (' + matTxt(d.mat) + ')' };
   return { ok: true, slot: -1, x, y, temp };
 }
@@ -464,7 +465,7 @@ function wallCheck(k, cx, cy, extraCost, extraN) {
   { const ro = railOccupied(x, y, 22); if (ro) return { ok: false, why: ro, x, y }; }
   if (!S.player._down && Math.abs(P.x - x) < 25 + 14 && Math.abs(P.y - y) < 25 + 14) return { ok: false, why: '플레이어 위치', x, y };
   for (const s of S.sectors) for (const n of s.nests) if (n.alive && d2(x, y, n.x, n.y) < 120 * 120) return { ok: false, why: '군락과 너무 가깝다', x, y };
-  if (S.scrap < d.cost + (extraCost || 0)) return { ok: false, why: '고철 부족', x, y };
+  if (S.scrap < bCost(d) + (extraCost || 0)) return { ok: false, why: '고철 부족', x, y };
   if (d.mat) { const need = {}; for (const m in d.mat) need[m] = d.mat[m] * ((extraN || 0) + 1); if (!matOk(need)) return { ok: false, why: '재료 부족 (' + matTxt(d.mat) + ' ×개수)', x, y }; }
   return { ok: true, x, y, cx, cy };
 }
@@ -479,11 +480,11 @@ function wallPlan() {
   const b = G.build, w = screenToWorld(INPUT.mx, INPUT.my), cx = cellX(w.x), cy = cellY(w.y);
   const cells = b.drag ? wallLine(b.drag[0], b.drag[1], cx, cy) : [[cx, cy]];
   let cost = 0, n = 0;
-  return cells.map(([x, y]) => { const r = wallCheck(b.k, x, y, cost, n); if (r.ok) { cost += STRUCTS[b.k].cost; n++; } return r; });
+  return cells.map(([x, y]) => { const r = wallCheck(b.k, x, y, cost, n); if (r.ok) { cost += bCost(STRUCTS[b.k]); n++; } return r; });
 }
 function placeWalls() {
   const plan = wallPlan(); let n = 0;
-  for (const r of plan) { if (!r.ok) continue; S.scrap -= STRUCTS[G.build.k].cost; if (STRUCTS[G.build.k].mat) matPay(STRUCTS[G.build.k].mat); const s = addStruct(G.build.k, r.x, r.y, 'field', -1); s.hp = structMaxHp(s); n++; WALLMAP.set(r.cy * NAVN + r.cx, s); NAVD[r.cy * NAVN + r.cx] = 2; }
+  for (const r of plan) { if (!r.ok) continue; S.scrap -= bCost(STRUCTS[G.build.k]); if (STRUCTS[G.build.k].mat) matPay(STRUCTS[G.build.k].mat); const s = addStruct(G.build.k, r.x, r.y, 'field', -1); s.hp = structMaxHp(s); n++; WALLMAP.set(r.cy * NAVN + r.cx, s); NAVD[r.cy * NAVN + r.cx] = 2; }
   G.navDirty = true;
   if (n) { SFX.play('build'); addFx('ring', plan[plan.length - 1].x, plan[plan.length - 1].y, 30, '#ffd36a'); }
   else { const bad = plan.find(r => !r.ok); if (bad) notifyOnce('bf' + bad.why, '설치 불가: ' + bad.why, 'warn'); }
@@ -492,7 +493,7 @@ function placeWalls() {
 function tryPlace(wx, wy) {
   const k = G.build.k, r = buildCheck(k, wx, wy);
   if (!r.ok) { notifyOnce('bf' + r.why, '설치 불가: ' + r.why, 'warn'); return; }
-  S.scrap -= STRUCTS[k].cost; if (STRUCTS[k].mat) matPay(STRUCTS[k].mat);
+  S.scrap -= bCost(STRUCTS[k]); if (STRUCTS[k].mat) matPay(STRUCTS[k].mat);
   const s = addStruct(k, r.x, r.y, r.slot >= 0 ? 'f' : 'field', r.slot);
   s.hp = structMaxHp(s);
   if (r.temp) { s.temp = true; s.tempT = TEMP_LIFE; notify(`임시 구조물 설치 — 아군 영역 밖이라 ${TEMP_LIFE}초 후 해체된다.`, 'info'); }
@@ -758,7 +759,7 @@ function updateChannel(dt) {
 function lootCache(c, i) {
   c.done = true;
   if (typeof vehCargoAdd === 'function') vehCargoAdd(i);
-  const sc = randi(40, 90) * (c.hidden ? 2 : 1); S.scrap += sc * G.ps.scrapMul;
+  const sc = Math.round(randi(40, 90) * (c.hidden ? 2 : 1) * (PK('golddune') ? 1.08 : 1)); S.scrap += sc * G.ps.scrapMul;
   let extra = '';
   const relics = Object.keys(RELICS).filter(r => !S.relics.includes(r));
   if (relics.length && Math.random() < (c.hidden ? 0.45 : 0.2)) { const r = pick(relics); S.relics.push(r); refreshStats(); extra = `, 유물 「${RELICS[r].name}」`; }
@@ -803,6 +804,7 @@ function renderMap() {
   $('mapside').innerHTML = `<h3>${m.name}</h3>
     <p class="dsc">${BIOMES[m.biome].name} · ${m.region === 'center' ? '중앙 영역' : m.region === 'core' ? '핵심 위험 영역' : m.region === 'frontier' ? '미개척 변경' : m.region === 'far' ? '변경 오지' : '외곽 영역'} — ${BIOMES[m.biome].fx}</p>
     <div class="row"><span>위치</span><b>${m.sea ? '바다 · ' + ({ coast: '연안', shelf: '대륙붕', deep: '심해', abyssal: '심연', trench: '해구' }[m.zone] || '') + ' ' + m.depth + 'm' : ATLAS.CONT_NAME[areg.cont] + ' · ' + areg.name}</b></div>
+    ${areg ? regSideHtml(areg.id) : ''}
     ${acity ? `<div class="row"><span>도시</span><b>${acity.name} — ${acity.spec}</b></div>` : ''}
     <div class="row"><span>상태</span><b>${m.sea ? '해역 (육상 이동 불가)' : known ? ow : '미탐사'}</b></div>
     <div class="row"><span>위협</span><b>${known ? Math.round(s.threat) : '?'}</b></div>
@@ -822,7 +824,7 @@ function renderMap() {
     <h4>통계</h4><p class="dsc">처치 ${S.stats.kills} · 전투 불능 ${S.stats.deaths} · 시설 손실 ${S.stats.structLost} · 거점 함락 ${S.stats.outLost} · 요새 대파 ${S.stats.fortDown} · 구조 ${S.stats.rescued} · 상실 ${S.stats.lost} · ${Math.floor(S.time / 60)}분</p>`;
   $('trkbtn').onclick = () => { const cc = sectorCenter(i); const tgt = m.relay ? poiOf('relay', m.relay) : s.outpost ? s.outpost : cc; trackTarget(tgt.x, tgt.y, m.name, false); renderMap(); };
   const mb = $('mvbtn'); if (mb) mb.onclick = () => { const cc = sectorCenter(i); const t = s.outpost && s.outpost.state === 'active' ? { x: s.outpost.x + 300, y: s.outpost.y } : findFortSpot(cc.x, cc.y); if (orderFortress(t.x, t.y)) { notify(`요새가 ${m.name}(으)로 이동을 시작했다.`, 'info'); closeMap(); } };
-  mapPickDecorate();
+  mapPickDecorate(); regBind($('mapside'));
   $('maplog').innerHTML = S.log.slice(0, 40).map(l => `<li class="${l.kind}"><time>${Math.floor(l.t / 60)}:${String(l.t % 60).padStart(2, '0')}</time>${esc(l.text)}</li>`).join('');
 }
 function findFortSpot(x, y) {
@@ -892,8 +894,16 @@ function renderColony() {
 
 // ---------- 버전 · 패치 노트 (일시 정지 화면 아래) ----------
 // GAME_VER 는 sw.js VERSION('bz-' + GAME_VER)과 같이 올린다.
-const GAME_VER = '2026-12-23d2';
+const GAME_VER = '2026-12-23d3';
 const PATCH_NOTES = [
+  { v: '2026-12-23d3', items: [
+    '지역 이야기 16편: 1장부터 새 지역에 들어가면 무전이 오고, 기록 확인 → 현장 복구(수리 또는 군락 제거) → 인물을 만나 선택(A/B)으로 이어진다. 선택은 한 번뿐이다',
+    '선택에 따라 현장 모습 · 불빛 · 사람이 영구히 달라지고 실제 효과도 남는다 (도시 치안 유지, 노선 보호, 자원 생산, 배 속도 등)',
+    '지역 특전 16개: 지역 이야기를 끝내면 해금 · 연구(T) 「지역 특전」 탭에서 3개까지 장착 (요새 가까이에서만 교체, 연구로 슬롯 +1)',
+    '도트 컷씬 16편(선택별로 다른 결말 장면) — 클릭/Space 다음 장면, Esc 건너뛰기, 일지(J)에서 다시 보기',
+    '지도(M) 지역 정보에 공략 상태 · 선택 · 복구 시설 · 특전 표시, 일지(J)에 지역별 기록 정리',
+    '이전 저장은 그대로 이어지고, 지역 이야기는 처음 상태로 시작한다',
+  ] },
   { v: '2026-12-23d2', items: [
     '이동수단이 투하 기술이 되었다: [K] 를 누르고 마우스로 자리를 지정하면 하늘에서 내려온다 (자전거 12초 · 오토바이 25초 · 정찰 차량 40초 · 장갑 수송차 70초)',
     '다른 곳에 다시 쓰면 이전 이동수단은 사라지고 화물은 새 이동수단으로 옮겨진다 · 떨어진 자리의 적은 피해를 받고 밀려난다 · 대파되면 재정비 시간 2배',

@@ -11,7 +11,7 @@ function merchantNormalize() {
   S.merchant = Object.assign({ state: 'away', t: 150, visit: 0, sec: -1, x: 0, y: 0, stock: null, met: false }, S.merchant || {});
 }
 function merchDiscount() { return S.story && S.story.faction === 'ember' ? 0.9 : 1; }
-function mPrice(v) { return Math.max(1, Math.round(v * merchDiscount())); }
+function mPrice(v) { return Math.max(1, Math.round(v * merchDiscount() * regBuyMul())); }
 function genStock(visit) {
   const rng = mulberry32((S.seed ^ (visit * 7919 + 13)) >>> 0), pickR = a => a[Math.floor(rng() * a.length)];
   const st = { res: { alloy: 10, crystal: 8, bio: 8 }, sold: {}, items: [] };
@@ -75,7 +75,7 @@ function shopBuyRes(k, n) {
 }
 function shopSellRes(k, n) {
   if ((S.res[k] || 0) < n) return notify(`${RES[k].name}이(가) 부족하다.`, 'warn');
-  S.res[k] -= n; S.scrap += RES_PRICE[k][1] * n; SFX.play('cash');
+  S.res[k] -= n; S.scrap += perkSell(RES_PRICE[k][1]) * n; SFX.play('cash');
 }
 function shopBuyItem(id) {
   const st = S.merchant.stock, it = st.items.find(x => x.id === id); if (!it || it.n <= 0) return;

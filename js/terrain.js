@@ -324,7 +324,7 @@ function tpoiInteracts(cand) {
 function tpoiDone(p) {
   const D = TPOI[p.kind]; S.tpoi[p.id] = true;
   const nm = { scrap: '고철', alloy: '합금', crystal: '결정', bio: '생체 시료', parts: '고대 부품' }, got = [];
-  for (const k in D.rew) { const v = D.rew[k]; if (k === 'scrap') S.scrap += v; else if (k === 'parts') S.parts = (S.parts || 0) + v; else S.res[k] = (S.res[k] || 0) + v; got.push(`${nm[k]} ${v}`); }
+  for (const k in D.rew) { const v = D.rew[k]; if (k === 'scrap') S.scrap += Math.round(v * (PK('golddune') ? 1.08 : 1)); else if (k === 'parts') S.parts = (S.parts || 0) + v; else S.res[k] = (S.res[k] || 0) + v; got.push(`${nm[k]} ${v}`); }
   if (D.loot && typeof rollLoot === 'function') { const it = rollLoot(D.loot, { luck: 1 }); if (it) { spill([it], p.x, p.y + 30); got.push('물건 1점'); } }
   if (D.amb) { const th = Math.max(20, S.sectors[p.sec].threat); for (let k = 0; k < 6; k++) { const a = rand(0, TAU); spawnEnemy(pick(D.amb), p.x + Math.cos(a) * 320, p.y + Math.sin(a) * 320, th, k === 0); } notify('매복이다!', 'warn'); }
   jDoc(D.name + ' · ' + SECTORS[p.sec].name, D.lore, terrOf(p.sec).name);

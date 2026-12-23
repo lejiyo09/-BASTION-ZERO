@@ -31,10 +31,10 @@ function seaDests(cid) { // 이 항구에서 곧장 갈 수 있는 항구 (여�
   for (const W of ATLAS.SEAWAYS) { if (!W.kinds.some(k => k !== 'cargo')) continue; const a = W.stops.findIndex(s => s.id === cid); if (a < 0) continue; W.stops.forEach((s, b) => { if (b !== a && !out.some(o => o.to === s.id)) { const d = Math.abs(W.at[b] - W.at[a]); out.push({ W, a, b, to: s.id, name: s.name, d, t: Math.ceil(d / shipCharterSpd(d)) }); } }); }
   return out;
 }
-function shipCharterSpd(d) { return Math.max(SHIP_SPD, d / SHIP_MAX_T); }
+function shipCharterSpd(d) { return Math.max(SHIP_SPD, d / SHIP_MAX_T) * (regPicked('isles', 'A') ? 1.15 : 1); }
 // 열차도 기다리지 않는다 (2026-12-22): 승차권을 사면 그 역에 바로 열차가 서고, 타는 즉시 출발해 목적지(환승역)까지 중간 정차 없이 간다. 한 구간 최대 TRAIN_MAX_T 초.
 const TRAIN_MAX_T = 150;
-function trainCharterSpd(d) { return Math.max(TRAIN_SPD, d / TRAIN_MAX_T); }
+function trainCharterSpd(d) { return Math.max(TRAIN_SPD, d / TRAIN_MAX_T) * (PK('redcanyon') ? 1.2 : 1); }
 function civRail(L, a, b) {
   const d = Math.abs(L.at[b] - L.at[a]);
   vehPark(); S.civ.ride = G.ride = { id: 'charter', sea: false, line: L.id, k: 'pax', ev: 0, storm: 0, start: S.time, ch: { a, b, s0: L.at[a], s1: L.at[b], p: 0, d, spd: trainCharterSpd(d) } };
@@ -195,12 +195,13 @@ function civTick(dt) {
     q.sup = clamp(q.sup + links.length * 0.9 - 1.1 - (q.st === 'crisis' ? 0.3 : 0), 0, 100);
     q.sec = clamp(q.sec + 0.7 - (reg ? reg.th : 30) / 90, 0, 100);
     if (Math.random() < (reg ? reg.th : 30) / 9000) { q.sec = Math.max(0, q.sec - 14); if (q.known) logEvent(`${c.name} 외곽에 군락 습격 — 치안 하락`, 'warn'); }
+    q.sec = Math.max(q.sec, regSecFloor(c.id));
     civUpdateState(c);
   }
   // 노선: 위험 권역 정상 노선이 드물게 손상, 손상 노선은 양끝 도시가 위기가 아니면 정비 열차가 천천히 복구
   for (const L of ATLAS.RAILS) {
     const q = S.civ.rail[L.id];
-    if (q.st === 'ok' && !(S.story.final === 'B' || S.story.final === 'D')) { const mid = ATLAS.pointAt(L, L.len / 2), th = ATLAS.regionAt(mid.x, mid.y).th; if (Math.random() < th / 60000) { q.st = 'damaged'; q.dmg = 0.2 + Math.random() * 0.6; q.why = '군락 습격으로 선로 파손'; q.rep = 0; if (L.stops.some(s => s.id && civCity(s.id) && civCity(s.id).known)) logEvent(`${L.name} 선로 파손 — 운행 중단 (지도에서 파손 구간 확인)`, 'warn'); } }
+    if (q.st === 'ok' && !(S.story.final === 'B' || S.story.final === 'D') && !regRailSafe(L)) { const mid = ATLAS.pointAt(L, L.len / 2), th = ATLAS.regionAt(mid.x, mid.y).th; if (Math.random() < th / 60000) { q.st = 'damaged'; q.dmg = 0.2 + Math.random() * 0.6; q.why = '군락 습격으로 선로 파손'; q.rep = 0; if (L.stops.some(s => s.id && civCity(s.id) && civCity(s.id).known)) logEvent(`${L.name} 선로 파손 — 운행 중단 (지도에서 파손 구간 확인)`, 'warn'); } }
     else if (q.st === 'damaged' && L.kinds.includes('maint') && L.stops.every(s => !civCity(s.id) || civCity(s.id).st !== 'crisis')) { q.rep += 0.35; if (q.rep >= 100) civRepairLine(L, true); }
   }
 }
@@ -372,7 +373,7 @@ function civStationRows(c, sea) {
   if (!sea) for (const R of ATLAS.RAILS.filter(R => R.stops.some(s => s.id === c.id))) { const st = S.civ.rail[R.id]; if (st.st !== 'ok') h += `<p class="dsc" style="color:#ff9a4a">${R.name}: ${st.st === 'halted' ? '운행 중지' : '손상'} — ${st.why}${st.st === 'damaged' ? ` (복구 ${Math.round(st.rep)}% · 파손 구간을 직접 고칠 수 있다)` : ''}</p>`; }
   return h;
 }
-function civPrice(c, k) { const q = civCity(c.id), mul = q.st === 'crisis' ? 1.6 : q.st === 'isolated' ? 1.35 : q.st === 'alert' ? 1.15 : 1, spec = c.res && c.res[k] ? 0.75 : 1; return { buy: Math.round(RES_PRICE[k][0] * mul * spec), sell: Math.round(RES_PRICE[k][1] * (q.st === 'crisis' ? 1.4 : 1) * (spec < 1 ? 0.8 : 1.1)) }; }
+function civPrice(c, k) { const q = civCity(c.id), mul = q.st === 'crisis' ? 1.6 : q.st === 'isolated' ? 1.35 : q.st === 'alert' ? 1.15 : 1, spec = c.res && c.res[k] ? 0.75 : 1; return { buy: Math.round(RES_PRICE[k][0] * mul * spec * regBuyMul(c.id)), sell: perkSell(Math.round(RES_PRICE[k][1] * (q.st === 'crisis' ? 1.4 : 1) * (spec < 1 ? 0.8 : 1.1))) }; }
 function civRequest(c) {
   const q = civCity(c.id); if (q.st === 'stable') return null;
   let r = S.civ.req[c.id]; if (r) return r;

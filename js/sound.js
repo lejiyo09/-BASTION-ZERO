@@ -61,6 +61,7 @@ function sndSteps() {
 // ---------- 환경음 ----------
 function sndAmbWant() {
   const W = {}; if (!S || G.title) return W; const P = S.player;
+  if (G.cine) return Object.assign(W, G.cine.sc.amb);
   if (G.dive) { W.under = 0.9; return W; }
   if (G.dg || G.up) { W.cave = 0.7; return W; }
   if (G.ride || G.carrierRide) { const sea = G.carrierRide || G.ride.sea; W[sea ? 'ship' : 'train'] = 0.75; if (sea) W.sea = 0.35; return W; }
@@ -75,7 +76,7 @@ function sndAmb() {
 }
 // ---------- 음악 ----------
 function musNeed() { // [곡, 급한 정도] — 2: 바로, 1: 잠깐 지켜본 뒤
-  if (!S || G.title) return ['title', 1]; if (SND.endT > 0) return ['ending', 2];
+  if (!S || G.title) return ['title', 1]; if (SND.endT > 0) return ['ending', 2]; if (G.cine) return [G.cine.sc.mus || 'calm', 2];
   const P = S.player; let boss = null, n = 0;
   for (const e of G.enemies) { if (e.dead) continue; const d = d2(e.x, e.y, P.x, P.y); if ((isBossE(e) || e.type === 'core' || (e.warden && G.dg)) && d < 1700 * 1700) boss = e.type === 'core' || e.arc === 'orpheus' ? 'final' : boss || 'boss'; else if (!e.still && !e.under && d < 720 * 720) n += e.elite || SND_BIG[e.type] ? 2 : 1; }
   if (boss) return [boss, 2]; if (G.dive) return ['deep', 1];

@@ -19,7 +19,7 @@ function viewRect() {
 function screenToWorld(sx, sy) { return { x: G.cam.x + (sx - VW / 2) / G.cam.z, y: G.cam.y + (sy - VH / 2) / G.cam.z }; }
 
 // ---------- 입력 ----------
-const anyModal = () => G.shopOpen || G.mapOpen || G.researchOpen || G.pauseOpen || G.journalOpen || G.colonyOpen || G.choiceOpen || $('help').classList.contains('show');
+const anyModal = () => G.shopOpen || G.mapOpen || G.researchOpen || G.pauseOpen || G.journalOpen || G.colonyOpen || G.choiceOpen || G.cine || G.talk || $('help').classList.contains('show');
 window.addEventListener('keydown', e => {
   SFX.init();
   if (e.code === 'Tab') e.preventDefault();
@@ -27,6 +27,7 @@ window.addEventListener('keydown', e => {
   if (G.keyWait) { e.preventDefault(); keyCapture(e.code); return; }
   INPUT.keys[e.code] = true;
   if (!S || G.title) return;
+  if (cineKey(e)) return;
   if (G.choiceOpen) return;
   if (G.wheel) { if (e.code === 'Escape') return closeWheel(false); const n = +e.key; if (n >= 1 && n <= WHEEL.length) return closeWheel(true, n - 1); return; }
   if (e.code === 'Escape') {
@@ -456,7 +457,7 @@ function render(rdt, cg) {
     else if (p.k === 'scanner') { spr(c, SPR.scanner, p.x, p.y); if (!S.story.flags.scanner) { c.globalCompositeOperation = 'lighter'; glow(c, p.x, p.y - 4, 20 + Math.sin(G.t * 5) * 4, 'rgba(255,211,106,0.5)'); c.globalCompositeOperation = 'source-over'; } }
   }
   drawDungeonEntrances(c, v);
-  drawMerchant(c, v);
+  drawMerchant(c, v); regDraw(c, v);
   // 전원 해치(프롤로그)
   if (S.story.ch === 0 && S.story.step === 'power') { const hx = S.fortress.x - FORT_HW - 30, hy = S.fortress.y + 40; c.fillStyle = '#2a2420'; c.fillRect(hx - 16, hy - 12, 32, 24); c.strokeStyle = '#ffd36a'; c.lineWidth = 2; c.strokeRect(hx - 16, hy - 12, 32, 24); c.globalCompositeOperation = 'lighter'; glow(c, hx, hy, 24 + Math.sin(G.t * 5) * 4, 'rgba(255,211,106,0.6)'); c.globalCompositeOperation = 'source-over'; }
   // 비콘
@@ -659,7 +660,7 @@ function drawBuildGhost(c) {
     const plan = wallPlan(); let n = 0, cost = 0, why = '';
     for (const r of plan) {
       c.globalAlpha = 0.6;
-      if (r.ok) { spr(c, SPR.walls[k][0], r.x, r.y); n++; cost += d.cost; }
+      if (r.ok) { spr(c, SPR.walls[k][0], r.x, r.y); n++; cost += bCost(d); }
       c.globalAlpha = 0.35; c.fillStyle = r.ok ? '#5f5' : '#f44'; c.fillRect(r.x - NAV / 2 + 2, r.y - NAV / 2 + 2, NAV - 4, NAV - 4); c.globalAlpha = 1;
       if (!r.ok && !why) why = r.why;
     }
@@ -679,7 +680,7 @@ function drawBuildGhost(c) {
   const h = HEAD[k]; if (!h.nobase) spr(c, SUP[k] ? SPR.baseSup : SPR.base, x, y); spr(c, SPR[h.s], x, y, h.rot ? -Math.PI / 2 : 0, 1, h.px, h.py);
   c.globalAlpha = 0.35; c.fillStyle = r.ok ? '#5f5' : '#f44'; c.beginPath(); c.arc(x, y, d.r + 4, 0, TAU); c.fill(); c.globalAlpha = 1;
   c.font = 'bold 13px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillStyle = r.ok ? '#bfffbf' : '#ffb0a0'; c.strokeStyle = '#000'; c.lineWidth = 3;
-  const label = r.ok ? `${d.name} ${d.cost} 고철${r.slot >= 0 ? ' · ' + FORT_SLOTS[r.slot].name : ''}${r.temp ? ' · 임시(' + TEMP_LIFE + '초)' : ''}` : r.why;
+  const label = r.ok ? `${d.name} ${bCost(d)} 고철${r.slot >= 0 ? ' · ' + FORT_SLOTS[r.slot].name : ''}${r.temp ? ' · 임시(' + TEMP_LIFE + '초)' : ''}` : r.why;
   c.strokeText(label, x, y - 38); c.fillText(label, x, y - 38);
 }
 function drawIndicators(c) {
@@ -728,6 +729,8 @@ function frame(ts) {
   try {
     if (G.title || !S) renderTitleBg(rdt);
     else {
+      if (G.cine) { cineTick(rdt); requestAnimationFrame(frame); return; } // 컷씬: 게임은 멈추고 장면만 그린다
+      if (G.talk) G.talk.t += rdt;
       const paused = anyModal();
       if (!paused) {
         const dt = rdt * G.timeScale * (G.wheel ? 0.25 : 1);
