@@ -1,4 +1,4 @@
-# 음악 10곡 + 짧은 곡 3개 → snd/m_*.ogg. 끝 여운이 다음 반복과 겹치도록 (반복 길이, 전체 길이)를 js/musicdata.js 에 적는다
+# 음악 10곡 + 짧은 곡 3개 → snd/m_*.mp3. 끝 여운이 다음 반복과 겹치도록 (반복 길이, 전체 길이)를 js/musicdata.js 에 적는다
 import json, sys; from syn import *
 from functools import lru_cache
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
@@ -80,7 +80,7 @@ class Song:
     def out(s, name, vol=.17, loop=True):
         for c in (0, 1): w = conv(s.w[:, c], ir(s.sec, s.dark, 11+c)); s.d[:, c] += w[:len(s.d)]*1.1
         x = s.d[:int((s.L+s.tail)*SR)]; x = np.stack([bright(filt(x[:, c], 34, 15000, 1)) for c in (0, 1)], 1); x *= vol/np.sqrt((x[:int(s.L*SR)]**2).mean()); e = np.sqrt(np.maximum(1e-9, filt((x**2).mean(1), 0, 3, 1).clip(1e-9))); x *= (1/(1+np.maximum(0, e/vol-1.15)*.5))[:, None]; x = np.tanh(x*1.05); x = x*min(1, .93/np.abs(x).max()); k = int(2.4*SR); x[-k:] *= (np.cos(np.linspace(0, np.pi/2, k))**2)[:, None]
-        save(x, os.path.join(ROOT, 'snd', f'm_{name}.ogg'), 3.2); print(name, round(s.L, 1), '초', os.path.getsize(os.path.join(ROOT, 'snd', f'm_{name}.ogg'))//1024, 'KB', flush=True); return [round(s.L, 3), round(len(x)/SR, 3), 1 if loop else 0]
+        save(x, os.path.join(ROOT, 'snd', f'm_{name}.mp3')); print(name, round(s.L, 1), '초', os.path.getsize(os.path.join(ROOT, 'snd', f'm_{name}.mp3'))//1024, 'KB', flush=True); return [round(s.L, 3), round(len(x)/SR, 3), 1 if loop else 0]
 # 주제 선율(라단조): 무너진 세계를 다시 세우는 사람들
 TH_A = 'D4:2 A4:1.5 G4:.5 F4:2 E4:1 F4:1 G4:2 Bb4:1.5 A4:.5 A4:4'
 TH_B = 'D4:2 A4:1.5 Bb4:.5 C5:2 A4:1 G4:1 F4:1.5 G4:.5 E4:1 C#4:1 D4:4'

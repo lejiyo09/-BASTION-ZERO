@@ -1,7 +1,7 @@
 'use strict';
 // ============================================================
 // 소리 — 녹음 대신 직접 합성한 파일 (tools/audio) · 음악 연출 · 환경음 · 발소리
-// 효과음: snd/sfx.ogg 한 파일에서 잘라 쓴다. 아직 안 왔으면 util.js 의 즉석 합성음이 대신 난다.
+// 효과음: snd/sfx.mp3 한 파일에서 잘라 쓴다. 아직 안 왔으면 util.js 의 즉석 합성음이 대신 난다.
 // 음악: 상황(전투 · 보스 · 심해 · 열차 …)에 따라 곡을 이어 바꾼다. 필요한 곡만 받는다.
 // ============================================================
 const SND = { buf: null, amb: {}, mus: { cur: null, want: null, wantT: 0, holdT: 0, pl: [], blobs: {}, oneT: 0, lat: 0.07 }, t: 0, step: 0, foeT: 4, beatT: 0, cbt: 0, st: {}, nodes: 0, log: [] };
@@ -29,7 +29,7 @@ function sndSetup() {
   SND.bus = c.createGain(); SND.bus.connect(cp); SND.ambBus = c.createGain(); SND.ambBus.connect(cp); SFX.master.disconnect(); SFX.master.connect(SND.bus);
   sndBuf('sfx').then(b => { SND.buf = b; });
 }
-function sndBuf(f) { return fetch(`./snd/${f}.ogg`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(a => SFX.ctx.decodeAudioData(a)).catch(() => null); }
+function sndBuf(f) { return fetch(`./snd/${f}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(a => SFX.ctx.decodeAudioData(a)).catch(() => null); }
 // ---------- 총 ----------
 const GUN_SND = { pistol: 'shot_pistol', smg: 'shot_smg', ar: 'shot_rifle', br: 'shot_br', dmr: 'shot_br', sniper: 'shot_sniper', shotgun: 'shot_shotgun', lmg: 'shot_lmg' };
 function sndGun(it, st) {
@@ -77,10 +77,10 @@ function musNeed() { // [곡, 급한 정도] — 2: 바로, 1: 잠깐 지켜본 
   if (G.ride || G.carrierRide) return ['ride', 1]; if (G.dg || G.ib || G.up) return ['under', 1];
   if (civNearCity(P.x, P.y, 400) || (inSafeZone() && S.story.ch > 0)) return ['city', 1]; const b = biomeAt(P.x, P.y); return [b === 'snow' || b === 'forest' ? 'calm' : 'field', 1];
 }
-function musSrc(k) { const M = SND.mus; if (!M.blobs[k]) M.blobs[k] = fetch(`./snd/m_${k}.ogg`).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(() => { delete M.blobs[k]; M.failT = 20; return null; }); return M.blobs[k]; }
+function musSrc(k) { const M = SND.mus; if (!M.blobs[k]) M.blobs[k] = fetch(`./snd/m_${k}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(() => { delete M.blobs[k]; M.failT = 20; return null; }); return M.blobs[k]; }
 function musStart(k, fade, prev) {
   const M = SND.mus, p = { k, a: null, v: fade ? 0 : 1, to: 1, next: false }; M.pl.push(p);
-  musSrc(k).then(u => { if (!u || p.dead) { p.dead = true; return; } const a = new Audio(); a.preload = 'auto'; a.src = u; a.volume = 0; p.a = a; const go = () => { if (!M.hush && !p.dead) { a.volume = prev ? prev.volume : 0; a.play().catch(() => { p.dead = true; if (M.cur === k) M.cur = null; }); } }; if (prev) { a.addEventListener('timeupdate', () => { if (!prev.paused && a.currentTime > 0) M.lat = clamp(M.lat + (prev.currentTime - MUSIC_META[k][0] - a.currentTime) * 0.7, 0, 0.3); }, { once: true }); setTimeout(go, Math.max(0, (MUSIC_META[k][0] - prev.currentTime - M.lat) * 1000)); } else go(); }); /* lat: 이 기기에서 재생이 늦게 걸리는 만큼 미리 */ return p;
+  musSrc(k).then(u => { if (!u || p.dead) { p.dead = true; return; } const a = new Audio(); a.preload = 'auto'; a.src = u; a.volume = 0; p.a = a; const go = () => { if (!M.hush && !p.dead) { a.volume = prev ? prev.volume : 0; a.play().catch(() => { p.dead = true; M.failT = 3; if (M.cur === k) M.cur = null; }); } }; a.onerror = () => { if (!p.dead && u.startsWith('blob:') && !p.alt) { p.alt = true; M.blobs[k] = Promise.resolve(a.src = `./snd/m_${k}.mp3`); go(); } }; /* 임시 주소를 막는 환경이면 파일 주소로 */ if (prev) { a.addEventListener('timeupdate', () => { if (!prev.paused && a.currentTime > 0) M.lat = clamp(M.lat + (prev.currentTime - MUSIC_META[k][0] - a.currentTime) * 0.7, 0, 0.3); }, { once: true }); setTimeout(go, Math.max(0, (MUSIC_META[k][0] - prev.currentTime - M.lat) * 1000)); } else go(); }); /* lat: 이 기기에서 재생이 늦게 걸리는 만큼 미리 */ return p;
 }
 function musTick(dt) {
   const M = SND.mus, L = MUSIC_META; if (typeof L === 'undefined') return; if (M.failT > 0) M.failT -= dt; SND.cbt = Math.max(0, SND.cbt - dt); if (SND.endT > 0) SND.endT -= dt; M.oneT = Math.max(0, M.oneT - dt);

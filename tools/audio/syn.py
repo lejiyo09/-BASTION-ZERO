@@ -33,6 +33,6 @@ def ir(sec, dark=5000, seed=1):
     return _ir[k]
 def conv(x, h): m = 1 << int(np.ceil(np.log2(len(x)+len(h)))); return np.fft.irfft(np.fft.rfft(x, m)*np.fft.rfft(h, m), m)[:len(x)+len(h)-1]
 def verb(x, sec=.5, wet=.25, dark=5000, seed=1): y = conv(x, ir(sec, dark, seed)); y[:len(x)] = y[:len(x)]*wet+x; y[len(x):] *= wet; return y
-def save(x, path, q=5, sr=None): # x: (n,) 또는 (n,2)
+def save(x, path, br='112k', sr=None): # x: (n,) 또는 (n,2)
     ch = 1 if x.ndim == 1 else 2; os.makedirs(os.path.dirname(path), exist_ok=True); d = (np.clip(x, -1, 1)*32767).astype('<i2').tobytes()
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(SR), '-ac', str(ch), '-i', '-', *(['-ar', str(sr)] if sr else []), '-c:a', 'libvorbis', '-q:a', str(q), path], input=d, check=True)
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(SR), '-ac', str(ch), '-i', '-', *(['-ar', str(sr)] if sr else []), '-c:a', 'libmp3lame', '-b:a', br, path], input=d, check=True)

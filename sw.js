@@ -10,7 +10,7 @@ const CORE = [
   './js/command.js', './js/merchant.js', './js/dungeon.js', './js/dungeon2.js', './js/bldgart.js', './js/interior.js', './js/underpass.js', './js/worldui.js', './js/foes.js', './js/foes2.js', './js/bosses2.js', './js/threat2.js', './js/queen.js', './js/bases.js', './js/recruit.js', './js/tcmd.js', './js/beacons.js', './js/pace.js', './js/foescale.js', './js/wevents.js', './js/links.js', './js/civ.js', './js/railart.js', './js/landuse.js', './js/cabin.js', './js/cabplay.js', './js/bastion.js', './js/deepsea.js', './js/deepart.js', './js/arcs.js', './js/arcboss.js', './js/facilities.js', './js/prologue.js', './js/terrain.js', './js/ui.js', './js/sounddata.js', './js/musicdata.js', './js/sound.js', './js/main.js', './js/admin.js',
 ];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE).then(() => Promise.allSettled([...Object.keys(SPRITE_META).map(k => `./img/s/${k}.webp`), './snd/sfx.ogg', ...AMBIENT_LIST.map(k => `./snd/a_${k}.ogg`)].map(f => c.add(f)) /* 음악은 처음 들을 때 받는다 */))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE).then(() => Promise.allSettled([...Object.keys(SPRITE_META).map(k => `./img/s/${k}.webp`), './snd/sfx.mp3', ...AMBIENT_LIST.map(k => `./snd/a_${k}.mp3`)].map(f => c.add(f)) /* 음악은 처음 들을 때 받는다 */))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== 'bz-fonts').map(k => caches.delete(k)))).then(() => self.clients.claim()));

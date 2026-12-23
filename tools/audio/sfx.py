@@ -1,4 +1,4 @@
-# 효과음 → snd/sfx.ogg (한 파일) + snd/a_*.ogg (환경음, 이음매 없이 반복) + js/sounddata.js
+# 효과음 → snd/sfx.mp3 (한 파일) + snd/a_*.mp3 (환경음, 이음매 없이 반복) + js/sounddata.js
 import json, sys; from syn import *
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); B = {}
 def add(k, x, r=.04):
@@ -70,6 +70,6 @@ if __name__ == '__main__':
     gap = np.zeros(int(.05*SR)); out = []; pos = 0; M = {}
     for k in B:
         for x in B[k]: M.setdefault(k, []).append([round(pos/SR, 4), round(len(x)/SR, 4)]); out += [x, gap]; pos += len(x)+len(gap)
-    y = np.concatenate(out); save(y, os.path.join(ROOT, 'snd', 'sfx.ogg'), 4)
-    for k in A: save(A[k], os.path.join(ROOT, 'snd', f'a_{k}.ogg'), 2, 32000)
-    open(os.path.join(ROOT, 'js', 'sounddata.js'), 'w').write('// tools/audio/sfx.py 가 만든 파일 — snd/sfx.ogg 안의 위치: 이름: [[시작 초, 길이 초], …변형]\nconst SOUND_META = '+json.dumps(M, separators=(',', ':'))+';\nconst AMBIENT_LIST = '+json.dumps(list(A))+';\n'); print(len(B), '종', sum(map(len, B.values())), '개', round(pos/SR, 1), '초')
+    y = np.concatenate(out); save(y, os.path.join(ROOT, 'snd', 'sfx.mp3'), '96k')
+    for k in A: save(A[k], os.path.join(ROOT, 'snd', f'a_{k}.mp3'), '56k', 32000)
+    open(os.path.join(ROOT, 'js', 'sounddata.js'), 'w').write('// tools/audio/sfx.py 가 만든 파일 — snd/sfx.mp3 안의 위치: 이름: [[시작 초, 길이 초], …변형]\nconst SOUND_META = '+json.dumps(M, separators=(',', ':'))+';\nconst AMBIENT_LIST = '+json.dumps(list(A))+';\n'); print(len(B), '종', sum(map(len, B.values())), '개', round(pos/SR, 1), '초')
