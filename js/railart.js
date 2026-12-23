@@ -77,12 +77,29 @@ function railDrawTracks(c, v) {
   const wetOf = T => T.wet ?? (T.wet = ATLAS.water((T.a[0] + T.b[0]) / 2, (T.a[1] + T.b[1]) / 2));
   // 층 1: 도상 · 교량 (선로망의 각 구간을 한 번씩 — 여러 노선이 함께 쓰는 구간도 선로는 하나)
   c.strokeStyle = 'rgba(0,0,0,0.3)'; c.lineWidth = 264; c.beginPath(); for (const T of vis) seg(T.a, T.b, 0, 16, 22); c.stroke();
-  c.strokeStyle = '#4a4440'; c.lineWidth = 250; c.beginPath(); for (const T of vis) if (wetOf(T)) seg(T.a, T.b, 0); c.stroke();
+  // 철도 교량 (c4): 물 위 그림자 · 콘크리트 교각(물가름 둥근 끝, 전역 위상 260) · 강철 판형 거더 상판(도상 없는 개상식) · 양쪽 점검 통로 · 난간
+  const wv = vis.filter(wetOf);
+  if (wv.length) {
+    c.save(); c.translate(26, 34); c.strokeStyle = 'rgba(2,10,18,0.35)'; c.lineWidth = 270; c.lineCap = 'butt'; c.beginPath(); for (const T of wv) seg(T.a, T.b, 0); c.stroke(); c.restore();
+    const PW = TRK + RAIL_G + 96; // 교각 반길이
+    for (const T of wv) { const a = T.a, b = T.b, dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, ang = Math.atan2(uy, ux); let sx = ux, sy = uy; if (sx < -1e-6 || (Math.abs(sx) < 1e-6 && sy < 0)) { sx = -sx; sy = -sy; } const u0 = a[0] * sx + a[1] * sy, dirS = ux * sx + uy * sy > 0 ? 1 : -1;
+      for (let t = 0; t < len; t += 4) { const u = u0 + dirS * t; if (((u % 260) + 260) % 260 >= 4) continue; const px = a[0] + ux * t, py = a[1] + uy * t; if (px < v.x0 - 300 || px > v.x1 + 300 || py < v.y0 - 300 || py > v.y1 + 300 || !ATLAS.water(px, py)) continue;
+        c.save(); c.translate(px, py); c.rotate(ang);
+        c.fillStyle = 'rgba(2,10,18,0.4)'; c.beginPath(); c.roundRect(-20 + 18, -PW + 24, 40, PW * 2, 20); c.fill();       // 교각 그림자
+        c.fillStyle = 'rgba(200,230,255,0.18)'; c.beginPath(); c.ellipse(0, -PW - 6, 26, 12, 0, 0, TAU); c.ellipse(0, PW + 6, 26, 12, 0, 0, TAU); c.fill(); // 물살
+        c.fillStyle = '#6c675e'; c.beginPath(); c.roundRect(-20, -PW, 40, PW * 2, 20); c.fill();
+        c.fillStyle = '#8f897d'; c.beginPath(); c.roundRect(-20, -PW, 14, PW * 2, [20, 0, 0, 20]); c.fill(); c.restore(); } }
+    c.lineCap = 'butt';
+    c.strokeStyle = '#2c2a28'; c.lineWidth = 232; c.beginPath(); for (const T of wv) seg(T.a, T.b, 0); c.stroke();                 // 가로보 사이 틈 (어두운 물 그늘)
+    c.strokeStyle = '#3a3936'; c.lineWidth = 14; c.beginPath(); for (const T of wv) for (const o of [TRK + RAIL_G + 6, TRK - RAIL_G - 6, -TRK + RAIL_G + 6, -TRK - RAIL_G - 6]) seg(T.a, T.b, o); c.stroke(); // 세로보(선로 밑 거더)
+    for (const sd of [1, -1]) { c.strokeStyle = '#7a776f'; c.lineWidth = 22; c.beginPath(); for (const T of wv) seg(T.a, T.b, sd * 104); c.stroke(); // 점검 통로 철판
+      c.strokeStyle = 'rgba(40,38,34,0.6)'; c.lineWidth = 22; c.setLineDash([3, 9]); c.beginPath(); for (const T of wv) seg(T.a, T.b, sd * 104); c.stroke(); c.setLineDash([]); }
+    c.strokeStyle = '#4e5258'; c.lineWidth = 10; c.beginPath(); for (const T of wv) { seg(T.a, T.b, 121); seg(T.a, T.b, -121); } c.stroke();   // 주형(판형 거더) 윗면
+    c.strokeStyle = '#9aa0a6'; c.lineWidth = 3; c.beginPath(); for (const T of wv) { seg(T.a, T.b, 124); seg(T.a, T.b, -124); } c.stroke();   // 난간대
+    c.lineCap = 'round'; }
   c.strokeStyle = '#5c544a'; c.lineWidth = 236; c.beginPath(); for (const T of vis) if (!wetOf(T)) seg(T.a, T.b, 0); c.stroke();
   c.strokeStyle = 'rgba(140,128,112,0.35)'; c.lineWidth = 84; c.beginPath(); for (const T of vis) if (!wetOf(T)) segs(T.a, T.b, 0); c.stroke();
-  // 교량 트러스
-  c.strokeStyle = '#6a625a'; c.lineWidth = 8; c.beginPath(); for (const T of vis) if (wetOf(T)) { seg(T.a, T.b, 120); seg(T.a, T.b, -120); } c.stroke();
-  for (const T of vis) if (wetOf(T)) { const a = T.a, b = T.b, dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len; c.lineWidth = 4; c.beginPath(); for (let s = 0, z = 1; s < len; s += 80, z = -z) { const x = a[0] + dx * s / len, y = a[1] + dy * s / len, x2 = a[0] + dx * Math.min(len, s + 80) / len, y2 = a[1] + dy * Math.min(len, s + 80) / len; c.moveTo(x + nx * 120 * z, y + ny * 120 * z); c.lineTo(x2 - nx * 120 * z, y2 - ny * 120 * z); } c.stroke(); }
+  // (옛 트러스 지그재그는 c4 판형 거더 교량으로 바뀜)
   // 층 2: 침목
   if (!lo) { c.strokeStyle = '#3e3026'; c.lineWidth = 12; c.lineCap = 'butt'; c.beginPath();
     for (const T of vis) { const a = T.a, b = T.b, dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len; for (let s = 0; s < len; s += 40) { const x = a[0] + dx * s / len, y = a[1] + dy * s / len; if (x < v.x0 - 60 || x > v.x1 + 60 || y < v.y0 - 60 || y > v.y1 + 60) continue; for (const o of [TRK, -TRK]) { c.moveTo(x + nx * (o + 44), y + ny * (o + 44)); c.lineTo(x + nx * (o - 44), y + ny * (o - 44)); } } }

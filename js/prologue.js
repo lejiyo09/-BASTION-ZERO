@@ -20,6 +20,9 @@ function proBase() { const b = S.story.baseSec; return b === undefined || b === 
 function proOn(step) { return S.story && S.story.ch === 0 && S.story.step === step; }
 function proActive() { return S.story && S.story.ch === 0 && PRO_STEPS.includes(S.story.step); }
 function proOutpost() { const o = S.sectors[proBase()].outpost; return o && o.state === 'active' ? o : null; }
+// 프롤로그 기지 가까이 살아 있는 네스트 (c4) — 무작위 확장 · 대이동이 기지 옆에 군락을 심으면 방어전이 불가능해졌다
+const PRO_NEST_SAFE = 1200;
+function proNestNear(o) { o = o || proOutpost(); if (!o) return null; let best = null, bd = PRO_NEST_SAFE * PRO_NEST_SAFE; for (const s of S.sectors) for (const n of s.nests) if (n.alive) { const d = d2(n.x, n.y, o.x, o.y); if (d < bd) { bd = d; best = n; } } return best; }
 function proNear(s, o, r) { return d2(s.x, s.y, o.x, o.y) < (r || PRO_AREA) ** 2; }
 
 // 해린 구조 직후 (ui.js rescue 에서 호출)
@@ -142,6 +145,15 @@ function proReq(o) {
 function proAutoT() { return typeof SETTINGS !== 'undefined' && SETTINGS.proAuto ? PRO_AUTO_MIN : null; }
 function proDefStart() {
   const o = proOutpost(); if (!o || G.proDef) return;
+  if (proNestNear(o)) { if (!G.proNestWarn) { G.proNestWarn = 1; radio('harin', '잠깐요! 기지 바로 옆에 군락이 자라고 있어요. 저게 살아 있으면 방어선이 못 버텨요 — 먼저 부숴요.'); } else notify('기지 옆 네스트를 먼저 파괴하라', 'warn'); G.proDefT = G.proDefT !== null && proAutoT() ? 20 : null; return; }
+  // 재도전 (c4): 실패 직후 거점 체력이 1 이라 수리를 잊으면 첫 타격에 바로 다시 실패했다 → 해린이 응급 보강 (최소 60%) · 비상 탄약
+  if (S.story.defFail) {
+    const lo = Math.round(OUTPOST_HP * 0.6); let msg = [];
+    if (o.hp < lo) { o.hp = lo; msg.push('거점을 응급 보강했어요'); }
+    const g = typeof handGun === 'function' && handGun();
+    if (g && isGun(g) && S.inv && S.inv.ammo) { const k = typeof isFA === 'function' && isFA(g) ? FA_CAL[FA_MODEL[g.b].cal].pool : (GUN[g.b] || {}).ammo; if (k && S.inv.ammo[k] !== undefined && S.inv.ammo[k] < 30) { S.inv.ammo[k] = 30; msg.push('탄약도 조금 챙겨 뒀고요'); } }
+    if (msg.length) radio('harin', msg.join('. ') + '. 이번엔 꼭 버텨요!');
+  }
   G.proDef = { w: 0, wt: 2, q: [], qt: 0 }; G.proDefT = null;
   notify('첫 번째 기지 방어전 시작!', 'warn'); SFX.play('alarm');
 }
@@ -279,6 +291,7 @@ function proGoal() {
     case 'residents': return { text: '주민 배치 — 주민 화면(C)에서 거주지를 전초기지 거점으로 변경', x: o.x, y: o.y };
     case 'defense': {
       if (G.proDef) { const D = G.proDef, n = G.enemies.filter(e => e.pdef && !e.dead).length + (D.q ? D.q.length : 0); const brk = D.brk && D.wt > 0 && D.w < PRO_WAVES.length ? ` · 정비 시간 ${Math.ceil(D.wt)}초` : ''; return { text: `첫 번째 기지 방어전 — ${Math.max(1, D.w)}/${PRO_WAVES.length} 파 · 남은 적 ${n}${brk}`, x: o.x, y: o.y }; }
+      const nn = proNestNear(o); if (nn) return { text: '방어전 준비 — 기지 바로 옆에 군락(네스트)이 자랐다. 먼저 파괴하라', x: nn.x, y: nn.y };
       const t = G.proDefT > 0 ? ` (${Math.ceil(G.proDefT)}초 후 자동 시작)` : '';
       return { text: `첫 번째 기지 방어전 — 거점 남쪽에서 [F] 로 시작${t}${st.defFail ? ' · 재도전' : ''}`, x: o.x, y: o.y + 110 };
     }

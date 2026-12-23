@@ -223,7 +223,8 @@ const WEV_EXPIRE = {
     const s = S.sectors[ev.to];
     s.threat = Math.min(100, s.threat + 18);
     const op = s.outpost && s.outpost.state === 'active';
-    if (!op && ev.to !== sectorAt(S.fortress.x, S.fortress.y) && ev.to !== CORE_SECTOR) {
+    const proGuard = typeof proBase === 'function' && S.story && S.story.ch === 0 && (() => { const b = S.sectors[proBase()], q = b.outpost || b.site; return q && d2(ev.tx, ev.ty, q.x, q.y) < (SECT * 1.5) ** 2; })(); // 프롤로그 기지 옆 군락 금지 (c4)
+    if (!op && !proGuard && ev.to !== sectorAt(S.fortress.x, S.fortress.y) && ev.to !== CORE_SECTOR) {
       const p = wevSpot(0, 600, ev.tx, ev.ty);
       if (p && d2(p.x, p.y, S.player.x, S.player.y) > 700 * 700) {
         const n = { x: p.x, y: p.y, hp: ENEMIES.nest.hp, alive: true, lvl: 1 };

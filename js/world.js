@@ -861,6 +861,8 @@ function compWeights(threat, sec) {
 // 체력 배율: 초반 8분은 시간 가산 없음, 위협 가산도 완만 (난이도는 숫자 · 조합 · 전술로)
 function hpMul(threat) { return 1 + Math.min(1.8, threat / 125 + Math.max(0, minutes() - 8) / 95); }
 
+function storyTier() { const st = S.story; return !st ? 0 : st.arc ? st.arc.n : st.final ? 5 : Math.min(2, st.ch || 0); }
+function threatCeil(s, i) { const D = typeof SECTORS !== 'undefined' && SECTORS[i]; if (s.th0 === undefined) s.th0 = D && D.threat !== undefined ? D.threat : Math.min(60, s.threat); return Math.min(100, s.th0 + 10 + storyTier() * 8); }
 // ---------- 월드 시뮬레이션 (5초 간격) ----------
 function worldTick() {
   const fs = sectorAt(S.fortress.x, S.fortress.y);
@@ -868,7 +870,14 @@ function worldTick() {
   S.sectors.forEach((s, i) => {
     if (i === CORE_SECTOR) return;
     const alive = s.nests.filter(n => n.alive).length;
-    if (alive > 0) s.threat = Math.min(S.story.ending === 'A' || S.story.final === 'A' ? 60 : S.story.final === 'D' ? 80 : 100, s.threat + (0.12 * alive + 0.02) * growth);
+    if (alive > 0) {
+      // 자연 증가 상한 (c4): 예전엔 네스트 3개 영토가 10분 만에 위협 100 에 닿아, 1장 중계 지역이 도착 전부터 최대 난이도였다.
+      // 자연 증가는 [기본 위협 + 10 + 진행 단계 × 8] 까지만. 그 위는 사망 · 대이동 · 거점 함락 같은 사건으로만 오르고, 천천히 상한으로 돌아온다.
+      const top = S.story.ending === 'A' || S.story.final === 'A' ? 60 : S.story.final === 'D' ? 80 : 100;
+      const ceil = Math.min(top, threatCeil(s, i));
+      if (s.threat < ceil) s.threat = Math.min(ceil, s.threat + (0.12 * alive + 0.02) * growth);
+      else if (s.threat > ceil) s.threat = Math.max(ceil, s.threat - 0.3);
+    }
     else if (s.owner === 'player' && s.outpost && s.outpost.state === 'active') s.threat = Math.max(3, s.threat - 0.4);
     else s.threat = Math.max(2, s.threat - 0.1);
     // 생존자 상실은 이미 알려진(탐사한) 영토에서만 일어난다 — 모르는 사이에 사라지지 않는다
@@ -886,6 +895,7 @@ function worldTick() {
       if (j === CORE_SECTOR || o.owner === 'enemy' || o.owner === 'sea' || SECTORS[j].city || j === fs) return false;
       if (o.outpost && o.outpost.state === 'active') return false;
       if (S.story.ending === 'C' && o.owner === 'player') return false;
+      if (typeof proBase === 'function' && S.story && S.story.ch === 0) { const b = S.sectors[proBase()], q = b.outpost || b.site, c = sectorCenter(j); if (q && d2(c.x, c.y, q.x, q.y) < (SECT * 1.5) ** 2) return false; } // 프롤로그 기지 옆 확장 금지 (c4)
       return true;
     });
     if (!cand.length) return;
@@ -1080,12 +1090,13 @@ function playerDowned() {
   S.stats.deaths++;
   const lost = Math.floor(S.scrap * 0.25);
   S.scrap -= lost;
-  sec.threat = Math.min(100, sec.threat + 10);
+  // 사망 대가 (c4): 같은 영토는 10분에 한 번만 위협 상승 · 군락 강화 — 연속 사망으로 위협 100 · 군락 5단계까지 치솟는 악순환 방지
+  S.deathEsc = S.deathEsc || {}; const escOk = !(S.time - (S.deathEsc[si] ?? -1e9) < 600); if (escOk) { S.deathEsc[si] = S.time; sec.threat = Math.min(100, sec.threat + 10); }
   let near = null, nd = 1e12;
-  for (const s of S.sectors) for (const n of s.nests) if (n.alive) { const d = d2(n.x, n.y, p.x, p.y); if (d < nd) { nd = d; near = n; } }
+  if (escOk) for (const s of S.sectors) for (const n of s.nests) if (n.alive) { const d = d2(n.x, n.y, p.x, p.y); if (d < nd) { nd = d; near = n; } }
   if (near && nd < 2000 * 2000) { near.lvl = Math.min(5, (near.lvl || 0) + 1); near.hp = ENEMIES.nest.hp * (1 + near.lvl * 0.25); const e = G.enemies.find(x => x.ref === near); if (e) { e.maxhp = near.hp; e.hp = near.hp; } }
   const node = nearestSafeNode(p.x, p.y);
-  logEvent(`지휘관 전투 불능 — 고철 ${lost} 손실, ${SECTORS[si].name} 위협 상승${near ? ', 인근 군락 강화' : ''}${dropN ? `, 미반출 전리품 ${dropN}개를 쓰러진 자리에 남김(20분 안에 회수)` : ''}. 장착 장비 내구도 -25. ${node.name}(으)로 후송.`, 'bad');
+  logEvent(`지휘관 전투 불능 — 고철 ${lost} 손실, ${SECTORS[si].name} ${escOk ? '위협 상승' : '위협 유지(10분 안 재사망)'}${near ? ', 인근 군락 강화' : ''}${dropN ? `, 미반출 전리품 ${dropN}개를 쓰러진 자리에 남김(20분 안에 회수)` : ''}. 장착 장비 내구도 -25. ${node.name}(으)로 후송.`, 'bad');
   p._down = 3.2; p.hp = 0; p._respawn = node;
   G.flash = 1; G.channel = null;
   saveGame(true);
