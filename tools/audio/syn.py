@@ -1,8 +1,8 @@
 # 소리 합성 도구 (numpy) — sfx.py · music.py 에서 쓴다
 import numpy as np, subprocess, os
 SR = 44100; TAU = 2*np.pi; rng = np.random.default_rng(7)
-def T(d): return np.arange(int(d*SR))/SR
-def noise(d): return rng.uniform(-1, 1, int(d*SR))
+def T(d): return np.arange(int(round(d*SR)))/SR
+def noise(d): return rng.uniform(-1, 1, int(round(d*SR)))
 def exp(d, tau): return np.exp(-T(d)/tau)
 def filt(x, lo=0, hi=None, order=2): # 주파수 영역 필터 (부드러운 경사)
     n = len(x); m = 1 << int(np.ceil(np.log2(n+2048))); X = np.fft.rfft(x, m); f = np.fft.rfftfreq(m, 1/SR)+1e-6; g = np.ones_like(f)

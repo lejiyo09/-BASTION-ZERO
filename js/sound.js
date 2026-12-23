@@ -86,11 +86,13 @@ function musTick(dt) {
   const M = SND.mus, L = MUSIC_META; if (typeof L === 'undefined') return; if (M.failT > 0) M.failT -= dt; SND.cbt = Math.max(0, SND.cbt - dt); if (SND.endT > 0) SND.endT -= dt; M.oneT = Math.max(0, M.oneT - dt);
   const quiet = !SFX.on || sndVol('volM') <= 0 || document.hidden; if (quiet !== !!M.hush) { M.hush = quiet; for (const p of M.pl) if (p.a) quiet ? p.a.pause() : p.a.play().catch(() => { p.dead = true; }); } if (quiet) return;
   const [k, u] = musNeed(); if (k !== M.want) { M.want = k; M.wantT = 0; } M.wantT += dt; M.holdT += dt;
-  if (k !== M.cur && !(M.failT > 0) && (!M.cur || (u === 2 ? M.wantT > 0.3 : M.wantT > 2.5 && M.holdT > 8))) { for (const p of M.pl) if (!p.one) p.to = 0; M.cur = k; M.holdT = 0; musStart(k, true); if (SND.trace) SND.log.push('♪' + k); }
+  if (k !== M.cur && !(M.failT > 0) && (!M.cur || (u === 2 ? M.wantT > 0.3 : M.wantT > 2.5 && M.holdT > 8))) { for (const p of M.pl) if (!p.one) p.to = 0; { const calmDown = M.tense && L[k][2] === 2; M.tense = u === 2; M.gapT = calmDown ? 10 + Math.random() * 8 : 0; M.cur = k; M.holdT = 0; if (!calmDown) musStart(k, true); } if (SND.trace) SND.log.push('♪' + k); }
+  // 탐험 곡: 한 번 흐른 뒤 25~50초는 환경음만 (전투가 끝난 직후에도 잠깐 비운다)
+  if (M.cur && L[M.cur][2] === 2 && !M.pl.some(p => p.k === M.cur && p.to)) { if (!(M.gapT > 0)) M.gapT = 25 + Math.random() * 25; M.gapT -= dt; if (M.gapT <= 0) { M.gapT = 0; musStart(M.cur, true); } }
   const base = sndVol('volM') * (G.paused && !G.title ? 0.45 : 1) * (M.oneT > 0 ? 0.25 : 1);
   for (const p of M.pl) {
     p.v = clamp(p.v + (p.to > p.v ? dt / 1.6 : -dt / 2.2), 0, 1); if (!p.to && p.v <= 0) p.dead = true; if (!p.a) continue; p.a.volume = clamp((p.one ? sndVol('volM') : base) * Math.sin(p.v * Math.PI / 2), 0, 1);
-    if (!p.one && !p.next && p.to && L[p.k] && p.a.currentTime >= L[p.k][0] - 1) { p.next = true; const q = musStart(p.k, false, p.a); q.v = 1; } // 여운 위로 다시 시작 (1초 전에 준비해 제때 재생)
+    if (!p.one && !p.next && p.to && L[p.k] && L[p.k][2] === 1 && p.a.currentTime >= L[p.k][0] - 1) { p.next = true; const q = musStart(p.k, false, p.a); q.v = 1; } // 여운 위로 다시 시작 (1초 전에 준비해 제때 재생)
     if (p.a.ended) p.dead = true;
   }
   for (let i = M.pl.length - 1; i >= 0; i--) if (M.pl[i].dead) { const a = M.pl[i].a; if (a) { a.pause(); a.removeAttribute('src'); } M.pl.splice(i, 1); }

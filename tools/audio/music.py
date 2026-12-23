@@ -1,4 +1,4 @@
-# 음악 10곡 + 짧은 곡 3개 → snd/m_*.mp3. 끝 여운이 다음 반복과 겹치도록 (반복 길이, 전체 길이)를 js/musicdata.js 에 적는다
+# 음악 11곡 + 짧은 곡 3개 → snd/m_*.mp3. 끝 여운이 다음 반복과 겹치도록 (반복 길이, 전체 길이)를 js/musicdata.js 에 적는다
 import json, sys; from syn import *
 from functools import lru_cache
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
@@ -59,7 +59,7 @@ def drum(k, v=0):
     if k == 'rise': n = int(2.2*SR); return filt(noise(2.2), 500, 7000)*np.linspace(0, 1, n)**2.6*.6
     if k == 'boom': return sat(mix((sweep(110, 30, 2.4, .09)*exp(2.4, .6), 0, 1), (filt(noise(1.2), 30, 420)*exp(1.2, .2), 0, 1.1)), 1.4)
 def bright(x): # 노트북 스피커용: 저음을 조금 덜고 1.2 kHz 위를 올린다
-    m = 1 << int(np.ceil(np.log2(len(x)))); f = np.fft.rfftfreq(m, 1/SR)+1e-6; g = (1+2.6/(1+(1300/f)**2)+1.2/(1+(4500/f)**2))*(1-.35/(1+(f/110)**2)); return np.fft.irfft(np.fft.rfft(x, m)*g, m)[:len(x)]
+    m = 1 << int(np.ceil(np.log2(len(x)))); f = np.fft.rfftfreq(m, 1/SR)+1e-6; g = (1+1.5/(1+(1100/f)**2)+.5/(1+(4500/f)**2))*(1-.35/(1+(f/110)**2)); return np.fft.irfft(np.fft.rfft(x, m)*g, m)[:len(x)]
 class Song:
     def __init__(s, bpm, bars, beats=4, sec=2.6, dark=4200, tail=4): s.q = 60/bpm; s.beats = beats; s.L = bars*beats*s.q; n = int((s.L+tail+2)*SR); s.d = np.zeros((n, 2)); s.w = np.zeros((n, 2)); s.sec, s.dark, s.tail = sec, dark, tail
     def put(s, x, b, v=1, pan=0, wet=.25): # b: 박 위치
@@ -80,112 +80,75 @@ class Song:
     def out(s, name, vol=.17, loop=True):
         for c in (0, 1): w = conv(s.w[:, c], ir(s.sec, s.dark, 11+c)); s.d[:, c] += w[:len(s.d)]*1.1
         x = s.d[:int((s.L+s.tail)*SR)]; x = np.stack([bright(filt(x[:, c], 34, 15000, 1)) for c in (0, 1)], 1); x *= vol/np.sqrt((x[:int(s.L*SR)]**2).mean()); e = np.sqrt(np.maximum(1e-9, filt((x**2).mean(1), 0, 3, 1).clip(1e-9))); x *= (1/(1+np.maximum(0, e/vol-1.15)*.5))[:, None]; x = np.tanh(x*1.05); x = x*min(1, .93/np.abs(x).max()); k = int(2.4*SR); x[-k:] *= (np.cos(np.linspace(0, np.pi/2, k))**2)[:, None]
-        save(x, os.path.join(ROOT, 'snd', f'm_{name}.mp3')); print(name, round(s.L, 1), '초', os.path.getsize(os.path.join(ROOT, 'snd', f'm_{name}.mp3'))//1024, 'KB', flush=True); return [round(s.L, 3), round(len(x)/SR, 3), 1 if loop else 0]
+        save(x, os.path.join(ROOT, 'snd', f'm_{name}.mp3')); print(name, round(s.L, 1), '초', os.path.getsize(os.path.join(ROOT, 'snd', f'm_{name}.mp3'))//1024, 'KB', flush=True); return [round(s.L, 3), round(len(x)/SR, 3), int(loop)]
 # 주제 선율(라단조): 무너진 세계를 다시 세우는 사람들
 TH_A = 'D4:2 A4:1.5 G4:.5 F4:2 E4:1 F4:1 G4:2 Bb4:1.5 A4:.5 A4:4'
 TH_B = 'D4:2 A4:1.5 Bb4:.5 C5:2 A4:1 G4:1 F4:1.5 G4:.5 E4:1 C#4:1 D4:4'
-def title():
-    s = Song(70, 24, sec=3.6); pr = 'Dm Bb F C Gm Dm Bb Asus'.split()
-    for r in range(3):
-        for j, c in enumerate(pr):
-            b = (r*8+j)*4; s.chord('pad', ch(c, 3), b, 4, .5+.12*r); s.n('sub', ch(c, 2)[0]-12, b, 4, .5)
-            if r: s.chord('choir', ch(c, 4), b, 4, .20+.16*(r-1))
-            A = ch(c, 4)+[ch(c, 4)[0]+12]; [s.n('piano' if r < 2 else 'pluck', A[(0, 1, 2, 3, 2, 1, 2, 1)[k]], b+k*.5, .5, .24, .35*(-1)**k, .4) for k in range(8)]
-            if r == 2: s.pat('taiko', 'X..x..x.X..x.xxx', b, .75, 0, .35); s.n('str', ch(c, 3)[0], b, 4, .4, -.3); s.n('str', ch(c, 3)[2], b, 4, .34, .3)
-        s.line('piano' if r == 0 else 'str' if r == 1 else 'brass', TH_A, r*32, .62 if r < 2 else .6, .1, .45, 0); s.line('piano' if r == 0 else 'str' if r == 1 else 'brass', TH_B, r*32+16, .62 if r < 2 else .6, .1, .45, 0)
-        if r == 2: s.line('str', TH_A, 64, .34, -.2, .4, 12); s.line('str', TH_B, 80, .34, -.2, .4, 12)
-        s.put(drum('boom'), r*32, .5+.15*r, 0, .5)
-    s.put(drum('rise'), 64-2.2/s.q, .4, 0, .4); return s.out('title')
-def field(): # 황무지 탐험: 기타 아르페지오와 낮은 북
-    s = Song(84, 32, sec=2.6); pr = 'Dm9 Dm9 Bb F Gm Gm Asus A Dm9 F C Gm Bb F Asus Dm'.split()
-    for j in range(32):
-        c = pr[j % 16]; b = j*4; A = ch(c, 3); s.chord('pad', ch(c, 3), b, 4, .34); s.n('bass', A[0]-12, b, 1.4, .5); s.n('bass', A[0]-12, b+2.5, .5, .34)
-        A = A+[A[0]+12, A[1]+12]; [s.n('pluck', A[(0, 2, 3, 1, 4, 2, 3, 2)[k] % len(A)], b+k*.5, .8, .34+.10*(k == 0), -.35 if k % 2 else .3, .3) for k in range(8)]
-        if j >= 4: s.pat('taiko', 'x.....x...x.....', b, .34, -.1, .35); s.pat('shk', '..x...x...x...x.', b, .30, .4)
-        if j % 8 == 7: s.pat('tom', '........x.x.xx.x', b, .28, .2, .35)
-        if j >= 16: s.pat('rim', '....x.......x..x', b, .22, -.4, .3)
-    s.line('lead', TH_A, 32, .3, .15, .5); s.line('lead', TH_B, 48, .3, .15, .5); s.line('str', 'A4:3 G4:1 F4:4 E4:3 D4:1 G4:4 Bb4:3 A4:1 F4:4 E4:4 D4:4', 64, .34, -.2, .45); s.line('str', TH_A, 96, .36, -.15, .45); s.line('piano', TH_B, 112, .5, .1, .45); return s.out('field', .15)
-def calm(): # 설원 · 숲: 유리 종과 넓은 여백
-    s = Song(62, 24, sec=4.6, dark=5200, tail=5); pr = 'Am9 F Cadd9 G Dm9 F Am9 Esus'.split()
+# ---------- 음산한 재료: 저음 웅웅거림 · 활로 긁은 쇠 · 뒤집힌 피아노 · 숨소리 · 미끄러지는 소리 ----------
+def drone(s, m, b, d, v=.5, fifth=True): # d 박 동안 천천히 부푸는 낮은 소리
+    sec = d*s.q+2; f = hz(P(m)); t0 = T(sec); br = 420+260*np.sin(TAU*t0/11+rng.uniform(0, 6)); x = add_syn(f, sec, lambda h, t: h**-1.0/(1+(f*h/br[:len(t)])**4), (-16, 0, 13))
+    if fifth: x = x+.35*add_syn(f*1.4983, sec, lambda h, t: h**-1.2/(1+(f*h*1.5/br[:len(t)])**4), (-9, 10))
+    s.put(x*env(len(x), min(4, sec*.3), min(4, sec*.35))*.5, b, v, 0, .3)
+def bow(s, f, b, d, v=.2, pan=0): n = noise(d); x = norm(peak(n, [(f, 1), (f*2.76, .5), (f*5.4, .22)], 120), 1)*np.sin(np.pi*np.linspace(0, 1, len(n))**.7)**2; s.put(x, b, v, pan, 1.1)
+def revp(s, m, b, v=.4, pan=0): x = note('piano', P(m), 1.0)[::-1]; s.put(x, max(0, b-len(x)/SR/s.q), v, pan, .7)
+def breath(s, b, d, v=.15, pan=0): x = peak(noise(d), [(620, 1), (1150, .7), (2300, .35)], 2.2)*np.sin(np.pi*np.linspace(0, 1, int(d*SR)))**2; s.put(norm(x, 1), b, v, pan, .9)
+def gliss(s, a, c, b, d, v=.2, pan=0): x = sweep(hz(P(a)), hz(P(c)), d); x = (x+.35*np.sin(2*np.arcsin(np.clip(x, -1, 1))))*np.sin(np.pi*np.linspace(0, 1, len(x)))*(1+.25*np.sin(TAU*4.3*T(d)[:len(x)])); s.put(x, b, v, pan, .9)
+def thud(s, b, v=.5): s.put(mix((sweep(82, 36, .5, .05)*exp(.5, .15), 0, 1), (filt(noise(.3), 40, 260)*exp(.3, .06), 0, .5)), b, v, 0, .5)
+def title(): # 빈 요새에 남은 피아노
+    s = Song(50, 18, sec=6.5, dark=3000, tail=7); [drone(s, m, b, 18, .5) for m, b in (('D2', 0), ('Bb1', 16), ('D2', 32), ('Eb2', 48), ('D2', 58))]
+    s.line('piano', 'D4:3 A4:5 -:4 F4:2 E4:6 -:4 D4:3 A4:3 Bb4:6 -:4 G4:2 C#4:6 -:6 D4:3 A3:6', 4, .42, -.1, .8); [revp(s, m, b, .3, .4) for m, b in (('A4', 22), ('Eb5', 47), ('D5', 62))]
+    s.chord('choir', [P('D3'), P('Eb3'), P('A3')], 34, 9, .22, .9); s.chord('choir', [P('D3'), P('A3')], 56, 9, .22, .9); [bow(s, f, b, 7, v, p) for f, b, v, p in ((622, 12, .13, .6), (587, 28, .12, -.6), (932, 50, .1, .4))]; [breath(s, b, 5, .07, p) for b, p in ((19, -.5), (40, .5))]; s.put(drum('boom'), 0, .4, 0, .8); s.put(drum('boom'), 48, .3, 0, .8); return s.out('title', .10, 2)
+def field(): # 황무지: 거의 비어 있음 — 바람 사이로 몇 음
+    s = Song(48, 18, sec=6, dark=2800, tail=7); [drone(s, m, b, d, .42) for m, b, d in (('D2', 0, 20), ('C2', 22, 16), ('D2', 42, 24))]
+    s.line('pluck', 'D3:1.5 A3:7 -:6 D3:1.5 Ab3:8 -:8 F3:1.5 E3:8 -:7 D3:1.5 A3:1.5 Eb4:8', 5, .34, -.25, .8); s.line('piano', 'A4:6 -:16 E4:2 F4:8 -:14 D4:6', 13, .26, .35, .95)
+    [bow(s, f, b, 8, v, p) for f, b, v, p in ((440, 9, .13, -.6), (466, 30, .12, .6), (698, 52, .09, -.3))]; gliss(s, 'A4', 'G#4', 36, 9, .06, .3); [breath(s, b, 6, .06, p) for b, p in ((18, .5), (46, -.5))]; thud(s, 21, .4); thud(s, 41, .4); return s.out('field', .085, 2)
+def calm(): # 설원 · 숲: 얼어붙은 오르골
+    s = Song(44, 16, sec=7, dark=4200, tail=8); [drone(s, m, b, d, .34) for m, b, d in (('A1', 0, 22), ('F1', 24, 16), ('A1', 42, 20))]
+    s.line('bell', 'E5:1 C5:1 B4:6 -:7 E5:1 C5:1 G#4:7 -:9 A4:1 B4:1 F5:7 -:7 E5:1 C5:1 B4:1 A4:6', 4, .16, .3, 1.0); s.line('glass', 'A3:9 -:9 G#3:8 -:9 A3:9', 9, .2, -.4, .9); s.chord('choir', [P('A3'), P('B3'), P('E4')], 28, 8, .15, .95); [bow(s, f, b, 9, .09, p) for f, b, p in ((880, 14, -.6), (831, 38, .6), (1319, 50, 0))]; revp(s, 'E4', 27, .25); return s.out('calm', .08, 2)
+def city(): # 정착지: 사람은 있지만 비어 보이는 거리
+    s = Song(54, 18, sec=5, dark=3000, tail=6); [drone(s, m, b, d, .3) for m, b, d in (('F2', 0, 18), ('D2', 20, 16), ('Bb1', 38, 14), ('F2', 54, 16))]
+    for b, c in ((2, 'Dm'), (12, 'BbM7'), (24, 'Gm'), (34, 'Asus'), (46, 'Dm'), (58, 'BbM7')): [s.n('piano', m, b+n*.7, 5, .26, .3*(n-1), .65) for n, m in enumerate(ch(c, 3))]
+    s.line('piano', 'A4:2 F4:6 -:12 D5:2 C5:2 A4:6 -:12 F4:2 E4:7', 6, .32, .2, .8); s.line('str', 'D4:8 -:10 Bb3:8 -:8 A3:9', 16, .16, -.3, .8); bow(s, 587, 30, 7, .07, .6); breath(s, 44, 5, .05, -.4); return s.out('city', .085, 2)
+def battle(): # 전투: 쫓기는 심장 박동, 낮은 현이 끊어지며 다가온다
+    s = Song(92, 28, sec=3.2, dark=3000, tail=5); [drone(s, m, b, d, .5) for m, b, d in (('D2', 0, 32), ('Eb2', 32, 24), ('D2', 56, 28), ('C#2', 84, 28))]
+    for j in range(28):
+        b = j*4; r = P(('D2', 'D2', 'Eb2', 'D2')[(j//4) % 4]); thud(s, b, .75); thud(s, b+.45, .5)
+        if j % 2: thud(s, b+2.5, .45)
+        if j >= 2 and j % 4 != 3: [s.n('spic', r+12+q, b+w, .25, v, -.3, .35) for q, w, v in ((0, 0, .5), (0, .5, .3), (1, 1.5, .42), (0, 2.5, .34))+(((6, 3, .4), (5, 3.5, .3)) if j >= 12 else ())]
+        if j % 4 == 3: s.pat('taiko', '....x.....x..xxx' if j > 8 else '..........x.....', b, .5, .2, .5); s.chord('str', [r+24, r+25, r+30], b+2, 2, .24, .6)
+        if j >= 12 and j % 4 == 0: s.chord('choir', [r+12, r+13, r+18], b, 7, .3, .7); s.put(drum('boom'), b, .45, 0, .6)
+    [gliss(s, a, c, b, 5, .11, p) for a, c, b, p in (('D5', 'Eb5', 26, .6), ('A4', 'Bb5', 58, -.6), ('D5', 'G#5', 90, .4))]; [bow(s, f, b, 4, .16, p) for f, b, p in ((1244, 14, .5), (1175, 46, -.5), (1661, 78, .5))]; s.line('brass', 'D3:3 Eb3:5 -:8 D3:2 Ab3:6 -:8 D3:3 C#3:6', 64, .4, 0, .6); return s.out('battle', .114)
+def boss(): # 보스: 무거운 발걸음과 겹친 목소리
+    s = Song(66, 20, sec=4.5, dark=2600, tail=6); [drone(s, m, b, d, .55) for m, b, d in (('D1', 0, 26), ('Eb1', 24, 20), ('D1', 42, 22), ('Ab1', 60, 20))]
+    for j in range(20):
+        b = j*4; s.put(drum('boom'), b, .62, 0, .5); s.pat('taiko', ('X.......x..x....', 'X.....x.......xx')[j % 2], b, .6, 0, .5)
+        if j % 2: s.put(drum('anv'), b+2, .13, .5*(-1)**(j//2), .9)
+        r = P(('D3', 'D3', 'Eb3', 'D3', 'C#3')[(j//2) % 5]); (s.chord('choir', [r, r+1, r+6, r+12], b, 5, .34, .7) if j >= 4 and j % 2 == 0 else None)
+        if j >= 8: [s.n('spic', r-12+q, b+w, .25, .42, -.35, .3) for q, w in ((0, 0), (0, .5), (1, 1), (0, 2), (6, 2.5))]
+    s.line('brass', 'D2:3 Eb2:5 D2:3 A2:3 Ab2:6 -:4 D2:3 Eb2:5 F2:2 E2:2 C#2:8', 24, .75, 0, .5); [gliss(s, a, c, b, 6, .1, p) for a, c, b, p in (('D4', 'Ab4', 20, .6), ('Eb5', 'D5', 44, -.6), ('A4', 'Eb4', 66, .5))]; [breath(s, b, 4, .13, p) for b, p in ((14, .6), (38, -.6), (62, .4))]; return s.out('boss', .117)
+def final(): # ORPHEUS: 식어 가는 기계의 맥박, 부서진 주제
+    s = Song(76, 24, sec=5, dark=3400, tail=6); [drone(s, m, b, d, .5) for m, b, d in (('B1', 0, 32), ('C2', 30, 20), ('B1', 48, 26), ('F1', 72, 26))]
     for j in range(24):
-        c = pr[j % 8]; b = j*4; s.chord('pad', ch(c, 3), b, 4, .46, .5); s.n('sub', ch(c, 2)[0]-12, b, 4, .36); A = ch(c, 5); [s.n('glass', A[k], b+t, 1.5, .26, p, .7) for k, t, p in ((0, 0, -.5), (2, 1.5, .5), (1, 2.75, 0))]
-        if j >= 8: s.n('bell', ch(c, 6)[(j*2) % 3], b+3.25, 1, .13, .6*(-1)**j, .8)
-        if j >= 12: s.chord('choir', ch(c, 4)[:3], b, 4, .17, .6)
-    s.line('piano', 'E4:3 A4:1 C5:4 B4:2 G4:2 D4:4 F4:3 A4:1 C5:2 A4:2 B4:4 B4:4', 32, .5, 0, .6); s.line('str', 'E4:3 A4:1 C5:4 E5:2 D5:2 B4:4 A4:3 F4:1 A4:2 C5:2 A4:4 B4:4', 64, .3, .1, .6); return s.out('calm', .13)
-def city(): # 정착지 · 도시: 따뜻한 걸음
-    s = Song(96, 32, sec=1.8, dark=5000); pr = 'F C Dm Bb F C Bb C'.split()
-    for j in range(32):
-        c = pr[j % 8]; b = j*4; A = ch(c, 4); s.chord('pad', ch(c, 3), b, 4, .26); [s.n('bass', ch(c, 2)[k], b+t, d, .46) for k, t, d in ((0, 0, 1.3), (2, 1.5, .4), (0, 2, .9), (2, 3, .8))]; [s.n('pluck', m, b+t, .7, .26, .4*(i-1), .25) for t in (0, 1, 1.5, 2.5, 3) for i, m in enumerate(A)]
-        s.pat('kick', 'X.......x.x.....', b, .42, 0, .08); s.pat('rim', '....x.......x...', b, .34, -.2, .2); s.pat('shk', 'x.xxx.xxx.xxx.xx', b, .26, .4)
-        if j >= 16: s.pat('hat', '..x...x...x...x.', b, .24, -.4)
-    M1 = 'C5:1 A4:1 F4:1 G4:1 G4:3 E4:1 F4:1 A4:1 D5:1 C5:1 Bb4:4 A4:1 C5:1 F5:1.5 E5:.5 E5:3 C5:1 D5:1 Bb4:1 G4:1 F4:1 G4:4'; s.line('piano', M1, 32, .5, .1, .35); s.line('lead', M1, 64, .26, -.1, .4); s.line('glass', 'C6:4 G5:4 A5:4 F5:4 C6:4 E6:4 D6:4 C6:4', 96, .2, .3, .5); s.line('piano', M1, 96, .5, .1, .35); return s.out('city', .15)
-def battle(): # 전투: 빠른 현악 반복 · 북 · 금관
-    s = Song(144, 40, sec=1.6, dark=4600, tail=3); pr = 'Dm Dm Bb C Dm Dm Gm A'.split()
-    for j in range(40):
-        c = pr[j % 8]; b = j*4; A = ch(c, 3); B2 = j >= 16; O = [A[0], A[0], A[2], A[0], A[0]+12, A[0], A[2], A[1]]
-        for k in range(16 if B2 else 8): s.n('spic', O[k % 8]+(12 if B2 and k % 8 > 5 else 0), b+k*(.25 if B2 else .5), .25, .62 if k % 4 == 0 else .42, -.3, .2)
-        [s.n('gtr' if j >= 8 else 'bass', A[0]-12, b+t, d, .42 if t == 0 else .32, .15, .1) for t, d in ((0, .4), (.75, .2), (1.5, .4), (2, .2), (2.75, .2), (3.25, .3))]; s.n('sub', A[0]-24, b, 3.6, .3)
-        s.pat('taiko', ('X..x..X...x.X.xx', 'X..x..X.x.x.Xxxx')[j % 2], b, .66, 0, .3)
-        if j >= 8: s.pat('kick', 'X...x...X...x...', b, .5, 0, .05); s.pat('snare', '....X.......X..x', b, .40, .1, .2); s.pat('hat', 'x.x.x.x.x.x.x.x.', b, .28, .4)
-        if j >= 16: s.chord('str', ch(c, 4), b, 4, .22, .3)
-        if j % 8 == 7: s.pat('tom', 'x.x.xx.xx.xxxxxx', b, .42, -.2, .3); s.put(drum('crash'), b+4 if j < 39 else 0, .4, 0, .3)
-    R = 'D4:.75 D4:.75 F4:.5 A4:2 Bb4:1.5 A4:.5 G4:2 F4:.75 F4:.75 G4:.5 A4:2 G4:1.5 E4:.5 C#4:2 D4:.75 D4:.75 F4:.5 A4:2 D5:1.5 C5:.5 A4:2 Bb4:1 A4:1 G4:1 F4:1 E4:2 A4:2'
-    s.line('brass', R, 32, .5, .1, .3); s.line('brass', R, 64, .5, .1, .3); s.line('brass', R, 64, .36, -.2, .3, -12); s.line('lead', TH_A.replace('D4:2 A4:1.5', 'D4:2 A4:1.5'), 96, .4, 0, .35, 12); s.line('lead', TH_B, 112, .4, 0, .35, 12); s.line('brass', R, 128, .55, .1, .3); s.line('choir', 'D5:8 Bb4:4 C5:4 D5:8 G4:4 A4:4', 128, .4, 0, .5); return s.out('battle', .19)
-def boss(): # 보스: 무겁고 어긋난 박자, 합창과 모루
-    s = Song(126, 36, sec=2.2, dark=3800, tail=4); pr = 'Dm Eb Dm C# Dm Eb Gm A'.replace('C#', 'C#dim').split()
-    for j in range(36):
-        c = pr[j % 8]; b = j*4; A = ch(c, 3); [s.n('gtr', A[0]-12, b+t, d, .5, p, .1) for t, d in ((0, .35), (.5, .2), (.75, .2), (1.5, .6), (2.5, .2), (3, .35), (3.5, .2)) for p in (-.35, .35)]; s.n('sub', A[0]-24, b, 3.8, .45); s.pat('taiko', 'X.xx..X...xxX.x.', b, .72, 0, .35); s.pat('kick', 'X.x...X...x.X...', b, .5)
-        if j >= 4: s.chord('choir', ch(c, 4), b, 3.6, .46, .45); s.pat('anv', '....X.......X...', b, .22, .3, .4)
-        if j >= 12: [s.n('spic', A[(0, 1, 2, 1)[k % 4]]+12, b+k*.25, .25, .42, -.35, .2) for k in range(16)]; s.pat('snare', '....X.......X.xx', b, .36, 0, .2)
-        if j % 4 == 0: s.put(drum('boom'), b, .42, 0, .4)
-        if j % 8 == 7: s.pat('tom', 'X.xxX.xxX.xxxxxx', b, .42, .2, .3)
-    R = 'D3:1.5 Eb3:.5 D3:1 A2:1 Bb2:3 A2:1 D3:1.5 F3:.5 E3:1 C#3:1 E3:4 D3:1.5 Eb3:.5 D3:1 A3:1 Bb3:3 A3:1 G3:1.5 F3:.5 Eb3:1 D3:1 C#3:4'; s.line('brass', R, 48, .72, 0, .35); s.line('brass', R, 48, .4, .2, .35, 12); s.line('brass', TH_A, 80, .6, 0, .35); s.line('brass', TH_B, 96, .6, 0, .35); s.line('str', TH_A, 80, .4, -.2, .4, 12); s.line('str', TH_B, 96, .4, -.2, .4, 12); s.line('brass', R, 112, .72, 0, .35); return s.out('boss', .195)
-def final(): # ORPHEUS: 기계 맥박 위에 뒤틀린 주제
-    s = Song(132, 40, sec=2.4, dark=5000, tail=4); pr = 'Bm Bm G F# Bm D Em F#'.split(); D7 = -3
-    for j in range(40):
-        c = pr[j % 8]; b = j*4; A = ch(c, 2); q = [0, 12, 7, 12, 3 if 'm' in c else 4, 12, 7, 10]; [s.n('acid', A[0]+q[k % 8], b+k*.25, .22, .40 if k % 4 else .52, .3*np.sin(k*.8+j), .15) for k in range(16)]; s.n('sub', A[0]-12, b, 3.8, .4)
-        if j >= 4: s.pat('kick', 'X...X...X...X...', b, .62, 0, .03); s.pat('open', '..x...x...x...x.', b, .24, .3)
-        if j >= 8: s.pat('clap', '....X.......X...', b, .36, 0, .25); s.chord('choir', ch(c, 4), b, 3.8, .42, .5)
-        if j >= 16: s.pat('taiko', 'X..x..x.X..x.xxx', b, .5, 0, .3); s.chord('str', ch(c, 4), b, 4, .24, .35)
-        if j % 8 == 7: s.put(drum('rise'), b+4-2.2/s.q, .3, 0, .3); s.pat('snare', '........x.x.xxxx', b, .34, 0, .2)
-        if j % 8 == 0: s.put(drum('crash'), b, .36, 0, .3); s.put(drum('boom'), b, .4, 0, .4)
-    for o, i, v in ((32, 'glass', .42), (64, 'lead', .42), (96, 'brass', .6), (128, 'brass', .6)): s.line(i, TH_A, o, v, .1, .45, D7+(12 if i != 'brass' else 0)); s.line(i, TH_B, o+16, v, .1, .45, D7+(12 if i != 'brass' else 0))
-    s.line('choir', TH_A, 128, .5, -.1, .5, D7+12); s.line('choir', TH_B, 144, .5, -.1, .5, D7+12); return s.out('final', .19)
-def deep(): # 심해: 박자 없는 압력
-    s = Song(50, 16, sec=6, dark=2600, tail=6); pr = 'Em9 Cadd9 Am9 Bsus Em9 G Am9 B'.replace('B ', 'B ').split()
-    for j in range(16):
-        c = pr[j % 8]; b = j*4; s.chord('pad', [m-12 for m in ch(c, 3)], b, 4, .55, .6); s.n('sub', ch(c, 2)[0]-12, b, 4, .55); s.n('glass', ch(c, 5)[(j*2) % 3], b+1+(j % 3)*.5, 2, .24, .7*(-1)**j, .9); s.n('bell', ch(c, 5)[(j+1) % 3], b+2.75, 2, .12, -.5*(-1)**j, 1)
-        if j % 4 == 0: s.put(drum('boom'), b, .3, 0, .8)
-        if j >= 4: s.chord('choir', ch(c, 3), b, 4, .26, .7)
-    s.line('str', 'B3:6 G3:2 E4:6 D4:2 C4:4 A3:4 B3:8', 32, .3, .1, .7); return s.out('deep', .13)
-def under(): # 던전 · 지하 · 건물 안: 낮은 긴장
-    s = Song(76, 24, sec=3.4, dark=3000, tail=5); pr = 'Dm Dm Ebadd9 Dm Bbm Dm Gm Asus'.split()
-    for j in range(24):
-        c = pr[j % 8]; b = j*4; s.chord('pad', [m-12 for m in ch(c, 3)], b, 4, .42, .5); s.n('sub', ch(c, 2)[0]-12, b, 4, .5); s.pat('taiko', 'x..x............' if j % 2 else 'x..x......x.....', b, .3, 0, .5)
-        for k in range(8): (s.n('spic', ch(c, 3)[(0, 0, 1, 0, 2, 0, 1, 0)[k]], b+k*.5, .25, .20+.05*(k % 4 == 0), -.35, .45) if j >= 8 else None)
-        if j % 2: s.pat('anv', '..........x.....', b, .09, .5, .9); s.n('glass', ch(c, 6)[j % 3], b+1.5, 1, .1, -.6, .9)
-        if j % 4 == 3: s.n('choir', ch(c, 4)[1], b, 4, .3, .2, .7)
-    s.line('piano', 'D4:3 Eb4:1 D4:4 A3:3 Bb3:1 A3:4 F4:3 E4:1 D4:4 G3:4 A3:4', 64, .4, .2, .6); return s.out('under', .13)
-def ride(): # 열차 여행: 달리는 박자 위의 밝은 주제
-    s = Song(108, 32, sec=2.0, dark=5200); pr = 'D A Bm G D A G A'.split()
-    for j in range(32):
-        c = pr[j % 8]; b = j*4; A = ch(c, 4); s.chord('pad', ch(c, 3), b, 4, .3); [s.n('pluck', (A+[A[0]+12])[(0, 2, 3, 2, 1, 2, 3, 2)[k]], b+k*.5, .6, .32, .4*(-1)**k, .25) for k in range(8)]; [s.n('bass', ch(c, 2)[0], b+t, .45, .4) for t in (0, 1, 2, 3)]; [s.n('bass', ch(c, 2)[2], b+t, .4, .26) for t in (.5, 2.5)]
-        s.pat('shk', 'xx.xxx.xxx.xxx.x', b, .28, .35); s.pat('kick', 'X.......X.......', b, .36, 0, .06)
-        if j >= 8: s.pat('rim', '....x.......x...', b, .3, -.2, .2)
-        if j >= 16: s.chord('str', ch(c, 4), b, 4, .2, .35)
-    M = 'D5:2 A4:1.5 B4:.5 C#5:2 A4:2 B4:1.5 C#5:.5 D5:1 F#5:1 E5:4 D5:2 F#5:1.5 E5:.5 C#5:2 A4:2 B4:1.5 A4:.5 G4:1 B4:1 A4:4'; s.line('piano', M, 32, .5, .1, .35); s.line('str', M, 64, .4, -.1, .4); s.line('piano', M, 96, .46, .15, .35); s.line('str', M, 96, .26, -.2, .4, 12); return s.out('ride', .15)
-def ending():
-    s = Song(66, 24, sec=3.8, tail=6); pr = 'D A Bm G D F#m G A'.replace('F#m', 'F#m').split()
-    for j in range(24):
-        c = pr[j % 8] if j < 23 else 'D'; b = j*4; A = ch(c, 4); s.chord('pad', ch(c, 3), b, 4, .42); s.n('sub', ch(c, 2)[0]-12, b, 4, .4); [s.n('piano', (A+[A[0]+12])[(0, 1, 2, 3, 2, 1, 2, 1)[k]], b+k*.5, .6, .28, .3*(-1)**k, .4) for k in range(8)]
-        if j >= 8: s.chord('str', ch(c, 4), b, 4, .26, .4)
-        if j >= 16: s.chord('choir', ch(c, 4), b, 4, .32, .5); s.pat('taiko', 'X.......x.......', b, .4, 0, .4)
-    M = 'D5:2 A4:1.5 G4:.5 F#4:2 E4:1 F#4:1 G4:2 B4:1.5 A4:.5 A4:4 D5:2 A4:1.5 B4:.5 C#5:2 A4:2 G4:1.5 A4:.5 F#4:1 E4:1 D4:4'; s.line('piano', M, 0, .55, .1, .45); s.line('str', M, 32, .42, 0, .45); s.line('brass', M, 64, .5, .1, .45); s.line('str', M, 64, .34, -.2, .45, 12); return s.out('ending', .16)
-def win(): s = Song(120, 3, sec=2.4, tail=2); s.line('brass', 'D4:.5 F#4:.5 A4:.5 D5:1.5 C5:1 E5:1 D5:5', 0, .6); s.line('brass', 'D3:1.5 A3:1.5 G3:1 C4:1 D4:5', 0, .45); s.chord('str', ch('D', 4), 3, 6, .4); s.chord('choir', ch('D', 4), 5, 5, .5); s.pat('taiko', 'X.x.x.X...X.X.X.....X...', 0, .7, 0, .4); s.put(drum('crash'), 5, .6, 0, .4); return s.out('win', .17, False)
-def lose(): s = Song(72, 3, sec=3.6, tail=2); s.line('str', 'A4:1 G4:1 F4:1 E4:1 D4:5', 0, .5); s.chord('pad', ch('Dm', 3), 0, 4, .5); s.chord('pad', ch('Bb', 3), 4, 5, .5); s.put(drum('boom'), 0, .8, 0, .6); s.put(drum('boom'), 4, .6, 0, .6); return s.out('lose', .14, False)
-def found(): s = Song(90, 2, sec=3.2, tail=2); s.line('glass', 'D5:.5 A5:.5 F5:.5 C6:2.5', 0, .5, 0, .6); s.chord('pad', ch('BbM7', 3), 0, 4, .5); s.n('sub', 'Bb1', 0, 4, .4); s.n('bell', 'A5', 2, 2, .3, .3, .8); return s.out('found', .12, False)
+        b = j*4; thud(s, b, .8); s.put(drum('rim'), b+1.75, .16, .6, .9); s.put(drum('rim'), b+2, .1, -.6, .9)
+        if j % 4 != 3: [s.n('acid', P('B1')+q, b+w, .3, v, p, .4) for q, w, v, p in ((0, 0, .3, 0), (12, .75, .15, .5), (1, 1.5, .24, -.4), (12, 3, .12, .5))]
+        if j >= 8: s.pat('taiko', 'X.........x...x.', b, .5, 0, .5)
+        if j >= 8 and j % 4 == 0: s.chord('choir', [P('B2'), P('C3'), P('F#3'), P('B3')], b, 9, .34, .8); s.put(drum('boom'), b, .5, 0, .7)
+    s.line('glass', 'B4:3 F#5:6 -:4 D5:2 C5:7 -:6 B4:3 F5:7 -:5 G5:2 F#5:2 A#4:8', 12, .3, .3, .9); s.line('piano', 'B3:3 F#4:5 -:4 D4:2 C#4:6 -:6 B3:3 F4:8', 52, .4, -.2, .8); [bow(s, f, b, 6, .12, p) for f, b, p in ((988, 22, .6), (1047, 46, -.6), (1397, 80, .3))]; [revp(s, m, b, .3) for m, b in (('F#4', 32), ('C5', 64))]; return s.out('final', .114)
+def deep(): # 심해: 압력과 멀리서 우는 것
+    s = Song(40, 14, sec=9, dark=1900, tail=8); [drone(s, m, b, d, .6) for m, b, d in (('E1', 0, 22), ('F1', 22, 14), ('E1', 36, 20))]; [gliss(s, a, c, b, d, .15, p) for a, c, b, d, p in (('E3', 'B2', 7, 6, -.6), ('G3', 'E3', 20, 5, .6), ('F3', 'Bb2', 33, 7, -.3), ('E4', 'D#3', 46, 7, .5))]; s.line('glass', 'B4:7 -:10 C5:7 -:11 B4:2 A#4:7', 10, .13, .3, 1.0); [thud(s, b, .45) for b in (0, 17, 18, 40, 41)]; bow(s, 330, 27, 9, .13, 0); s.chord('choir', [P('E2'), P('B2'), P('C3')], 42, 9, .2, 1.0); return s.out('deep', .085, 2)
+def under(): # 지하 · 건물 안: 누군가 있는 것 같은
+    s = Song(46, 16, sec=6.5, dark=2400, tail=7); [drone(s, m, b, d, .5, False) for m, b, d in (('D2', 0, 20), ('C#2', 20, 18), ('D2', 40, 22))]; [s.put(drum('anv'), b, v, p, 1.2) for b, v, p in ((8, .05, .7), (27, .06, -.7), (28.5, .03, -.5), (49, .05, .6))]; [breath(s, b, 5, .11, p) for b, p in ((12, -.7), (31, .7), (52, -.4))]; s.line('piano', 'D3:2 Eb3:8 -:9 D3:2 G#3:9 -:8 C#4:2 D4:8', 5, .3, .1, .9); [gliss(s, a, c, b, 7, .06, p) for a, c, b, p in (('Bb4', 'A4', 16, .5), ('D5', 'Eb5', 36, -.5))]; [bow(s, f, b, 7, .12, p) for f, b, p in ((277, 22, .4), (294, 44, -.4))]; revp(s, 'G#4', 25, .3); [thud(s, b, .4) for b in (20, 40)]; return s.out('under', .085, 2)
+def ride(): # 열차 · 배: 밤차의 창밖
+    s = Song(56, 18, sec=5, dark=3200, tail=6); [drone(s, m, b, d, .34) for m, b, d in (('B1', 0, 18), ('G1', 18, 16), ('E2', 36, 14), ('B1', 52, 18))]
+    for j in range(18): [s.n('pluck', m, j*4+w, 2, v, p, .6) for m, w, v, p in ((P(('B2', 'G2', 'E3', 'B2')[(j//4) % 4]), 0, .24, -.3), (P('F#3'), 1.5, .14, .3))] if j % 4 != 3 else None
+    s.line('piano', 'D4:3 C#4:3 B3:7 -:9 D4:2 G4:2 F#4:8 -:8 E4:3 D4:3 B3:8', 8, .32, .15, .8); s.line('str', 'F#4:9 -:12 B3:9 -:8 D4:8', 14, .13, -.3, .85); bow(s, 740, 32, 8, .06, .6); return s.out('ride', .085, 2)
+def ending(): # 끝났지만 되돌릴 수 없는 것들
+    s = Song(52, 20, sec=6, dark=3600, tail=7); [drone(s, m, b, d, .34) for m, b, d in (('D2', 0, 20), ('Bb1', 20, 14), ('G1', 34, 14), ('D2', 50, 28))]; s.line('piano', 'D4:2 A4:1.5 G4:.5 F4:4 -:3 E4:1 F4:1 G4:2 Bb4:1.5 A4:5 -:4', 4, .44, 0, .7); s.line('piano', 'D4:2 A4:1.5 Bb4:.5 C5:4 -:3 A4:1 G4:1 F4:3 E4:1 C#4:2 D4:8', 32, .44, 0, .7); s.line('str', 'D4:7 F4:7 -:4 E4:6 D4:4 F#4:12', 34, .24, -.2, .7); s.chord('choir', [P('D3'), P('A3'), P('D4')], 58, 14, .22, .9); s.line('bell', 'A5:4 F#5:5 D5:6', 62, .1, .4, 1.0); bow(s, 587, 24, 8, .08, .5); return s.out('ending', .10)
+def win(): s = Song(60, 2, sec=5, tail=4); s.put(drum('boom'), 0, .7, 0, .7); s.chord('choir', [P('D3'), P('A3'), P('E4')], 0, 6, .4, .9); s.line('piano', 'D4:1.5 A4:1.5 E4:4', 1, .4, 0, .8); drone(s, 'D2', 0, 6, .4); return s.out('win', .10, 0)
+def lose(): s = Song(50, 2, sec=6, tail=5); s.put(drum('boom'), 0, .8, 0, .8); s.line('piano', 'A3:2 Ab3:5', .5, .45, 0, .9); drone(s, 'D2', 0, 7, .5); gliss(s, 'D4', 'G#3', 1, 6, .12); return s.out('lose', .084, 0)
+def found(): s = Song(56, 2, sec=6, tail=4); s.line('glass', 'D5:1 G#4:4', 0, .3, .2, .9); drone(s, 'D2', 0, 6, .35); bow(s, 587, 1, 6, .1, -.4); return s.out('found', .08, 0)
 ALL = dict(title=title, field=field, calm=calm, city=city, battle=battle, boss=boss, final=final, deep=deep, under=under, ride=ride, ending=ending, win=win, lose=lose, found=found)
 if __name__ == '__main__':
     want = sys.argv[1].split(',') if len(sys.argv) > 1 else list(ALL); D = os.path.join(ROOT, 'snd')
     for k in want: json.dump(ALL[k](), open(os.path.join('/tmp', f'bzm_{k}.json'), 'w'))
-    if all(os.path.exists(f'/tmp/bzm_{k}.json') for k in ALL): open(os.path.join(ROOT, 'js', 'musicdata.js'), 'w').write('// tools/audio/music.py 가 만든 파일 — 곡: [반복 길이 초, 여운 포함 길이 초, 반복 여부]\nconst MUSIC_META = '+json.dumps({k: json.load(open(f'/tmp/bzm_{k}.json')) for k in ALL}, separators=(',', ':'))+';\n')
+    if all(os.path.exists(f'/tmp/bzm_{k}.json') for k in ALL): open(os.path.join(ROOT, 'js', 'musicdata.js'), 'w').write('// tools/audio/music.py 가 만든 파일 — 곡: [반복 길이 초, 여운 포함 길이 초, 0 한 번 · 1 바로 반복 · 2 끝나면 한동안 비워 둠]\nconst MUSIC_META = '+json.dumps({k: json.load(open(f'/tmp/bzm_{k}.json')) for k in ALL}, separators=(',', ':'))+';\n')

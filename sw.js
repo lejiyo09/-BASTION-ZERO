@@ -1,6 +1,6 @@
 // BASTION ZERO 서비스 워커 — 오프라인 실행용 캐시
 // 배포할 때마다 VERSION 을 올리면 새 파일로 교체된다 (저장 데이터는 localStorage 라 영향 없음)
-const VERSION = 'bz-2026-12-23c8';
+const VERSION = 'bz-2026-12-23c9';
 importScripts('./js/spritedata.js', './js/sounddata.js'); // 구운 그림 목록 (SPRITE_META)
 const CORE = [
   './', './index.html', './manifest.webmanifest',
