@@ -192,6 +192,8 @@ function arcUpdate(dt) {
 // 이탈한 보스 (bosses2.updateGuardian 에서 호출)
 function arcBossLeft(e) { arcHzClear(); const r = arcBossRec(e.arc); r.ghp = e.hp; bossSyncSave(e); e.dead = true; G.guardian = null; notify(`${e.gd.name}이(가) 물러났다.`, 'info'); }
 // ---------- 상호작용 ----------
+// 최종전 3단계: 본체가 멈춰 신호를 잃은 근처 군락은 새 개체를 내보내지 않는다 (파상 공세만 온다)
+function arcNestCalm(e) { const A = S.story && S.story.arc; if (!A || A.n !== 4 || A.step !== 'consoles') return false; const s = arcSite('finallab'); return d2(e.x, e.y, s.x, s.y) < 2400 * 2400; }
 function arcConsPos(k) { const s = arcSite('finallab'), a = -Math.PI / 2 + k * TAU / 3; return { x: s.x + Math.cos(a) * 520, y: s.y + Math.sin(a) * 520 }; }
 const ARC_CONS = ['인간 권한', 'AI 권한', '생태 권한'];
 function arcInteracts(cand) {

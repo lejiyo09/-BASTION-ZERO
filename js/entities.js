@@ -1017,6 +1017,7 @@ function updateNest(e, dt) {
   e.pulse = (e.pulse || 0) + dt;
   const near = !P._down && d2(e.x, e.y, P.x, P.y) < 1300 * 1300;
   const fortNear = d2(e.x, e.y, S.fortress.x, S.fortress.y) < 1300 * 1300;
+  if (typeof arcNestCalm === 'function' && arcNestCalm(e)) return;
   e.burstT -= dt;
   // 군락이 동시에 거느릴 수 있는 개체 수 상한 — 끝없이 쏟아내지 않게
   e.kidT = (e.kidT || 0) - dt;
