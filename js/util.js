@@ -93,14 +93,14 @@ const SFX = {
         case 'zap': this.tone('sawtooth', 1400, 300, 0.12, 0.06); this.burst(0.08, 0.12, 5000, 4); break;
         case 'hit': this.tone('triangle', 300, 120, 0.05, 0.05); break;
         case 'boom': this.burst(0.5, 0.55, 900); this.tone('sine', 120, 35, 0.4, 0.25); break;
-        case 'pick': this.tone('sine', 880, 1320, 0.05, 0.04); break;
-        case 'level': [523, 659, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.22, 0.12, i * 0.07)); break;
-        case 'build': this.tone('square', 220, 440, 0.1, 0.08); this.burst(0.1, 0.15, 1800); break;
+        case 'pick': this.burst(0.09, 0.1, 1600); this.tone('sine', 150, 70, 0.07, 0.08); break;
+        case 'level': this.tone('sine', 95, 40, 0.5, 0.2); this.tone('sine', 73, 73, 0.9, 0.1); break;
+        case 'build': this.tone('triangle', 180, 80, 0.1, 0.1); this.burst(0.1, 0.15, 1800); break;
         case 'hurt': this.tone('sawtooth', 200, 80, 0.18, 0.15); break;
         case 'dash': this.burst(0.2, 0.2, 3000); break;
-        case 'alarm': [0, 0.35].forEach(d => this.tone('square', 660, 440, 0.3, 0.08, d)); break;
+        case 'alarm': this.tone('sawtooth', 210, 160, 0.9, 0.06); break;
         case 'break': this.burst(0.4, 0.4, 1400); this.tone('square', 140, 50, 0.3, 0.1); break;
-        case 'nova': this.tone('sine', 300, 1200, 0.25, 0.12); this.burst(0.3, 0.2, 3000); break;
+        case 'nova': this.tone('sine', 160, 45, 0.3, 0.16); this.burst(0.3, 0.2, 3000); break;
         case 'roar': this.tone('sawtooth', 90, 40, 1.0, 0.3); this.burst(1.0, 0.3, 500); break;
       }
     } catch (e) { }
