@@ -133,7 +133,13 @@ function mainGoal() {
     const sub = { unknown: '위치 탐색', found: `군락 약화 (네스트 ${alive}개 → 1개 이하)`, weak: `수호자 「${GUARDIANS[R.guardian].name}」 처치`, guardian: `수호자 「${GUARDIANS[R.guardian].name}」 처치`, ready: '중계 장치 가동 [F] 유지' }[r.st];
     return { text: `중계 장치 복구 ${done}/3 — ${R.name}: ${sub}`, x: p.x, y: p.y };
   }
-  if (st.ch === 2) return { text: '1장 · ORPHEUS 방어핵 파괴 — 심연의 핵', x: CORE_C.x, y: CORE_C.y };
+  if (st.ch === 2) {
+    // c4: 첨탑이 남아 있으면 핵은 방어막으로 피해를 받지 않는다 — 목표가 첨탑을 먼저 가리키게
+    const pl = (st.pylons || []).map((h, i) => ({ h, i })).filter(q => q.h > 0);
+    if (pl.length) { const P = S.player; let best = null, bd = Infinity; for (const q of pl) { const a = -Math.PI / 2 + q.i * TAU / 3, x = CORE_C.x + Math.cos(a) * 400, y = CORE_C.y + Math.sin(a) * 400, d = d2(P.x, P.y, x, y); if (d < bd) { bd = d; best = { x, y }; } }
+      return { text: `1장 · 방어핵을 감싼 공명 첨탑 파괴 (${pl.length}기 남음) — 첨탑이 서 있는 동안 핵은 방어막에 싸여 있다`, x: best.x, y: best.y }; }
+    return { text: '1장 · ORPHEUS 방어핵 파괴 — 방어막이 걷혔다', x: CORE_C.x, y: CORE_C.y };
+  }
   if (st.ch >= 3) return arcGoal();
   return null;
 }
@@ -243,7 +249,7 @@ function storyInteracts(cand) {
   if (st.ch >= 3) arcInteracts(cand);
   if (st.ch === 1) for (const k of RELAY_ORDER) {
     const r = st.relays[k], p = poiOf('relay', k);
-    if (r.st === 'ready') cand(p.x, p.y, 130, `[F] ${RELAYS[k].name} 가동 (유지)`, () => startChannel(4, `${RELAYS[k].name} 공명 동기화 중…`, () => relayDone(k)), true);
+    if (r.st === 'ready') cand(p.x, p.y, 130, `[F] ${RELAYS[k].name} 가동 (유지)`, () => { startChannel(4, `${RELAYS[k].name} 공명 동기화 중… (맞으면 지연)`, () => relayDone(k)); G.channel.tough = true; }, true); // c4: 수호자 처치 후 가동은 피격 시 중단 대신 지연 (남은 군락이 계속 끊던 문제)
   }
   for (const ls of LOCAL_STORIES) for (let j = 0; j < 3; j++) {
     const id = ls.id + ':' + j; if (st.got[id]) continue;
