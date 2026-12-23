@@ -261,6 +261,7 @@ function drawProdState(c, s) {
 }
 function drawTempRing(c, s) { c.strokeStyle = 'rgba(255,211,106,0.8)'; c.lineWidth = 2; c.beginPath(); c.arc(s.x, s.y, 30, -Math.PI / 2, -Math.PI / 2 + TAU * s.tempT / TEMP_LIFE); c.stroke(); }
 function spr(c, s, x, y, rot, sc, px, py) {
+  if (s.at) return artSpr(c, s, x, y, rot, sc); // 구운 그림
   sc = sc || 1;
   const img = (G.cam.z * DPR * sc <= 1.3 && s.lo) ? s.lo : s;
   if (!rot) { c.drawImage(img, x - (px ?? s.w / 2) * sc, y - (py ?? s.h / 2) * sc, s.w * sc, s.h * sc); return; }
@@ -318,11 +319,11 @@ function drawEnemy(c, e) {
   if (e.elite) { c.strokeStyle = `rgba(255,210,90,${0.5 + Math.sin(G.t * 6) * 0.3})`; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, e.r + 6, 0, TAU); c.stroke(); }
   if (t === 'guardian' && e.arc) { drawArcBoss(c, e); drawBossParts(c, e); return; }
   if ((e.arcDrone || e.arcClone) && !e.deepK) { drawArcMinion(c, e); return; }
-  if (t === 'guardian') { spr(c, SPR.guard[e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron')], e.x, e.y, e.face); if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, SPR.guard[e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron')], e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; } drawBossParts(c, e); return; }
+  if (t === 'guardian') { const gn = e.arcG || (e.gk ? RELAYS[e.gk].guardian : 'iron'), gs = artGet('g_' + gn, artGait(e, 46)) || SPR.guard[gn]; artShadow(c, e.x + 6, e.y + 10, 62, 54); spr(c, gs, e.x, e.y, e.face); if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, gs, e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; } drawBossParts(c, e); return; }
   if (t === 'pylon') { spr(c, SPR.pylon, e.x, e.y - 40); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y - 116 + 40, 34 + Math.sin(G.t * 4 + e.pi) * 6, 'rgba(194,122,255,0.6)'); c.globalCompositeOperation = 'source-over'; if (G.core && !G.core.dead) { c.strokeStyle = 'rgba(194,122,255,0.35)'; c.lineWidth = 3; c.beginPath(); c.moveTo(e.x, e.y - 76); c.lineTo(G.core.x, G.core.y); c.stroke(); } hpBar(c, e.x, e.y - 140, 80, e.hp / e.maxhp, '#c27aff'); return; }
-  if (t === 'core') { spr(c, SPR.core, e.x, e.y, G.t * 0.2); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, 70 + Math.sin(G.t * 3) * 10, 'rgba(255,90,122,0.6)'); if (e.shielded) { c.strokeStyle = `rgba(194,122,255,${0.5 + Math.sin(G.t * 5) * 0.2})`; c.lineWidth = 6; c.beginPath(); c.arc(e.x, e.y, e.r + 30, 0, TAU); c.stroke(); } c.globalCompositeOperation = 'source-over'; return; }
+  if (t === 'core') { spr(c, artGet('core', 0) || SPR.core, e.x, e.y, G.t * 0.2); c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, 70 + Math.sin(G.t * 3) * 10, 'rgba(255,90,122,0.6)'); if (e.shielded) { c.strokeStyle = `rgba(194,122,255,${0.5 + Math.sin(G.t * 5) * 0.2})`; c.lineWidth = 6; c.beginPath(); c.arc(e.x, e.y, e.r + 30, 0, TAU); c.stroke(); } c.globalCompositeOperation = 'source-over'; return; }
   if (t === 'nest') {
-    spr(c, SPR.nest, e.x, e.y, 0, 1 + Math.sin(e.pulse * 3) * 0.02);
+    spr(c, artGet('nest', 0) || SPR.nest, e.x, e.y, 0, 1 + Math.sin(e.pulse * 3) * 0.02);
     c.globalCompositeOperation = 'lighter'; const r = 26 + Math.sin(e.pulse * 3) * 6; glow(c, e.x, e.y, r, 'rgba(255,90,30,0.75)'); c.globalCompositeOperation = 'source-over';
     hpBar(c, e.x, e.y - 70, 90, e.hp / e.maxhp, '#e0503a');
     if (e.guards && e.guards.some(g => !g.dead)) { c.strokeStyle = `rgba(255,120,60,${0.35 + Math.sin(G.t * 4) * 0.15})`; c.lineWidth = 3; c.beginPath(); c.arc(e.x, e.y, e.r + 14, 0, TAU); c.stroke(); }
@@ -331,10 +332,11 @@ function drawEnemy(c, e) {
   }
   const lunge = e.lunge > 0 ? 5 : 0;
   const x = e.x + Math.cos(e.face) * lunge, y = e.y + Math.sin(e.face) * lunge;
-  let s;
-  if (t === 'swarm' || t === 'flyer') s = SPR[t + ((e.ph * (t === 'flyer' ? 0.9 : 0.6) | 0) % 2)];
+  let s = artFoe(e); const baked = !!s;
+  if (baked) { if (!e.air) artShadow(c, e.x + 2, e.y + 4, e.r * 1.15 * sc, e.r * sc, 0.2); }
+  else if (t === 'swarm' || t === 'flyer') s = SPR[t + ((e.ph * (t === 'flyer' ? 0.9 : 0.6) | 0) % 2)];
   else s = SPR[t];
-  const wob = t === 'bloater' ? 1 + Math.sin(e.ph * 0.6) * 0.05 : 1;
+  const wob = t === 'bloater' && !baked ? 1 + Math.sin(e.ph * 0.6) * 0.05 : 1;
   if (e.air) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(e.x + 10, e.y + 22, 12 * sc, 6 * sc, 0, 0, TAU); c.fill(); }
   spr(c, s, x, y, e.face, sc * wob);
   if (e.orph) { c.globalCompositeOperation = 'lighter'; glow(c, e.x, e.y, e.r * 1.1, 'rgba(194,122,255,0.35)'); c.globalCompositeOperation = 'source-over'; }
@@ -346,8 +348,9 @@ function drawEnemy(c, e) {
   if ((e.elite || t === 'brute' || t === 'bloater' || t === 'bulwark' || t === 'brood' || t === 'healer' || t === 'nestguard' || t === 'shieldbug' || t === 'splitter' || t === 'artillery') && e.hp < e.maxhp) hpBar(c, e.x, e.y - e.r - 10, e.r * 1.8, e.hp / e.maxhp, '#e0503a');
 }
 function drawBoss(c, e) {
-  spr(c, SPR.boss, e.x, e.y, e.face);
-  if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, SPR.boss, e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
+  const bs = artGet('boss', artGait(e, 64)) || SPR.boss; artShadow(c, e.x + 6, e.y + 12, 84, 70, 0.3);
+  spr(c, bs, e.x, e.y, e.face);
+  if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.4; spr(c, bs, e.x, e.y, e.face); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
   const bx = e.x - Math.cos(e.face) * 56, by = e.y - Math.sin(e.face) * 56;
   c.globalCompositeOperation = 'lighter';
   const r = (e.stun > 0 ? 50 : 26) + Math.sin(G.t * 8) * 5; glow(c, bx, by, r, e.stun > 0 ? 'rgba(255,220,90,0.9)' : 'rgba(255,140,40,0.5)');

@@ -214,6 +214,7 @@ function drawQueen(c, e) {
   const lift = e.air ? 46 + Math.sin(t * 4) * 6 : 0;
   if (e.air) { c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(e.x, e.y + 20, 90, 50, 0, 0, TAU); c.fill(); }
   c.save(); c.translate(e.x, e.y - lift); c.rotate(e.face);
+  if (!artQueen(c, e, t)) {
   // 다리 4쌍
   c.lineCap = 'round';
   for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
@@ -243,6 +244,7 @@ function drawQueen(c, e) {
   // 큰턱 · 눈
   c.fillStyle = '#1a0f1c'; for (const s of [-1, 1]) { c.beginPath(); c.moveTo(66, s * 12); c.quadraticCurveTo(96, s * (16 + Math.sin(t * 6) * 4), 90, s * 2); c.quadraticCurveTo(80, s * 10, 68, s * 6); c.fill(); }
   c.fillStyle = '#ff4a6a'; for (const s of [-1, 1]) { c.beginPath(); c.arc(56, s * 9, 3.2, 0, TAU); c.fill(); }
+  }
   if (e.flash > 0) { c.globalCompositeOperation = 'lighter'; c.fillStyle = 'rgba(255,255,255,0.25)'; c.beginPath(); c.ellipse(-20, 0, 100, 50, 0, 0, TAU); c.fill(); c.globalCompositeOperation = 'source-over'; }
   c.restore();
   if (e.stun > 0) for (let i = 0; i < 4; i++) { const a = t * 4 + i * TAU / 4; c.fillStyle = '#ffd36a'; c.beginPath(); c.arc(e.x + Math.cos(a) * 40, e.y - 90 + Math.sin(a) * 10, 4, 0, TAU); c.fill(); }

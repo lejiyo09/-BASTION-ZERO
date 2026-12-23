@@ -145,12 +145,13 @@ function drawCommander(g, p, t, aim) {
   const SC = 1.12, moving = !!p._moving, md = moving ? (p._lastDir ?? aim) : aim;
   p._ph = (p._ph || 0) + (moving ? 0.22 : 0);
   g.fillStyle = 'rgba(0,0,0,0.38)'; g.beginPath(); g.ellipse(p.x + 2, p.y + 7, 17, 10, 0, 0, TAU); g.fill();
+  const hw = S.inv && (handGun() || S.inv.eq.w[S.inv.hand] || S.inv.eq.w[0]), wid = p._wid || (hw ? (isFA(hw) ? faHeldKey(hw) : hw.b) : S.player.weapons[0] && S.player.weapons[0].id);
+  if (artCommander(g, p, t, aim, md, moving, wid)) return;
   drawLegs(g, p.x, p.y, md, p._ph, moving, 7.5, 5.5, '#2b2622', '#6a4a2a');
   const fr = moving ? 1 + Math.round(Math.sin(p._ph * 0.5)) : 1;
   // 망토는 몸 뒤로, 이동 반대쪽으로 살짝 휘날림
   const capeA = moving ? aim + clamp(angDiff(aim, md + Math.PI), -0.5, 0.5) * 0.25 : aim;
   drawSpr(g, HUMAN.cape[fr], p.x, p.y, capeA, SC);
-  const hw = S.inv && (handGun() || S.inv.eq.w[S.inv.hand] || S.inv.eq.w[0]), wid = p._wid || (hw ? (isFA(hw) ? faHeldKey(hw) : hw.b) : S.player.weapons[0] && S.player.weapons[0].id);
   if (HUMAN.wep[wid]) drawSpr(g, HUMAN.wep[wid], p.x, p.y, aim, SC);
   const bob = moving ? Math.sin(p._ph * 2) * 0.6 : Math.sin(t * 2) * 0.25;
   const body = S.inv && typeof commanderBody === 'function' ? commanderBody(S.inv.eq.armor && S.inv.eq.armor.b, S.inv.eq.pack && S.inv.eq.pack.b) : HUMAN.body;
@@ -160,6 +161,7 @@ function drawResident(g, r, x, y, face, moving, style, alpha) {
   const ph = G.t * 11 + r.id * 1.7;
   g.fillStyle = 'rgba(0,0,0,0.32)'; g.beginPath(); g.ellipse(x + 1.5, y + 5, 9, 5.5, 0, 0, TAU); g.fill();
   if (alpha) g.globalAlpha = alpha;
+  if (artResident(g, r, x, y, face, moving, style)) { g.globalAlpha = 1; return; }
   drawLegs(g, x, y, face, ph, moving, 5.2, 3.8, '#2b2622', '#4a3626');
   drawSpr(g, HUMAN.res[style][r.id % 4], x, y, face, 1.2);
   g.globalAlpha = 1;

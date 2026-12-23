@@ -352,9 +352,10 @@ function deepFoeTick(dt) {
 }
 function deepFoeClear() { for (const e of G.enemies) if (e.deepK && !e.dead) e.dead = true; }
 function drawDeepFoe(c, e) {
-  const t = G.t, k = e.deepK;
+  const t = G.t, k = e.deepK, baked = artDeep(c, e);
   c.save(); c.translate(e.x, e.y); c.rotate(e.face);
-  if (k === 'eel') {
+  if (baked) { /* 구운 그림 */ }
+  else if (k === 'eel') {
     c.strokeStyle = '#3a5a3a'; c.lineWidth = 9; c.lineCap = 'round'; c.beginPath();
     for (let q = 0; q <= 8; q++) { const x = 18 - q * 6, y = Math.sin(t * 10 + e.ph - q * 0.8) * q * 1.4; q ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
     c.strokeStyle = '#6a8a4a'; c.lineWidth = 3; c.stroke(); c.lineCap = 'butt';

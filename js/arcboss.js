@@ -226,7 +226,8 @@ function drawArcBoss(c, e) {
   // 그림자
   c.fillStyle = 'rgba(0,0,0,0.38)'; c.beginPath(); c.ellipse(10, 18, r * 1.6, r * 1.2, 0, 0, TAU); c.fill();
   c.rotate(e.face); c.scale(ARC_DRAW_SC, ARC_DRAW_SC);
-  if (e.arc === 'overseer') drawOverseer(c, e, r, t);
+  if (artArc(c, e, r, t)) { /* 구운 그림 */ }
+  else if (e.arc === 'overseer') drawOverseer(c, e, r, t);
   else if (e.arc === 'amp') drawAmp(c, e, r, t);
   else if (e.arc === 'net') drawNet(c, e, r, t);
   else drawOrpheusCore(c, e, r, t);
@@ -353,7 +354,8 @@ function drawArcMinion(c, e) {
   c.save(); c.translate(e.x, e.y);
   c.fillStyle = 'rgba(0,0,0,0.3)'; c.beginPath(); c.ellipse(8, 18, e.r, e.r * 0.5, 0, 0, TAU); c.fill();
   c.rotate(e.face);
-  if (e.arcDrone) {
+  if (e.arcDrone && ART.drone) { artLay(c, 'drone', G.t * 40, 0, 0, 0, Math.max(1, e.r / 16)); c.globalCompositeOperation = 'lighter'; glow(c, 8, 0, 8, 'rgba(127,224,255,0.6)'); c.globalCompositeOperation = 'source-over'; }
+  else if (e.arcDrone) {
     c.fillStyle = '#34444f'; c.strokeStyle = '#0c1014'; c.lineWidth = 2;
     c.fillRect(-10, -10, 20, 20); c.strokeRect(-10, -10, 20, 20);
     for (const [x, y] of [[-14, -14], [14, -14], [-14, 14], [14, 14]]) { c.strokeStyle = '#5a6a78'; c.beginPath(); c.moveTo(0, 0); c.lineTo(x, y); c.stroke(); c.strokeStyle = 'rgba(200,230,255,0.6)'; c.beginPath(); c.ellipse(x, y, 8, 2, t * 30, 0, TAU); c.stroke(); }
