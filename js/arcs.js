@@ -186,7 +186,7 @@ function arcUpdate(dt) {
   // 통제권 붕괴: 단말 안정화 중 증원
   if (A.n === 4 && A.step === 'consoles') {
     const s = arcSite('finallab');
-    if (d2(P.x, P.y, s.x, s.y) < 2200 * 2200) { G.arcWaveT = (G.arcWaveT || 4) - dt; if (G.arcWaveT <= 0) { G.arcWaveT = 7; for (let k = 0; k < 4; k++) { const a = rand(0, TAU), m = spawnEnemy(pick(['swarm', 'swarm', 'flyer', 'spitter', 'brute']), P.x + Math.cos(a) * 650, P.y + Math.sin(a) * 650, 70); if (m) m.orph = true; } } }
+    if (d2(P.x, P.y, s.x, s.y) < 2200 * 2200) { G.arcWaveT = (G.arcWaveT || 4) - dt; if (G.arcWaveT <= 0) { G.arcWaveT = 7; const live = G.enemies.reduce((n, e) => n + (!e.dead && !e.still && d2(e.x, e.y, P.x, P.y) < 1100 * 1100 ? 1 : 0), 0); for (let k = 0; k < Math.min(4, 14 - live); k++) { const a = rand(0, TAU), m = spawnEnemy(pick(['swarm', 'swarm', 'flyer', 'spitter', 'brute']), P.x + Math.cos(a) * 650, P.y + Math.sin(a) * 650, 70); if (m) m.orph = true; } } }
   }
 }
 // 이탈한 보스 (bosses2.updateGuardian 에서 호출)
@@ -208,7 +208,7 @@ function arcInteracts(cand) {
     if (D.kind === 'final') {
       const lab = [['order', 380, 200, '과거 지휘관의 기록 단말'], ['father', -380, 200, '해린 아버지의 연구 자료']];
       for (const [k, dx, dy, nm] of lab) if (!A.rec[k]) cand(s.x + dx, s.y + dy, 140, `[F] ${nm} (유지)`, () => startChannel(3, `${nm} 해독 중…`, () => { arcRecord(k); if (k === 'order') radio('lumen', '…기억났습니다. 지휘관은 실험을 멈추고 책임을 지려 했던 사람입니다.'); if (k === 'father') radio('harin', '아버지… 이걸 다리라고 부르셨구나.'); saveGame(true); }), true);
-      if (A.step === 'consoles') for (let k = 0; k < 3; k++) if (!A.cons[k]) { const p = arcConsPos(k); cand(p.x, p.y, 150, `[F] ZERO 프로토콜 — ${ARC_CONS[k]} 충돌 해소 (유지)`, () => startChannel(5, `${ARC_CONS[k]} 안정화 중…`, () => { A.cons[k] = 1; logEvent(`${ARC_CONS[k]} 충돌 해소 (${Object.keys(A.cons).length}/3)`, 'good'); if (Object.keys(A.cons).length >= 3) { A.flags.zero = 1; A.step = 'choice'; G.enemies.forEach(e => { if (e.orph) e.dead = true; }); setTimeout(() => arcFinalChoice(), 1200); } saveGame(true); }), true); }
+      if (A.step === 'consoles') for (let k = 0; k < 3; k++) if (!A.cons[k]) { const p = arcConsPos(k); cand(p.x, p.y, 150, `[F] ZERO 프로토콜 — ${ARC_CONS[k]} 충돌 해소 (유지)`, () => { startChannel(5, `${ARC_CONS[k]} 안정화 중… (맞으면 지연)`, () => { A.cons[k] = 1; logEvent(`${ARC_CONS[k]} 충돌 해소 (${Object.keys(A.cons).length}/3)`, 'good'); if (Object.keys(A.cons).length >= 3) { A.flags.zero = 1; A.step = 'choice'; G.enemies.forEach(e => { if (e.orph) e.dead = true; }); setTimeout(() => arcFinalChoice(), 1200); } saveGame(true); }); if (G.channel) G.channel.tough = true; }, true); }
       if (A.step === 'choice' && !st.final) cand(s.x, s.y, 200, '[F] 최종 선택', arcFinalChoice);
     }
   }
