@@ -92,6 +92,7 @@ function hurtEnemy(e, dmg, elem, src, o) {
   if (e.dead || e.under) return;
   o = o || {};
   if (e.dgInv > 0) { if (Math.random() < 0.2) addText(e.x, e.y - e.r, '무적', '#ffffff', 0.8); return; }
+  sndHit(e, src);
   if (e.type === 'core' && e.shielded) { if (Math.random() < 0.2) addText(e.x, e.y - e.r, '방어막', '#c27aff', 0.9); return; }
   let m = (e.vulnT > 0 && e.warden ? 1.7 : 1) * foeDefMul(e, elem);
   const bio = SECTORS[sectorAt(e.x, e.y)].biome;
@@ -152,7 +153,7 @@ function shardBurst(x, y, dmg) {
   queryEnemies(x, y, 75, G.tmp2).forEach(o => { if (!o.dead && d2(o.x, o.y, x, y) < (75 + o.r) ** 2) hurtEnemy(o, dmg, 'ice', 's', { chill: 25 }); });
 }
 function killEnemy(e, elem, src, o) {
-  e.dead = true;
+  e.dead = true; sndDie(e);
   if (e.up) upOnKill(e);
   const d = ENEMIES[e.type];
   S.stats.kills++;
@@ -167,7 +168,7 @@ function killEnemy(e, elem, src, o) {
   // 블로터: 독구름 / 화염+독 = 독성 폭발
   if (e.type === 'bloater') {
     if (e.burnT > 0 || elem === 'fire') {
-      addText(e.x, e.y - 30, '독성 폭발!', '#c6ff6a', 1.3); addFx('boom', e.x, e.y, 130, '#9be15d'); SFX.play('boom');
+      addText(e.x, e.y - 30, '독성 폭발!', '#c6ff6a', 1.3); addFx('boom', e.x, e.y, 130, '#9be15d'); SFX.play('boom', e);
       queryEnemies(e.x, e.y, 140, G.tmp2).slice().forEach(x => { if (x !== e && !x.dead && d2(x.x, x.y, e.x, e.y) < (130 + x.r) ** 2) hurtEnemy(x, 90 + e.maxhp * 0.4, 'poison', src); });
     } else G.clouds.push({ x: e.x, y: e.y, r: 85, t: 5 });
   }
@@ -187,7 +188,7 @@ function killEnemy(e, elem, src, o) {
 function nestKilled(e) {
   arcHook('nest');
   e.ref.alive = false; e.ref.hp = 0;
-  SFX.play('boom'); addFx('boom', e.x, e.y, 150, '#ff6a2a'); G.shake = Math.max(G.shake, 10);
+  SFX.play('boom', e); addFx('boom', e.x, e.y, 150, '#ff6a2a'); G.shake = Math.max(G.shake, 10);
   const s = S.sectors[e.sec]; s.threat = Math.max(0, s.threat - 12);
   for (let i = 0; i < 6; i++) dropPickup('scrap', e.x + rand(-50, 50), e.y + rand(-50, 50), 5);
   logEvent(`${SECTORS[e.sec].name}의 네스트를 파괴했다.`, 'good');
@@ -253,11 +254,11 @@ function lightningStrike(x, y, dmg, r, src) {
   G.bolts.push(mkBolt(x + rand(-40, 40), y - 420, x, y, '#8fe0ff'));
   addFx('ring', x, y, r, '#bff'); addFx('flashc', x, y, r * 1.4, '#9fe6ff');
   queryEnemies(x, y, r, G.tmp2).slice().forEach(e => { if (!e.dead && d2(e.x, e.y, x, y) < (r + e.r) ** 2) hurtEnemy(e, dmg, 'bolt', src, { sx: x, sy: y }); });
-  SFX.play('zap');
+  SFX.play('zap', { x, y });
 }
 function explode(x, y, r, dmg, elem, src, opt) {
   addFx('boom', x, y, r, elem === 'fire' ? '#ff7a2a' : '#ffcf7a');
-  SFX.play('boom');
+  SFX.play(r < 90 ? 'boom_s' : 'boom', { x, y });
   queryEnemies(x, y, r, G.tmp2).slice().forEach(e => {
     if (e.dead || (e.air && opt && opt.ground)) return;
     if (d2(e.x, e.y, x, y) < (r + e.r) ** 2) hurtEnemy(e, dmg, elem, src, Object.assign({ sx: x, sy: y, aoe: true }, opt));
@@ -491,7 +492,7 @@ function damageStruct(s, d, attacker) {
   }
   if (s.hp <= 0) {
     s.hp = 0; s.wreck = true; S.stats.structLost++; s._rb = 0;
-    addFx('boom', s.x, s.y, 60); SFX.play('break');
+    addFx('boom', s.x, s.y, 60); SFX.play('break', s);
     if (def.cat === 'wall') G.navDirty = true;
     if (s.type === 'decoy' && s.mod === 'boom') explode(s.x, s.y, 160, 300, 'fire', 's');
     if (s.type === 'pwrcore') pwrcoreBlast(s);
@@ -559,7 +560,7 @@ const STRUCT_FN = {
     const ox = s.x + Math.cos(s._aim) * 20 + Math.cos(s._aim + Math.PI / 2) * 5 * side, oy = s.y + Math.sin(s._aim) * 20 + Math.sin(s._aim + Math.PI / 2) * 5 * side;
     proj({ kind: 'bullet', x: ox, y: oy, vx: Math.cos(s._aim) * 1100, vy: Math.sin(s._aim) * 1100, r: 4, dmg: d.dmg * dm, elem: el, src: 's', life: 0.45, splash: s.mod === 'burst' ? 45 : 0, oc: s._oc,
       onHit: el === 'bolt' ? (b, e) => chainLightning(e.x, e.y, 1, b.dmg * 0.6, 's', null) : null, burnD: el === 'fire' ? 6 : undefined });
-    addFx('muzzle', ox, oy, 10, '#ffd27a', s._aim); SFX.play('shot');
+    addFx('muzzle', ox, oy, 10, '#ffd27a', s._aim); SFX.play('shot', s);
   },
   tesla(s, dt, d, rate, dm, bl) {
     if (s._cd > 0) return;
@@ -568,7 +569,7 @@ const STRUCT_FN = {
     let chains = d.chains + (s.lv - 1) + (s.mod === 'overload' ? 3 : 0) + G.ps.chain;
     if (bl && mainElem() === 'bolt') chains += 2;
     chainLightning(s.x, s.y - 26, chains, d.dmg * dm, 's', t, { conduct: s.mod === 'conduct' });
-    SFX.play('zap');
+    SFX.play('zap', s);
   },
   mortar(s, dt, d, rate, dm, bl) {
     if (s._cd > 0) return;
@@ -580,7 +581,7 @@ const STRUCT_FN = {
     const el = s.mod === 'incend' || (bl && mainElem() === 'fire') ? 'fire' : 'phys';
     proj({ kind: 'shell', x: s.x, y: s.y, tx, ty, t: 0, dur: 0.9, dmg: d.dmg * dm, splash: (d.splash + (s.lv - 1) * 10) * (s.mod === 'wide' ? 1.6 : 1), elem: el, cluster: s.mod === 'cluster', incend: s.mod === 'incend' });
     addFx('muzzle', s.x + Math.cos(s._aim) * 26, s.y + Math.sin(s._aim) * 26, 20, '#ffd27a', s._aim); addFx('smoke', s.x, s.y, 16, 'rgba(160,150,140,0.5)');
-    SFX.play('boom');
+    SFX.play('boom', s);
   },
   sniper(s, dt, d, rate, dm) {
     const range = d.range + (s.lv - 1) * 40;
@@ -602,7 +603,7 @@ const STRUCT_FN = {
     }
     if (crit) addText(t.x, t.y - t.r - 18, '치명타!', '#ff9a6a', 1.2);
     addFx('muzzle', s.x + Math.cos(s._aim) * 30, s.y + Math.sin(s._aim) * 30, 16, '#ffd27a', s._aim);
-    SFX.play('scatter');
+    SFX.play('scatter', s);
   },
   flak(s, dt, d, rate, dm) {
     const t = turretTarget(s, d.range + (s.lv - 1) * 25, true, 'air'); if (!t) return;
@@ -617,7 +618,7 @@ const STRUCT_FN = {
       const a = Math.atan2(ty - s.y, tx - s.x);
       proj({ kind: 'flak', x: s.x, y: s.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: L / sp, dmg: d.dmg * dm, splash: 60 * (s.mod === 'scatter' ? 1.7 : 1), oc: s._oc });
     }
-    addFx('muzzle', s.x + Math.cos(s._aim) * 22, s.y + Math.sin(s._aim) * 22, 12, '#ffd27a', s._aim); SFX.play('shot');
+    addFx('muzzle', s.x + Math.cos(s._aim) * 22, s.y + Math.sin(s._aim) * 22, 12, '#ffd27a', s._aim); SFX.play('shot', s);
   },
   frost(s, dt, d, rate, dm, bl) {
     if (s._cd > 0) return;
@@ -1124,7 +1125,7 @@ function updatePickups(dt) {
     if (dd < 22 * 22) {
       if (p.k === 'ammo') { ammoGain(p.a, p.v); const A = ammoLabel(p.a); addText(P.x, P.y - 28, `+${p.v} ${A.name}`, A.col, 0.8); refreshAmmoHud(); }
       else { const v = p.v * G.ps.scrapMul; S.scrap += v; addText(P.x, P.y - 28, '+' + Math.round(v) + ' 고철', '#ffd36a', 0.8); }
-      SFX.play('pick');
+      SFX.play(p.k === 'ammo' ? 'pick' : 'cash');
       G.pickups.splice(i, 1);
     }
   }

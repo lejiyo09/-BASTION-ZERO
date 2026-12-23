@@ -119,6 +119,7 @@ function bossSyncSave(e) {
 function bossAllBroken(e) { return e.parts && Object.keys(e.parts).every(k => !(e.parts[k] > 0)); }
 // 처치 보너스: 모든 부위를 부수고 쓰러뜨리면 추가 고급 보상
 function bossKillBonus(e) {
+  musOnce('win');
   if (!bossAllBroken(e)) { logEvent('부위를 모두 파괴하고 쓰러뜨리면 추가 보상을 얻는다.', 'info'); return; }
   const fam = bossFam(e);
   spill([rollLoot(fam, { kind: Math.random() < 0.5 ? 'wpn' : 'arm', minR: 3, luck: 1 }), rollLoot(fam, { kind: 'bp' })], e.x, e.y);

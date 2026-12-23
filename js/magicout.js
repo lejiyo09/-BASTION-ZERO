@@ -35,7 +35,7 @@ function magicRetire() {
     else if (it.k === 'mod' && it.b === 'm_amp') it.b = 'm_lens';
     if (it.mods && it.mods.includes('m_amp')) it.mods = it.mods.map(m => m === 'm_amp' ? 'm_lens' : m);
   };
-  I.eq.w.forEach(fix); I.bag.forEach(fix); I.stash.forEach(fix); fix(I.safe); for (const b of S.lootBags || []) (b.items || []).forEach(fix);
+  I.eq.w.forEach(fix); I.bag.forEach(fix); I.stash.forEach(fix); fix(I.safe); for (const b of S.lootBags || []) (b.items || []).forEach(fix); for (const q of S.ground || []) fix(q.item); // 땅에 떨어져 있던 것도 (c8: 빠져 있어 근처에서 화면이 멈췄다)
   for (const x of extra) I.stash.push(x);
   for (const k of Object.keys(S.bpReg || {})) { const t = magicTg(k); if (t) { S.bpReg[t] = true; delete S.bpReg[k]; rec.bp++; } }
   for (const s of S.structs || []) if (s.q) for (const j of s.q) if (j.tg) { const t = magicTg(j.tg); if (t) { if (j.tg.startsWith('wpn:')) back(MAGIC_FORGE_BACK); j.tg = t; } }

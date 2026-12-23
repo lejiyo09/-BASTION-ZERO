@@ -73,7 +73,7 @@ function updateCompanion(r, dt, idx) {
       r._cd = job === 'guard' ? 0.55 : job === 'scout' ? 0.8 : 0.9;
       const a = r._face + rand(-0.04, 0.04);
       proj({ kind: 'bullet', x: r._x + Math.cos(a) * 12, y: r._y + Math.sin(a) * 12, vx: Math.cos(a) * 980, vy: Math.sin(a) * 980, r: 4, dmg, elem: 'phys', src: 'c', life: 0.45, cby: r.id });
-      SFX.play('shot');
+      SFX.play('shot', { x: r._x, y: r._y });
     }
   }
   // 공격 명령: 지점 주변 적에게 접근
@@ -99,7 +99,7 @@ function useCompSkill(r, x, y) {
     if (!made) { notify('포탑을 세울 빈 땅이 없다.', 'warn'); return false; }
   } else if (r.job === 'guard') {
     const a0 = Math.atan2(y - r._y, x - r._x);
-    for (let k = 0; k < 14; k++) setTimeoutGame(k * 0.07, () => { const a = a0 + rand(-0.18, 0.18); proj({ kind: 'bullet', x: r._x, y: r._y, vx: Math.cos(a) * 1050, vy: Math.sin(a) * 1050, r: 5, dmg: 24 * skillMul(r), elem: 'phys', src: 'c', life: 0.6, pierce: 2 }); SFX.play('shot'); });
+    for (let k = 0; k < 14; k++) setTimeoutGame(k * 0.07, () => { const a = a0 + rand(-0.18, 0.18); proj({ kind: 'bullet', x: r._x, y: r._y, vx: Math.cos(a) * 1050, vy: Math.sin(a) * 1050, r: 5, dmg: 24 * skillMul(r), elem: 'phys', src: 'c', life: 0.6, pierce: 2 }); SFX.play('shot', { x: r._x, y: r._y }); });
   } else if (r.job === 'medic') {
     P.hp = Math.min(G.ps.maxhp, P.hp + G.ps.maxhp * 0.5); for (const o of compActive()) o.hp = compMaxHp(o);
     addFx('nova', P.x, P.y, 140, '#9fffb0');

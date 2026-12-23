@@ -92,7 +92,7 @@ function itemBase(it) {
   }
   return { name: '?' };
 }
-function itemName(it) { const b = itemBase(it); return (it.k === 'wpn' || it.k === 'arm' || it.k === 'pack') && it.r > 0 ? `${RARITY[it.r].name} ${b.name}` : b.name; }
+function itemName(it) { const b = itemBase(it) || { name: '알 수 없는 물건' }; return (it.k === 'wpn' || it.k === 'arm' || it.k === 'pack') && it.r > 0 ? `${RARITY[it.r].name} ${b.name}` : b.name; }
 const itemCol = it => RARITY[it.r || 0].col;
 const KIND_NAME = { wpn: '무기', arm: '방어구', med: '회복품', thr: '투척물', pack: '배낭', bp: '설계도', mod: '장비 모듈', tmod: '포탑 모듈', fpart: '총기 부품' };
 
@@ -311,7 +311,7 @@ function startReload(it) {
   if (isFA(it)) return faStartReload(it, st);
   if (P._rl || it.mag >= st.mag) return;
   if ((S.inv.ammo[d.ammo] || 0) <= 0) { notifyOnce('noammo' + d.ammo, `${AMMO[d.ammo].name}이 없다 — 탄약 공장·요새 보급·전리품으로 확보하라.`, 'warn'); return; }
-  P._rl = { uid: it.uid, t: st.rl, t0: st.rl }; SFX.play('build');
+  P._rl = { uid: it.uid, t: st.rl, t0: st.rl }; SFX.play('reload');
 }
 function finishReload() {
   const P = S.player, f = findItem(P._rl.uid); P._rl = null; if (!f) return;
@@ -327,7 +327,7 @@ function gunUpdate(it, dt, P, inHand) {
   const st = gunStats(it), blocked = gunBlocked();
   if (it.mag > st.mag) it.mag = st.mag;
   if (isFA(it)) P._recov = st.recov;
-  if (it.fa && it.fa.jam) { if (G.firePress && !blocked) { notifyOnce('jam', `${itemName(it)} 걸림 — [${keyLabel(KEYMAP.reload)}] 재장전 키로 해소`, 'warn'); SFX.play('pick'); } r.charge = 0; return; }
+  if (it.fa && it.fa.jam) { if (G.firePress && !blocked) { notifyOnce('jam', `${itemName(it)} 걸림 — [${keyLabel(KEYMAP.reload)}] 재장전 키로 해소`, 'warn'); SFX.play('dry'); } r.charge = 0; return; }
   // 점사 진행 중
   if (r.bq > 0) { r.bt -= dt; if (r.bt <= 0 && it.mag > 0 && !blocked) { r.bq--; r.bt = d.gap * (it.sp === 'five' ? 1 : it.sp === 'fast' ? 0.6 : 1); fireGun(it, st, 1); } if (it.mag <= 0) r.bq = 0; return; }
   if (P._rl) return;
@@ -462,7 +462,7 @@ function useMed() {
       case 'antidote': P._poison = 0; P._antiT = 20; break;
       case 'revive': P._reviveT = 90; break;
     }
-    addFx('ring', P.x, P.y, 40, '#7cd67c'); SFX.play('pick'); addText(P.x, P.y - 34, M.name, '#9be15d', 0.9);
+    addFx('ring', P.x, P.y, 40, '#7cd67c'); SFX.play('heal'); addText(P.x, P.y - 34, M.name, '#9be15d', 0.9);
     refreshQuickHud();
   };
 }

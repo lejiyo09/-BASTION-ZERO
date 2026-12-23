@@ -71,11 +71,11 @@ function shopBuyRes(k, n) {
   const M = S.merchant, st = M.stock, c = mPrice(RES_PRICE[k][0]) * n;
   if (st.res[k] < n) return notify('상단의 재고가 부족하다.', 'warn');
   if (S.scrap < c) return notify('고철이 부족하다.', 'warn');
-  S.scrap -= c; st.res[k] -= n; addRes(k, n); SFX.play('pick');
+  S.scrap -= c; st.res[k] -= n; addRes(k, n); SFX.play('cash');
 }
 function shopSellRes(k, n) {
   if ((S.res[k] || 0) < n) return notify(`${RES[k].name}이(가) 부족하다.`, 'warn');
-  S.res[k] -= n; S.scrap += RES_PRICE[k][1] * n; SFX.play('pick');
+  S.res[k] -= n; S.scrap += RES_PRICE[k][1] * n; SFX.play('cash');
 }
 function shopBuyItem(id) {
   const st = S.merchant.stock, it = st.items.find(x => x.id === id); if (!it || it.n <= 0) return;

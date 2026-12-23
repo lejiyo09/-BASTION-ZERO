@@ -50,7 +50,7 @@ Object.assign(STRUCT_FN, {
     if (s.mod === 'warhead') { let tg = t; for (const e of G.enemies) if (!e.dead && isBossE(e) && d2(e.x, e.y, s.x, s.y) < R * R) tg = e; fire(tg, { big: true, dmg: d.dmg * dm * 4.5, splash: 110, r: 9 }); }
     else if (s.mod === 'multi') { const ts = nearestN(s.x, s.y, R, 8); for (let k = 0; k < 8; k++) setTimeoutGame(k * 0.06, () => fire(ts.length ? ts[k % ts.length] : t, { dmg: d.dmg * dm * 0.6, splash: 40, r: 4 })); }
     else for (let k = 0; k < 4; k++) setTimeoutGame(k * 0.1, () => fire(t, {}));
-    SFX.play('shot');
+    SFX.play('shot', s);
   },
   prism(s, dt, d, rate, dm) {
     const R = d.range + (s.lv - 1) * 20, split = s.mod === 'split';
@@ -87,7 +87,7 @@ Object.assign(STRUCT_FN, {
     const hv = s.mod === 'heavy';
     proj({ kind: 'harpoon', x: s.x, y: s.y, vx: Math.cos(s._aim) * 1100, vy: Math.sin(s._aim) * 1100, r: 7, dmg: d.dmg * dm * (hv && (ENEMIES[t.type].heavy || isBossE(t)) ? 2 : 1), elem: 'phys', src: 's', life: 0.5, st: s,
       onHit: (b, e) => { if (hv && (ENEMIES[e.type].heavy || e.type === 'guardian') && e.type !== 'boss' && e.type !== 'queen') e.pinT = Math.max(e.pinT || 0, 1.5); else pinE(e, 2); if (s.mod === 'conduct') e.condT = 3; G.tethers.push({ e, t: hv ? 2 : 2, s }); } });
-    SFX.play('shot');
+    SFX.play('shot', s);
   },
   acid(s, dt, d, rate, dm) {
     if (s._cd > 0) return;
@@ -96,7 +96,7 @@ Object.assign(STRUCT_FN, {
     const pool = s.mod === 'pool', ar = s.mod === 'armor', tx = t.x + (t.vx || 0) * 0.6, ty = t.y + (t.vy || 0) * 0.6;
     proj({ kind: 'shell', src: 's', st: s, acid: true, x: s.x, y: s.y, tx, ty, t: 0, dur: 0.9, splash: 60, dmg: d.dmg * dm, elem: 'poison', life: 9,
       onLand: b => G.zones.push({ k: 'acid', x: b.tx, y: b.ty, r: 80 * (pool ? 1.6 : 1), t: 4 * (pool ? 2 : 1), t0: 4 * (pool ? 2 : 1), dps: d.dmg * dm * 0.3, src: 's', corrM: ar ? 1.6 : 1.35, linger: ar ? 4 : 0.5 }) });
-    SFX.play('shot');
+    SFX.play('shot', s);
   },
   quake(s, dt, d, rate, dm) {
     if (s._cd > 0) return;

@@ -450,7 +450,7 @@ function faFire(it, st, ws, P, aim, mx, my) {
   wearItem(it, clamp(st.cd * 0.3, 0.025, 0.4));
   F.dirt = Math.min(100, (F.dirt || 0) + 0.035 * st.dirtM);
   // 걸림 (신뢰성)
-  if (Math.random() < st.jamP) { F.jam = true; addText(P.x, P.y - 44, '걸림! [재장전]으로 해소', '#ffb347', 1.4); SFX.play('break'); }
+  if (Math.random() < st.jamP) { F.jam = true; addText(P.x, P.y - 44, '걸림! [재장전]으로 해소', '#ffb347', 1.4); SFX.play('jam'); }
   const spreadK = (1 + P._recoil * 1.5 + ((P._readyT || 0) > 0 ? 0.8 : 0)) * ((P._sharpT || 0) > 0 ? 0.8 : 1);
   const evoPen = ws.evo ? 1 : 0;
   for (let i = 0; i < st.pellets; i++) {
@@ -468,7 +468,7 @@ function faFire(it, st, ws, P, aim, mx, my) {
   P._recoil = Math.min(1.5, P._recoil + st.recoil * (RS('w_recoil') && RAPID_GUNS[faArk(it.b)] ? 0.7 : 1));
   if (st.recoil > 0.3) G.shake = Math.max(G.shake, st.recoil * 4);
   addFx('muzzle', mx, my, st.flash, '#ffd27a', aim);
-  SFX.play(st.pellets > 1 ? 'scatter' : st.snipe ? 'scatter' : 'shot');
+  sndGun(it, st);
   faNoise(P.x, P.y, st.noise);
 }
 // 총성: 반경 안의 적이 지휘관 쪽으로 반응한다 (0.25초에 한 번만 검사)
@@ -479,7 +479,7 @@ function faNoise(x, y, R) {
 // 손에 든 총의 전술 조명 (지하 통로 손전등 범위)
 function faLightMul() { const g = typeof handGun === 'function' && handGun(); return g && isFA(g) ? faStats(g).light : 1; }
 // 걸림 해소 (재장전 키)
-function faClearJam(it) { if (!it.fa.jam) return false; const P = S.player; it.fa.jam = false; P._rl = null; P._swap = Math.max(P._swap || 0, 0.7); addText(P.x, P.y - 40, '걸림 해소', '#9be15d', 0.8); SFX.play('build'); return true; }
+function faClearJam(it) { if (!it.fa.jam) return false; const P = S.player; it.fa.jam = false; P._rl = null; P._swap = Math.max(P._swap || 0, 0.7); addText(P.x, P.y - 40, '걸림 해소', '#9be15d', 0.8); SFX.play('pump'); return true; }
 // 발사 모드 전환
 function faCycleMode() {
   const g = handGun(); if (!g || !isFA(g)) return; const m = FA_MODEL[g.b]; if (m.modes.length < 2) { notifyOnce('fm1', `${m.name}: 발사 모드가 하나뿐이다 (${FA_MODE_NAME[m.modes[0]]}).`, 'info'); return; }
@@ -589,10 +589,10 @@ function faStartReload(it, st) {
   if (P._rl || it.mag >= st.mag) return;
   const m = FA_MODEL[it.b];
   if (!it.fa.p.mag && !m.g.internal) { notifyOnce('nomag' + it.uid, `${m.name}: 탄창이 없다 — 무기고에서 탄창을 장착하라.`, 'warn'); return; }
-  if (faAmmoHave(it) <= 0) { notifyOnce('noammo' + faAmmoName(it), `${faAmmoName(it)}이 없다 — 무기고에서 다른 탄종을 고르거나 탄약을 확보하라.`, 'warn'); return; }
+  if (faAmmoHave(it) <= 0) { if (G.firePress) SFX.play('dry'); notifyOnce('noammo' + faAmmoName(it), `${faAmmoName(it)}이 없다 — 무기고에서 다른 탄종을 고르거나 탄약을 확보하라.`, 'warn'); return; }
   // 탄창관 · 내부 탄창: 한 발씩 장전 (기본 동작 + 발당 시간)
   const t = st.rlPer ? st.rl + st.rlPer * Math.min(st.mag - it.mag, faAmmoHave(it)) : st.rl;
-  P._rl = { uid: it.uid, t, t0: t }; SFX.play('build');
+  P._rl = { uid: it.uid, t, t0: t }; SFX.play('reload');
 }
 // 수리 상한: 마모가 쌓이면 수리해도 내구도가 100까지 돌아오지 않는다 (마모 최대 40)
 function faDurCap(it) { return isFA(it) ? Math.round(100 - (it.fa.wear || 0)) : 100; }

@@ -891,8 +891,15 @@ function renderColony() {
 
 // ---------- 버전 · 패치 노트 (일시 정지 화면 아래) ----------
 // GAME_VER 는 sw.js VERSION('bz-' + GAME_VER)과 같이 올린다.
-const GAME_VER = '2026-12-23c7';
+const GAME_VER = '2026-12-23c8';
 const PATCH_NOTES = [
+  { v: '2026-12-23c8', items: [
+    '음악 11곡 추가: 타이틀 · 황무지 · 설원과 숲 · 도시와 기지 · 전투 · 보스 · ORPHEUS · 심해 · 지하와 건물 · 열차와 배 · 엔딩. 상황에 따라 부드럽게 바뀐다 (승리 · 전투 불능 · 도시 발견은 짧은 곡)',
+    '효과음 전면 교체: 총 종류별 총성(소음기 포함) · 탄피 · 재장전 · 걸림 · 명중 · 몬스터 울음과 죽는 소리 · 폭발 · 발소리(흙 · 눈 · 포장 · 철판) 등 50종. 멀수록 작고 좌우 방향이 들린다',
+    '환경음 11종: 바람 · 눈보라 · 화산 · 숲 · 도시 · 바다 · 심해 · 동굴 · 열차 · 배 · 차량 엔진',
+    '설정: 음악 · 효과음 · 환경음 크기를 따로 조절',
+    '저장 이전 보완: 땅에 떨어뜨려 둔 옛 마법 장비도 실총으로 바뀐다 (그 근처에 가면 화면이 멈추던 문제 수정)',
+  ] },
   { v: '2026-12-23c7', items: [
     '캐릭터 그림 전면 교체: 몬스터 15종 · 네스트 · 파쇄자 · 균열 여왕 · 수호자 3종 · 장 보스 4종 · 심해 생물 5종 · 드론 · ORPHEUS 방어기',
     '사람 그림 전면 교체: 지휘관(방어구 11종 · 배낭 4종이 각각 다른 모습) · 주민 8직업(얼굴과 머리 4가지)',
@@ -1013,13 +1020,14 @@ function renderSettings() {
     <div class="srow"><span>커서 크기</span>${[[24, '작게'], [32, '보통'], [44, '크게']].map(([v, n]) => `<button class="sbtn ${SETTINGS.cursorSize === v ? 'on' : ''}" data-cs="${v}">${n}</button>`).join('')}</div>
     <div class="srow"><span>고대비 커서</span><button class="sbtn ${SETTINGS.hcCursor ? 'on' : ''}" id="s_hc">${SETTINGS.hcCursor ? '켜짐' : '꺼짐'}</button></div>
     <div class="srow"><span>시스템 커서 사용</span><button class="sbtn ${SETTINGS.sysCursor ? 'on' : ''}" id="s_sys">${SETTINGS.sysCursor ? '켜짐' : '꺼짐'}</button></div>
-    <div class="srow"><span>소리</span><button class="sbtn ${SFX.on ? 'on' : ''}" id="s_snd">${SFX.on ? '켜짐' : '꺼짐'}</button></div>
+    <div class="srow"><span>소리 전체</span><button class="sbtn ${SFX.on ? 'on' : ''}" id="s_snd">${SFX.on ? '켜짐' : '꺼짐'}</button></div>${sndSettingsHtml()}
     <div class="srow"><span>튜토리얼 안내 카드 · 도움말</span><button class="sbtn ${SETTINGS.tutor !== false ? 'on' : ''}" id="s_tutor">${SETTINGS.tutor !== false ? '켜짐' : '꺼짐'}</button></div>
     <div class="srow"><span>첫 기지 방어전 자동 시작 (준비 90초)</span><button class="sbtn ${SETTINGS.proAuto ? 'on' : ''}" id="s_pauto">${SETTINGS.proAuto ? '켜짐' : '꺼짐'}</button></div>`;
   $('settings').querySelectorAll('[data-cs]').forEach(b => b.onclick = () => { SETTINGS.cursorSize = +b.dataset.cs; saveSettings(); applyCursorSettings(); renderSettings(); });
   $('s_hc').onclick = () => { SETTINGS.hcCursor = !SETTINGS.hcCursor; saveSettings(); applyCursorSettings(); renderSettings(); };
   $('s_sys').onclick = () => { SETTINGS.sysCursor = !SETTINGS.sysCursor; saveSettings(); applyCursorSettings(); renderSettings(); };
   $('s_snd').onclick = () => { SFX.on = !SFX.on; SETTINGS.sound = SFX.on; saveSettings(); renderSettings(); };
+  sndSettingsBind($('settings'));
   $('s_tutor').onclick = () => { SETTINGS.tutor = SETTINGS.tutor === false; saveSettings(); renderSettings(); };
   $('s_pauto').onclick = () => { SETTINGS.proAuto = !SETTINGS.proAuto; saveSettings(); renderSettings(); if (typeof proOn === 'function' && proOn('defense') && !G.proDef && !S.story.defFail) G.proDefT = proAutoT(); };
 }

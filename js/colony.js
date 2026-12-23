@@ -237,7 +237,7 @@ function escortFight(r, dt) {
   if (r._cd > 0 || lineBlocked(r._x, r._y, e.x, e.y, 0, true)) return;
   r._cd = W.cd * rand(0.9, 1.1); const a = r._face + rand(-0.05, 0.05);
   proj({ kind: 'bullet', x: r._x + Math.cos(a) * 10, y: r._y + Math.sin(a) * 10, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, r: 4, dmg: W.dmg * skillMul(r), elem: 'phys', src: 's', life: 0.4 });
-  SFX.play('shot'); giveXp(r, 0.4);
+  SFX.play('shot', { x: r._x, y: r._y }); giveXp(r, 0.4);
 }
 // 다른 기지로 이동: 영토 경로(관문)를 따라 걸어간다
 function walkHome(r, h, dt) {
@@ -347,7 +347,7 @@ const JOB_FN = {
       if (r._cd <= 0) {
         r._cd = 0.75; const a = r._face;
         proj({ kind: 'bullet', x: r._x + Math.cos(a) * 10, y: r._y + Math.sin(a) * 10, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, r: 4, dmg: 11 * skillMul(r), elem: 'phys', src: 's', life: 0.4 });
-        SFX.play('shot'); giveXp(r, 0.6); r.work += 0.4;
+        SFX.play('shot', { x: r._x, y: r._y }); giveXp(r, 0.6); r.work += 0.4;
       }
       return;
     }

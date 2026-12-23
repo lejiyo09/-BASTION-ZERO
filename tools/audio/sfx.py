@@ -1,0 +1,75 @@
+# 효과음 → snd/sfx.ogg (한 파일) + snd/a_*.ogg (환경음, 이음매 없이 반복) + js/sounddata.js
+import json, sys; from syn import *
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'); B = {}
+def add(k, x, r=.04):
+    x = norm(x); i = np.nonzero(np.abs(x) > .006)[0]; x = x[:min(len(x), i[-1]+400)] # 들리지 않는 꼬리 자르기
+    B.setdefault(k, []).append(fade(norm(x), .0008, r))
+J = lambda v, a=.08: v*(1+rng.uniform(-a, a))
+# ---------- 총성: 폭발음(광대역) + 몸통 울림 + 기계 작동음 + 야외 메아리 ----------
+def gun(body, bright, tail, low, crack, dirt=2.2, mech=1):
+    d = .5+tail; n = noise(d); att = noise(.012)*exp(.012, .003)
+    x = mix((filt(n, 90, J(bright))*exp(d, J(.028)), 0, 1.1), (filt(n, 60, J(bright*.3))*exp(d, J(.085)), 0, .9), (sweep(J(low*2.6), J(low), .28, .025)*exp(.28, .07), 0, body), (filt(att, 1800, None), 0, crack), (peak(noise(.05), [(J(2700), 1), (J(4300), .7)], 14)*exp(.05, .012), J(.055, .1), .5*mech))
+    x = sat(norm(x, 1), dirt); return verb(x, .35+tail, .22+tail*.18, 3600, 3)
+for i in range(3): add('shot_pistol', gun(.7, 5200, .15, 95, .9)); add('shot_smg', gun(.5, 6000, .08, 110, .8, 2)); add('shot_rifle', gun(.85, 6800, .35, 80, 1.3, 2.6)); add('shot_lmg', gun(1.05, 5600, .3, 66, 1.1, 2.8)); add('shot_shotgun', gun(1.5, 3800, .45, 52, .8, 3.2, .6)); add('turret', gun(.9, 3400, .12, 70, .6, 2.4, 1.6))
+for i in range(2): add('shot_br', gun(1.15, 6000, .5, 64, 1.5, 3)); add('shot_sniper', gun(1.5, 7200, 1.0, 48, 1.9, 3.6)); x = filt(noise(.22), 300, 2600)*exp(.22, .022); add('shot_sil', verb(mix((x, 0, 1), (peak(noise(.05), [(2600, 1)], 12)*exp(.05, .012), .03, .8), (sweep(200, 90, .1, .02)*exp(.1, .03), 0, .5)), .15, .12))
+def click(f, d=.05, q=16): return peak(noise(d), [(J(f), 1), (J(f*1.63), .6), (J(f*2.71), .35)], q)*exp(d, d*.28)
+def clack(f): return mix((click(f), 0, 1), (sweep(f*.16, f*.08, .05, .01)*exp(.05, .015), 0, .5))
+for i in range(3): add('shell', mix(*[(peak(noise(.12), [(J(5200), 1), (J(7900), .7), (J(3300), .4)], 40)*exp(.12, .03), t+J(.01, .5), g) for t, g in ((0, 1), (.09, .55), (.15, .3), (.19, .15))]))
+add('reload', verb(mix((clack(1500), 0, .7), (filt(noise(.09), 1200, 5000)*env(int(.09*SR), .03, .04), .06, .18), (clack(1100), .34, 1), (clack(2100), .62, .8), (clack(1700), .74, 1)), .2, .12)); add('pump', verb(mix((filt(noise(.08), 900, 4200)*env(int(.08*SR), .02, .03), 0, .3), (clack(1200), .07, 1), (filt(noise(.08), 900, 4200)*env(int(.08*SR), .02, .03), .17, .3), (clack(1650), .24, 1)), .2, .12)); add('dry', mix((clack(2300), 0, 1),)); add('jam', mix((clack(900), 0, 1), (clack(1400), .06, .8), (click(700, .12), .1, .5)))
+# ---------- 타격 · 몬스터 ----------
+def wet(f, d): n = noise(d); w = np.abs(filt(noise(d), 5, 38))*9; return filt(n, 120, f)*w*exp(d, d*.3)
+for i in range(4): add('hit', mix((wet(J(1700), .14), 0, 1), (sweep(J(240), 70, .1, .02)*exp(.1, .03), 0, .9), (click(J(1900), .03, 6), 0, .3))); add('hit_armor', verb(mix((peak(noise(.16), [(J(1450), 1), (J(2380), .8), (J(3900), .5)], 26)*exp(.16, .03), 0, 1), (sweep(320, 110, .06, .015)*exp(.06, .02), 0, .7)), .18, .15))
+def voice(f0, f1, d, form, rough=.35, breath=.25, wob=9, shape=(.08, .3)): # 성대 톱니파 + 공명 + 거친 떨림
+    t = T(d); n = len(t); f = f0*(f1/f0)**(t/d)*(1+.06*np.sin(TAU*wob*t+rng.uniform(0, 6))+.05*filt(noise(d), 0, 25)*8); ph = np.cumsum(f)/SR; s = 2*(ph % 1)-1+.6*(2*((ph*.5) % 1)-1); am = 1-rough+rough*np.sign(np.sin(TAU*ph*.5))*np.abs(filt(noise(d), 0, 60)*9)
+    x = s*am+noise(d)*breath; return sat(peak(x, form, 3.2)*env(n, *shape), 1.6)
+for i in range(4): f = J(420, .25); add('die_small', mix((voice(f*1.6, f*.45, .3, [(J(1500), 1), (J(2900), .8)], .5, .5, 26, (.005, .2)), 0, .8), (wet(1500, .3), .03, 1)))
+for i in range(3): add('die_big', verb(mix((voice(J(130), 48, .9, [(420, 1), (900, .7), (2100, .3)], .6, .4, 11, (.02, .5)), 0, 1), (wet(900, .6), .1, .9), (sweep(90, 32, .4, .08)*exp(.4, .12), .45, .9)), .5, .2)); add('growl', verb(voice(J(95, .2), J(62, .2), J(.75), [(J(380), 1), (J(820), .8), (1900, .25)], .8, .5, 14, (.12, .35)), .5, .25)); add('screech', verb(voice(J(900, .15), J(1500, .2), .42, [(2100, 1), (3400, .9)], .5, .4, 31, (.03, .25)), .6, .3)); add('chitter', mix(*[(click(J(3100, .2), .03, 9), k*.034+rng.uniform(0, .01), rng.uniform(.4, 1)) for k in range(9)]))
+for i in range(2): add('roar', verb(mix((voice(J(105), 52, 1.9, [(330, 1), (700, .9), (1500, .5), (2700, .25)], .7, .5, 7, (.18, .9)), 0, 1), (voice(J(52), 30, 1.8, [(150, 1), (300, .6)], .5, .2, 5, (.2, .9)), .03, .9)), 1.6, .4, 3000, 5))
+# ---------- 폭발 · 전기 · 특수 ----------
+def boom(d, low, br): n = noise(d); return verb(sat(mix((filt(n, 25, br)*exp(d, d*.1), 0, 1.4), (filt(n, 20, br*.16)*exp(d, d*.3), 0, 2.2), (sweep(low*3, low, d*.7, .05)*exp(d*.7, d*.17), 0, 1.5), (filt(noise(d), 700, 6000)*np.clip(filt(noise(d), 0, 40)*9-.6, 0, 9)*exp(d, d*.28), .08, .35)), 2.2), .9, .25, 2600, 4)
+for i in range(3): add('boom', boom(J(1.1), J(38), 2600), .1); add('boom_s', boom(J(.5), J(62), 3600), .05)
+for i in range(3): d = J(.3, .2); t = T(d); add('zap', verb(mix((filt(np.sign(np.sin(TAU*np.cumsum(J(105)*(1+3*np.abs(filt(noise(d), 0, 90)*8)))/SR))*np.clip(np.abs(filt(noise(d), 0, 120))*12, 0, 1), 700, 9000)*exp(d, d*.35), 0, 1), (filt(noise(.02), 3000, None)*exp(.02, .004), 0, 1.4)), .3, .2))
+t = T(.9); add('nova', verb(mix((sweep(70, 900, .32)*env(int(.32*SR), .2, .04), 0, .35), (sweep(260, 38, .7, .1)*exp(.7, .2), .28, 1.3), (filt(noise(.7), 200, 4500)*exp(.7, .13), .28, .8)), 1.0, .3)); add('hurt', mix((sweep(190, 60, .18, .03)*exp(.18, .05), 0, 1), (wet(1400, .16), 0, .9), (filt(noise(.1), 300, 1800)*exp(.1, .03), .01, .6))); add('hurt', mix((sweep(160, 55, .2, .03)*exp(.2, .06), 0, 1), (wet(1100, .18), .01, 1)))
+for i in range(2): d = .26; add('dash', filt(noise(d), 400, J(3000))*np.sin(np.pi*np.linspace(0, 1, int(d*SR))**.6)**2)
+for i in range(2): add('break', verb(mix((filt(noise(.5), 80, 2400)*exp(.5, .06), 0, 1), *[(click(J(1300, .5), .09, 10), J(.07, .9)+k*.045, J(.55, .5)) for k in range(7)], (sweep(120, 45, .25, .05)*exp(.25, .08), 0, .8)), .4, .2))
+# ---------- 제작 · 화면 ----------
+def bell(f, d, v=1, inh=(1, 2.01, 2.99, 4.2, 5.4)): t = T(d); return sum(v/(i+1)**1.2*np.sin(TAU*f*h*t)*np.exp(-t/(d*.34/(1+i*.7))) for i, h in enumerate(inh))
+for i in range(3): add('build', verb(mix((peak(noise(.25), [(J(780), 1), (J(1640), .7), (J(2950), .5)], 30)*exp(.25, .06), 0, 1), (sweep(190, 80, .1, .02)*exp(.1, .03), 0, .9), (clack(1500), .13, .5)), .3, .18))
+for i, f in enumerate((1318, 1480, 1568)): add('pick', mix((bell(f, .16), 0, .7), (bell(f*1.5, .2), .045, .6)))
+add('cash', mix(*[(bell(J(3300, .12), .14, 1, (1, 1.58, 2.7)), k*.045, .8-.12*k) for k in range(5)])); add('level', verb(mix(*[(bell(f, .9), k*.085, .8) for k, f in enumerate((587, 740, 880, 1175))], (bell(293.7, 1.2), .255, .6)), 1.2, .3)); add('quest', verb(mix(*[(bell(f, 1.1, 1, (1, 2, 3, 4)), tt, .8) for f, tt in ((440, 0), (587, .13), (880, .26), (698.5, .26))]), 1.6, .4)); add('ui', click(2600, .035, 5)); add('ui', click(3000, .035, 5)); add('click', mix((click(1700, .04, 6), 0, 1)))
+a = lambda f: filt(np.sign(np.sin(TAU*f*T(.34)))+.6*np.sign(np.sin(TAU*f*1.007*T(.34))), 200, 2400)*env(int(.34*SR), .02, .08); add('alarm', verb(mix((a(587), 0, 1), (a(440), .36, 1), (a(587), .72, 1), (a(440), 1.08, 1)), 1.0, .3)); add('radio', mix((filt(noise(.12), 700, 3000)*env(int(.12*SR), .01, .05), 0, .5), (np.sin(TAU*1180*T(.05))*env(int(.05*SR), .004, .01), .05, .5), (np.sin(TAU*1560*T(.05))*env(int(.05*SR), .004, .01), .12, .5)))
+add('heal', verb(mix((filt(noise(.35), 1500, 6000)*env(int(.35*SR), .1, .2), 0, .25), (bell(660, .5), .1, .6), (bell(990, .6), .2, .5)), .6, .25)); add('door', verb(mix((filt(noise(.4), 200, 1600)*env(int(.4*SR), .08, .1), 0, .4), (clack(700), .36, 1), (sweep(110, 45, .2, .04)*exp(.2, .06), .36, 1)), .5, .25)); add('down', verb(mix((sweep(220, 28, 1.6)*env(int(1.6*SR), .01, .8), 0, .9), (filt(noise(1.4), 30, 700)*exp(1.4, .35), 0, 1)), 1.8, .4, 1800)); add('revive', verb(mix((filt(noise(.8), 300, 5000)*np.linspace(0, 1, int(.8*SR))**3, 0, .5), (sweep(120, 480, .8)*np.linspace(0, 1, int(.8*SR))**2, 0, .4), (bell(587, 1.2), .78, .8), (bell(880, 1.2), .84, .6)), 1.2, .35)); add('horn', verb(filt(sum(2*((T(1.6)*f) % 1)-1 for f in (155.6, 185, 233.1, 277.2)), 100, 1900)*env(int(1.6*SR), .08, .4), 1.6, .35)); add('shiphorn', verb(filt(sum(2*((T(2.4)*f) % 1)-1 for f in (69.3, 69.9, 103.8)), 40, 700)*env(int(2.4*SR), .25, .7), 2.4, .45, 1500)); add('splash', filt(noise(.7), 300, 3800)*exp(.7, .15)*(1+filt(noise(.7), 0, 30)*6)); add('heart', mix((sweep(75, 42, .16, .03)*exp(.16, .05), 0, 1), (sweep(65, 38, .16, .03)*exp(.16, .05), .2, .75)))
+# ---------- 발소리 ----------
+def grit(d, lo, hi, dens): return filt(noise(d), lo, hi)*np.clip(np.abs(filt(noise(d), 0, dens))*10-.4, 0, 4)
+for i in range(4): e = env(int(.13*SR), .012, .08); add('step_dirt', mix((grit(.13, 250, J(2600), 260)*e, 0, 1), (sweep(J(110), 55, .07, .015)*exp(.07, .02), 0, .55))); add('step_snow', grit(.2, 700, J(4600), 420)*env(int(.2*SR), .04, .1)); add('step_hard', mix((click(J(850), .06, 4), 0, 1), (sweep(J(150), 70, .05, .01)*exp(.05, .015), 0, .8), (grit(.06, 1500, 5000, 300)*exp(.06, .02), .02, .3))); add('step_metal', verb(mix((peak(noise(.16), [(J(420), 1), (J(930), .8), (J(1870), .4)], 18)*exp(.16, .04), 0, 1), (sweep(140, 70, .06, .01)*exp(.06, .02), 0, .7)), .25, .15))
+# ---------- 환경음 (12초, 끝과 처음을 섞어 이음매 제거) ----------
+A = {}
+def loop(k, x, p=.7): f = int(2*SR); w = np.linspace(0, np.pi/2, f); y = x[:-f].copy(); y[:f] = y[:f]*np.sin(w)+x[-f:]*np.cos(w); A[k] = norm(y, p)
+D = 14; lf = lambda c, a=1: np.clip(1+a*norm(filt(noise(D), 0, c, 3), 1), 0, 3)
+loop('wind', filt(noise(D), 60, 420)*lf(.35, .8)+peak(noise(D), [(520, .5), (760, .3)], 9)*lf(.25, .95)*.5)
+loop('snow', filt(noise(D), 120, 900)*lf(.3, .85)+peak(noise(D), [(1150, .5), (1630, .35)], 16)*lf(.3, .98)*.6)
+loop('volcano', filt(noise(D), 18, 110)*lf(.5, .7)*2.4+filt(noise(D), 250, 900)*np.clip(filt(noise(D), 0, 7)*12-.2, 0, 3)*.35+filt(noise(D), 60, 300)*.4)
+x = filt(noise(D), 80, 500)*.35*lf(.3); 
+for k in range(46): f = J(rng.choice([2300, 2700, 3400, 4100]), .06); p = .05+rng.uniform(0, 12.5); n = int(rng.integers(3, 8)); g = rng.uniform(.03, .12); x = mix((x, 0, 1), *[(np.sin(TAU*f*T(.03))*env(int(.03*SR), .006, .015), p+j*.062, g) for j in range(n) if p+j*.062 < D-.1])[:int(D*SR)]
+loop('forest', x)
+loop('city', filt(noise(D), 40, 260)*lf(.25, .6)+.10*sum(np.sin(TAU*f*T(D)+i) for i, f in enumerate((50, 100, 150)))+peak(noise(D), [(330, .4)], 20)*lf(.2, .95)*.4)
+w = .5-.5*np.cos(TAU*T(D)/6); loop('sea', filt(noise(D), 150, 2600)*(w**2.2*.9+.1)+filt(noise(D), 30, 260)*(.4+.6*np.roll(w, int(.7*SR))))
+x = filt(noise(D), 20, 170)*lf(.3, .6)*1.6
+for k in range(26): p = rng.uniform(0, 13); f = J(420, .5); d = .09; x = mix((x, 0, 1), (sweep(f, f*2.1, d)*env(int(d*SR), .01, .05), p, rng.uniform(.03, .1)))[:int(D*SR)]
+loop('under', x)
+x = filt(noise(D), 30, 160)*.5*lf(.2, .5)
+for k in range(15): p = rng.uniform(0, 12); f = J(1500, .4); x = mix((x, 0, 1), (verb(sweep(f, f*.6, .05, .02)*exp(.05, .012), 2.2, .7, 3500, 6), p, rng.uniform(.06, .2)))[:int(D*SR)]
+loop('cave', x)
+x = filt(noise(D), 40, 420)*.5+filt(noise(D), 900, 3000)*.05
+for k in range(int(D/.86)+1):
+    for o, g in ((0, 1), (.13, .85)): x = mix((x, 0, 1), (mix((peak(noise(.12), [(230, 1), (610, .6), (1500, .3)], 7)*exp(.12, .03), 0, 1), (sweep(110, 48, .12, .03)*exp(.12, .04), 0, 1)), k*.86+o, .34*g))[:int(D*SR)]
+loop('train', x)
+loop('ship', filt(noise(D), 25, 240)*.6*lf(.3, .4)+.22*filt(sum(2*((T(D)*f) % 1)-1 for f in (41, 41.4, 82.3)), 20, 320)*(1+.35*np.sin(TAU*3.5*T(D)))+filt(noise(D), 300, 2200)*w[:]**2*.25)
+loop('engine', filt(sum(2*((T(D)*f) % 1)-1 for f in (55, 55.5, 110.4))+noise(D)*.8, 35, 620)*(1+.3*np.sin(TAU*27.5*T(D))))
+if __name__ == '__main__':
+    gap = np.zeros(int(.05*SR)); out = []; pos = 0; M = {}
+    for k in B:
+        for x in B[k]: M.setdefault(k, []).append([round(pos/SR, 4), round(len(x)/SR, 4)]); out += [x, gap]; pos += len(x)+len(gap)
+    y = np.concatenate(out); save(y, os.path.join(ROOT, 'snd', 'sfx.ogg'), 4)
+    for k in A: save(A[k], os.path.join(ROOT, 'snd', f'a_{k}.ogg'), 2, 32000)
+    open(os.path.join(ROOT, 'js', 'sounddata.js'), 'w').write('// tools/audio/sfx.py 가 만든 파일 — snd/sfx.ogg 안의 위치: 이름: [[시작 초, 길이 초], …변형]\nconst SOUND_META = '+json.dumps(M, separators=(',', ':'))+';\nconst AMBIENT_LIST = '+json.dumps(list(A))+';\n'); print(len(B), '종', sum(map(len, B.values())), '개', round(pos/SR, 1), '초')
