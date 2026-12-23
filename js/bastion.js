@@ -152,7 +152,9 @@ function vehNormalize(isNew) {
     V.owned = { bike: 1 }; V.bp = {};
     if (!fresh) { V.owned.scout = 1; V.kind = 'scout'; } else { V.kind = 'bike'; V.hp = Math.min(V.hp, VEH_KIND.bike.hp); }
   }
-  V.bp = V.bp || {}; V.kind = V.owned[V.kind] ? V.kind : 'bike';
+  V.bp = V.bp || {}; V.kind = V.owned[V.kind] ? V.kind : 'bike'; G.vehAim = null; G.vehDrop = null;
+  if (V.out && !(V.x > 0 && V.x < WORLD && V.y > 0 && V.y < WORLD)) V.out = false; // 이전 버그로 실내 좌표에 남은 이동수단: 다시 부를 수 있게 회수
+  if (V.hp <= 0) { V.out = false; V.hp = vehMaxHp(); } if (V.cdAt > S.time + 200) V.cdAt = 0;
   if (!V.g1bp && S.story && S.story.relays && Object.values(S.story.relays).some(r => r.st === 'ready' || r.st === 'done')) vehBossReward(); // 이미 1장 수호자를 잡은 저장도 한 번 받는다
   if (!V.ch1bp && S.story && S.story.ch >= 2) vehCh1Reward(true); // 이미 1장을 끝낸 저장도 보상을 한 번 받는다
 }
@@ -162,25 +164,26 @@ function vehCh1Reward(silent) { const V = S.veh; if (!V || V.ch1bp) return; V.ch
 function vehBossReward() { const V = S.veh; if (!V || V.g1bp) return; V.g1bp = 1; const k = !V.owned.scout && !V.bp.scout ? 'scout' : VEH_BP_ORDER.find(q => !V.owned[q] && !V.bp[q]); if (k) vehGrantBp(k, '1장 수호자 처치'); }
 // 건물 수색 (정비소 · 공장 · 주차장): 드물게 이동수단 설계도
 function vehBpChance(type) { if (!S.veh || !['garage', 'factory', 'parking'].includes(type) || Math.random() > 0.05) return; const k = VEH_BP_ORDER.filter(q => !S.veh.owned[q] && !S.veh.bp[q]); if (k.length) vehGrantBp(k[(Math.random() * k.length) | 0], '건물 수색'); }
-function vehDevTick(dt) { const V = S.veh; if (!V || !V.dev) return; V.dev.p += dt; if (V.dev.p >= V.dev.t) { const k = V.dev.k; V.owned[k] = 1; delete V.bp[k]; V.dev = null; logEvent(`이동수단 개발 완료: ${VEH_KIND[k].name}`, 'good'); notify(`${VEH_KIND[k].name} 개발 완료 — 요새에서 출동할 수 있다`, 'good'); SFX.play('level'); saveGame(true); } }
+function vehDevTick(dt) { const V = S.veh; if (!V || !V.dev) return; V.dev.p += dt; if (V.dev.p >= V.dev.t) { const k = V.dev.k; V.owned[k] = 1; delete V.bp[k]; V.dev = null; logEvent(`이동수단 개발 완료: ${VEH_KIND[k].name}`, 'good'); notify(`${VEH_KIND[k].name} 개발 완료 — [K] 투하 기술로 부를 수 있다`, 'good'); SFX.play('level'); saveGame(true); } }
 // 차량 개조: 장갑(내구도 +40%/단계) · 지붕 기관총(피해 +50%/단계 · 사거리 증가)
-const VEH_UP = { armor: { name: '장갑판 보강', max: 2, cost: [120, 260], desc: '최대 내구도 +40%' }, gun: { name: '지붕 기관총 개량', max: 2, cost: [100, 240], desc: '피해 +50% · 사거리 +15%' } };
+const VEH_UP = { armor: { name: '장갑판 보강', max: 2, cost: [120, 260], desc: '최대 내구도 +40%' }, gun: { name: '지붕 기관총 개량', max: 2, cost: [100, 240], desc: '피해 +50% · 사거리 +15%' }, drop: { name: '투하 재정비 단축', max: 2, cost: [150, 320], desc: '투하 재사용 대기시간 -20%' } };
 function vehMaxHp() { return vehK().hp * (1 + 0.4 * ((S.veh && S.veh.up && S.veh.up.armor) || 0)); }
 function vehGunLv() { return (S.veh && S.veh.up && S.veh.up.gun) || 0; }
 function vehTaeo() { return S.colony.residents.some(r => r.special === 'taeo' && r.comp); }
 function vehInteracts(cand) {
-  const V = S.veh, P = S.player; if (!V || !V.out || G.drive) return;
+  const V = S.veh, P = S.player; if (!V || !V.out || G.drive || G.vehDrop) return;
   cand(V.x, V.y, 120, `[F] ${vehK().name} 탑승 (내릴 때 K)`, () => { G.drive = true; P.x = V.x; P.y = V.y; notify(`${vehK().name} 운전 — [K] 하차`, 'info'); });
 }
 function vehFortHtml() {
   const V = S.veh, K = vehK();
   let h = '<h4>이동수단</h4>';
-  h += `<p class="dsc">자전거는 기본 지급. 다른 이동수단은 <b>설계도</b>(1장 수호자 첫 처치 → 자동차 · 1장 완료 보상 · 정비소/공장/주차장 수색)를 얻은 뒤 여기서 개발한다. 요새 대체가 아닌 개인 이동용.</p>`;
-  h += `<div class="row"><span>현재</span><b>${K.name} · ${V.out ? '출동 중' : '격납'} · 내구도 ${Math.round(V.hp)}/${Math.round(vehMaxHp())}</b></div>`;
+  h += `<p class="dsc">자전거는 기본 지급. 다른 이동수단은 <b>설계도</b>(1장 수호자 첫 처치 → 자동차 · 1장 완료 보상 · 정비소/공장/주차장 수색)를 얻은 뒤 여기서 개발한다.<br><b>[K] 투하 기술</b>: 마우스로 자리를 지정하면 하늘에서 내려온다. 다른 곳에 다시 쓰면 이전 이동수단은 사라진다. 떨어진 자리의 적은 피해를 받는다.</p>`;
+  h += `<div class="row"><span>현재</span><b>${K.name} · ${V.out ? '현장에 있음' : '대기'} · 투하 ${vehCdLeft() > 0 ? '재정비 ' + Math.ceil(vehCdLeft()) + '초' : '준비됨'} (재사용 ${Math.round(vehCdOf(V.kind))}초) · 내구도 ${Math.round(V.hp)}/${Math.round(vehMaxHp())}</b></div>`;
   h += `<div class="row"><span>성능</span><b>속도 ×${K.spd}${V.kind === 'scout' && vehTaeo() ? ' (태오 동승 +20%)' : ''} · 화물 ${K.cargo} · ${K.desc}</b></div>`;
   const cg = Object.entries(V.cargo).filter(([, n]) => n > 0).map(([k, n]) => `${RES[k].name} ${n}`).join(', ');
   h += `<div class="row"><span>화물칸</span><b>${cg || '비어 있음'}</b></div><div class="acts">`;
-  h += V.out ? `<button data-act="civ:vehRecall">회수 (요새 격납)</button>` : `<button data-act="civ:vehOut" ${V.hp > 0 ? '' : 'disabled'}>${K.name} 출동</button>`;
+  h += `<button data-act="civ:vehAim" ${vehCdLeft() > 0 ? 'disabled' : ''}>투하 지점 지정 [K]</button>`;
+  if (V.out) h += `<button data-act="civ:vehRecall">회수</button>`;
   h += `<button data-act="civ:vehUnload" ${cg ? '' : 'disabled'}>화물 내리기 (요새 창고로)</button>`;
   if (V.hp < vehMaxHp()) h += `<button data-act="civ:vehFix" ${S.scrap >= 40 ? '' : 'disabled'}>수리 <i>40</i></button>`;
   h += '</div><h4>보유 · 개발</h4><div class="acts">';
@@ -192,9 +195,9 @@ function vehFortHtml() {
     else h += `<button disabled title="${Q.desc}">${Q.name} — 설계도 없음</button>`;
   }
   h += '</div>';
-  if (K.gun || V.kind === 'scout') {
-    h += '<h4>차량 개조</h4><div class="acts">';
-    for (const k in VEH_UP) { const u = VEH_UP[k], lv = V.up[k] || 0; h += lv >= u.max ? `<button disabled>${u.name} 완료</button>` : `<button data-act="civ:vehUp:${k}" ${S.scrap >= u.cost[lv] ? '' : 'disabled'} title="${u.desc}">${u.name} ${lv + 1}단계 (${u.desc}) <i>${u.cost[lv]}</i></button>`; }
+  {
+    h += '<h4>개조</h4><div class="acts">';
+    for (const k in VEH_UP) { if (k !== 'drop' && !K.gun) continue; const u = VEH_UP[k], lv = V.up[k] || 0; h += lv >= u.max ? `<button disabled>${u.name} 완료</button>` : `<button data-act="civ:vehUp:${k}" ${S.scrap >= u.cost[lv] ? '' : 'disabled'} title="${u.desc}">${u.name} ${lv + 1}단계 (${u.desc}) <i>${u.cost[lv]}</i></button>`; }
     h += '</div>';
   }
   return h;
@@ -202,7 +205,8 @@ function vehFortHtml() {
 function vehAct(act) {
   const V = S.veh, f = S.fortress, P = S.player;
   if (act === 'vehOut') { V.out = true; V.hp = Math.min(V.hp, vehMaxHp()); V.x = f.x + FORT_HW + 140; V.y = f.y + 40; if (ATLAS.water(V.x, V.y)) { const d = nearestDry(V.x, V.y); if (d) { V.x = d.x; V.y = d.y; } } logEvent(`${vehK().name} 출동`, 'info'); }
-  else if (act === 'vehRecall') { V.out = false; if (G.drive) { G.drive = false; } }
+  else if (act === 'vehAim') { closePanel(); vehAimStart(); return; }
+  else if (act === 'vehRecall') { V.out = false; G.vehDrop = null; if (G.drive) { G.drive = false; } }
   else if (act === 'vehUnload') { for (const k in V.cargo) { S.res[k] = (S.res[k] || 0) + V.cargo[k]; } V.cargo = {}; }
   else if (act === 'vehFix') { if (S.scrap < 40) return; S.scrap -= 40; V.hp = vehMaxHp(); }
   else if (act.startsWith('vehPick:')) { const k = act.slice(8); if (!V.owned[k] || V.out) return; const f0 = V.hp / vehMaxHp(); V.kind = k; V.hp = Math.max(1, Math.round(vehMaxHp() * Math.min(1, f0))); for (const q in V.cargo) if (Object.values(V.cargo).reduce((a, b) => a + b, 0) > VEH_KIND[k].cargo) { S.res[q] = (S.res[q] || 0) + V.cargo[q]; V.cargo[q] = 0; } notify(`${VEH_KIND[k].name}(으)로 교체`, 'info'); }
@@ -210,10 +214,109 @@ function vehAct(act) {
   else if (act.startsWith('vehUp:')) { const k = act.slice(6), u = VEH_UP[k], lv = V.up[k] || 0; if (!u || lv >= u.max || S.scrap < u.cost[lv]) return; S.scrap -= u.cost[lv]; V.up[k] = lv + 1; if (k === 'armor') V.hp += VEH_HP * 0.4; notify(`${u.name} ${lv + 1}단계 완료`, 'good'); }
   saveGame(true); renderPanel();
 }
-function vehToggle() {
+// ---------- 투하 기술 ([K]) ----------
+// 이동수단은 재사용 대기시간이 있는 기술이다: [K] → 마우스로 지점 지정 → 좌클릭하면 하늘에서 내려온다.
+//  · 한 번에 하나만 있다. 다른 곳에 다시 쓰면 이전 이동수단은 사라진다 (화물은 새 이동수단으로 옮겨진다).
+//  · 투하할 때마다 내구도가 가득 찬 상태로 온다. 대파되면 재정비 시간이 2배.
+//  · 떨어진 자리의 지상 적은 피해를 받고 밀려난다. 저장: S.veh.cdAt (세계 시각)
+const VEH_DROP = { bike: { cd: 12, r: 60, dmg: 15 }, moto: { cd: 25, r: 85, dmg: 50 }, scout: { cd: 40, r: 120, dmg: 110 }, apc: { cd: 70, r: 160, dmg: 220 } };
+const VEH_DROP_R = 700, VEH_DROP_T = 1.5;
+function vehCdOf(k) { return VEH_DROP[k].cd * (1 - 0.2 * ((S.veh.up && S.veh.up.drop) || 0)); }
+function vehCdLeft() { const V = S.veh; return V && V.cdAt ? Math.max(0, V.cdAt - S.time) : 0; }
+function vehSetCd(t) { S.veh.cdAt = S.time + t; S.veh.cd0 = t; }
+function vehDropBlock() { // 지금 투하 기술을 쓸 수 없는 이유
+  if (S.player._down > 0) return '쓰러진 동안에는 부를 수 없다.';
+  if (G.dg || G.ib || G.up) return '실내 · 지하에는 이동수단을 투하할 수 없다.';
+  if (G.ride || G.carrierRide || G.dive) return '탑승 · 잠수 중에는 이동수단을 투하할 수 없다.';
+  return null;
+}
+function vehSpot(x, y) { // 지정한 자리(또는 바로 옆 빈 곳)에 내릴 수 있는지
+  const P = S.player, d = Math.hypot(x - P.x, y - P.y); if (d > VEH_DROP_R) { x = P.x + (x - P.x) / d * VEH_DROP_R; y = P.y + (y - P.y) / d * VEH_DROP_R; }
+  const o = { x, y }, bad = why => ({ x, y, ok: false, why });
+  if (!inNavWin(x, y)) return bad('범위 밖');
+  for (let k = 0; k < 4; k++) { if (!pushOutStatic(o, 34)) break; if (k === 3) return bad('장애물이 있다'); }
+  if (Math.hypot(o.x - x, o.y - y) > 80) return bad('장애물이 있다');
+  if (waterAt(o.x, o.y) && !civOnDeck(o.x, o.y)) return bad('물 위에는 내릴 수 없다');
+  const f = S.fortress; if (Math.abs(o.x - f.x) < FORT_HW + 34 && Math.abs(o.y - f.y) < FORT_HH + 34) return bad('요새 위에는 내릴 수 없다');
+  for (const s of S.structs) if (!s.wreck && Math.abs(s.x - o.x) < 80 && Math.abs(s.y - o.y) < 80 && d2(s.x, s.y, o.x, o.y) < ((STRUCTS[s.type].grid ? 20 : STRUCTS[s.type].r) + 30) ** 2) return bad('시설이 있다');
+  return { x: o.x, y: o.y, ok: true };
+}
+function vehKinds() { return Object.keys(VEH_KIND).filter(k => S.veh.owned[k]); }
+function vehAimStart() {
+  if (G.vehAim) { G.vehAim = null; return; }
+  const why = vehDropBlock(); if (why) return notifyOnce('vdrop', why, 'warn');
+  if (G.vehDrop) return;
+  const cd = vehCdLeft(); if (cd > 0) return notifyOnce('vdropcd', `이동수단 재정비 중 — ${Math.ceil(cd)}초`, 'info');
+  G.build = null; G.basePlace = false; G.beaconPlace = null; if (G.panel) closePanel();
+  G.vehAim = { k: S.veh.kind }; SFX.play('click');
+}
+function vehAimPick(k) { if (G.vehAim && k && S.veh.owned[k]) { G.vehAim.k = k; SFX.play('click'); } }
+function vehAimCycle(n) { const L = vehKinds(); vehAimPick(L[(L.indexOf(G.vehAim.k) + n + L.length) % L.length]); }
+function vehSetKind(k) { // 종류 교체 — 화물칸보다 많은 화물은 요새 창고로 보낸다
+  const V = S.veh; if (!V.owned[k]) return; V.kind = k;
+  for (const q in V.cargo) if (Object.values(V.cargo).reduce((a, b) => a + b, 0) > VEH_KIND[k].cargo) { S.res[q] = (S.res[q] || 0) + V.cargo[q]; V.cargo[q] = 0; }
+}
+function vehDropAt(x, y) {
+  const V = S.veh, A = G.vehAim; if (!A) return false;
+  const why = vehDropBlock(); if (why || vehCdLeft() > 0 || G.vehDrop) { G.vehAim = null; if (why) notify(why, 'warn'); return false; }
+  const s = vehSpot(x, y); if (!s.ok) { notifyOnce('vd' + s.why, `투하 불가: ${s.why}`, 'warn'); return false; }
+  if (V.out) { addFx('smoke', V.x, V.y, 34, 'rgba(170,165,150,0.6)'); addFx('ring', V.x, V.y, 50, '#ffd36a'); } // 이전 이동수단은 사라진다
+  vehSetKind(A.k); V.out = true; V.hp = vehMaxHp(); V.x = s.x; V.y = s.y; V.a = Math.atan2(s.y - S.player.y, s.x - S.player.x);
+  G.vehAim = null; G.vehGunA = undefined; vehSetCd(vehCdOf(A.k)); G.vehDrop = { k: A.k, x: s.x, y: s.y, t: 0 };
+  SFX.play('incoming', { x: s.x, y: s.y, v: A.k === 'apc' ? 1 : 0.7 }); notify(`${VEH_KIND[A.k].name} 투하!`, 'good');
+  return true;
+}
+function vehDropTick(dt) {
+  if (G.vehAim && (vehDropBlock() || G.build || G.basePlace || G.beaconPlace)) G.vehAim = null;
+  const D = G.vehDrop; if (!D) return; D.t += dt; if (D.t < VEH_DROP_T) return;
+  G.vehDrop = null; const Q = VEH_DROP[D.k], big = D.k === 'scout' || D.k === 'apc', dmg = Q.dmg * (1 + (S.story.ch || 0) * 0.25);
+  for (const e of queryEnemies(D.x, D.y, Q.r + 60, G.tmp2).slice()) { if (e.dead || e.air || e.under || d2(e.x, e.y, D.x, D.y) > (Q.r + e.r) ** 2) continue;
+    if (!isBossE(e) && !e.still && e.type !== 'nest') { const a = Math.atan2(e.y - D.y, e.x - D.x); e.kbx += Math.cos(a) * 420; e.kby += Math.sin(a) * 420; e.stunT = Math.max(e.stunT || 0, 0.5); }
+    hurtEnemy(e, dmg, 'phys', 'p', { sx: D.x, sy: D.y, aoe: true }); }
+  addFx('ring', D.x, D.y, Q.r, '#ffd9a0'); for (let k = 0; k < (big ? 16 : 7); k++) { const a = k / (big ? 16 : 7) * TAU; addFx('smoke', D.x + Math.cos(a) * Q.r * 0.5, D.y + Math.sin(a) * Q.r * 0.4, big ? 24 : 14, 'rgba(150,130,100,0.5)'); }
+  if (d2(D.x, D.y, S.player.x, S.player.y) < 900 * 900) G.shake = Math.max(G.shake, D.k === 'apc' ? 10 : big ? 7 : 2);
+  SFX.play(big ? 'impact' : 'boom_s', { x: D.x, y: D.y, v: D.k === 'apc' ? 0.8 : big ? 0.6 : 0.3 });
+}
+// 내려오는 이동수단 (유닛 위에 그린다): 그림자 → 자전거 · 오토바이는 낙하산, 차량은 역추진
+function vehDrawDrop(c, v) {
+  const D = G.vehDrop; if (!D || G.dg || G.ib || G.up) return;
+  const k = clamp(D.t / VEH_DROP_T, 0, 1), h = 680 * (1 - Math.pow(k, 1.25)), Q = VEH_DROP[D.k], z = 1 + h / 1500, big = D.k === 'scout' || D.k === 'apc';
+  c.strokeStyle = `rgba(255,211,106,${0.35 + k * 0.5})`; c.lineWidth = 3; c.setLineDash([12, 8]); c.beginPath(); c.arc(D.x, D.y, Q.r, 0, TAU); c.stroke(); c.setLineDash([]);
+  c.fillStyle = `rgba(0,0,0,${0.12 + k * 0.33})`; c.beginPath(); c.ellipse(D.x, D.y + 6, (big ? 58 : 34) * (0.5 + k * 0.5), (big ? 34 : 16) * (0.5 + k * 0.5), 0, 0, TAU); c.fill();
+  c.save(); c.translate(D.x, D.y - h); c.scale(z, z);
+  if (big) { // 역추진 불꽃
+    const fl = 26 + Math.sin(G.t * 60) * 8 + k * 26; c.globalCompositeOperation = 'lighter';
+    for (const sx of [-34, 34]) { const g = c.createLinearGradient(0, 10, 0, 14 + fl); g.addColorStop(0, 'rgba(255,240,190,0.95)'); g.addColorStop(0.4, 'rgba(255,150,50,0.7)'); g.addColorStop(1, 'rgba(255,60,20,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(sx - 9, 12); c.lineTo(sx + 9, 12); c.lineTo(sx, 14 + fl); c.closePath(); c.fill(); }
+    c.globalCompositeOperation = 'source-over';
+  }
+  c.translate(-D.x, -D.y); const dk = G.vehDock; G.vehDock = null; drawVehicle(c, { x0: -1e12, x1: 1e12, y0: -1e12, y1: 1e12 }, true); G.vehDock = dk;
+  c.translate(D.x, D.y);
+  if (!big) { // 낙하산
+    c.strokeStyle = 'rgba(210,200,180,0.8)'; c.lineWidth = 1.2; for (const sx of [-44, -22, 0, 22, 44]) { c.beginPath(); c.moveTo(sx * 0.2, -4); c.lineTo(sx, -74); c.stroke(); }
+    c.fillStyle = '#6a7050'; c.beginPath(); c.moveTo(-48, -72); c.quadraticCurveTo(-44, -118, 0, -120); c.quadraticCurveTo(44, -118, 48, -72); c.quadraticCurveTo(36, -82, 24, -72); c.quadraticCurveTo(12, -82, 0, -72); c.quadraticCurveTo(-12, -82, -24, -72); c.quadraticCurveTo(-36, -82, -48, -72); c.fill();
+    c.strokeStyle = '#3e4430'; c.lineWidth = 2; c.stroke(); for (const sx of [-24, 0, 24]) { c.beginPath(); c.moveTo(sx, -73); c.quadraticCurveTo(sx * 0.8, -104, 0, -120); c.stroke(); }
+  } else { c.strokeStyle = 'rgba(40,36,30,0.9)'; c.lineWidth = 3; c.strokeRect(-50, -30, 100, 60); } // 투하 틀
+  c.restore();
+}
+// 지점 지정 표시: 사거리 원 · 착지 범위 · 종류
+function vehDrawAim(c) {
+  const A = G.vehAim; if (!A || vehDropBlock()) return;
+  const P = S.player, w = screenToWorld(INPUT.mx, INPUT.my), s = vehSpot(w.x, w.y), Q = VEH_DROP[A.k], col = s.ok ? '155,225,93' : '255,90,60', L = vehKinds();
+  c.strokeStyle = 'rgba(255,211,106,0.35)'; c.lineWidth = 2; c.setLineDash([16, 12]); c.beginPath(); c.arc(P.x, P.y, VEH_DROP_R, 0, TAU); c.stroke(); c.setLineDash([]);
+  c.fillStyle = `rgba(${col},0.14)`; c.strokeStyle = `rgba(${col},0.9)`; c.lineWidth = 3; c.beginPath(); c.arc(s.x, s.y, Q.r, 0, TAU); c.fill(); c.stroke();
+  c.beginPath(); for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { c.moveTo(s.x + a * 12, s.y + b * 12); c.lineTo(s.x + a * 30, s.y + b * 30); } c.stroke();
+  c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.85)'; const T = (t, y, f, q) => { c.font = f; c.strokeText(t, s.x, y); c.fillStyle = q; c.fillText(t, s.x, y); };
+  T(s.ok ? `${VEH_KIND[A.k].name} 투하 (재사용 ${Math.round(vehCdOf(A.k))}초)` : `투하 불가 — ${s.why}`, s.y - Q.r - 24, 'bold 15px "Noto Sans KR",sans-serif', s.ok ? '#ffe9b0' : '#ff9a8a');
+  T(`좌클릭 투하 · 우클릭 취소${L.length > 1 ? ' · 휠/숫자로 교체 (' + L.map((k, i) => `${i + 1} ${VEH_KIND[k].name}`).join(' · ') + ')' : ''}`, s.y - Q.r - 6, '12px "Noto Sans KR",sans-serif', '#d8d0bc');
+}
+// 건물 · 던전 · 지하 통로 · 탈것에 들어가기 직전: 타고 있던 이동수단을 그 자리에 세워 둔다
+function vehPark() { G.vehAim = null; if (!G.drive || !S.veh) return; G.drive = false; if (S.player.x < WORLD && !G.dg) { S.veh.x = S.player.x; S.veh.y = S.player.y; } }
+function vehToggle(force) {
   const V = S.veh, P = S.player; if (!V) return;
-  if (G.drive) { G.drive = false; V.x = P.x; V.y = P.y; P.x += 70; notify('정찰 차량에서 내렸다', 'info'); return; }
-  if (V.out && d2(V.x, V.y, P.x, P.y) < 160 * 160) { G.drive = true; P.x = V.x; P.y = V.y; }
+  if (G.drive) { G.drive = false; V.x = P.x; V.y = P.y; P.x += 70; notify(`${vehK().name}에서 내렸다`, 'info'); return; }
+  if (!force && !G.vehAim && !G.vehDrop && V.out && !vehDropBlock() && d2(V.x, V.y, P.x, P.y) < 160 * 160) { G.drive = true; P.x = V.x; P.y = V.y; return; }
+  if (G.vehAim) { const w = screenToWorld(INPUT.mx, INPUT.my); vehDropAt(w.x, w.y); return; } // 지정 중 [K] 한 번 더 = 그 자리에 투하
+  vehAimStart();
 }
 // 운전 중: updatePlayer 의 속도 배율 · 험지 무시 · 피해 일부를 차량이 받는다
 function vehSpeedMul() { return G.drive ? vehK().spd * (S.veh.kind === 'scout' && vehTaeo() ? 1.2 : 1) * ((G.vehNitro || 0) > 0 ? 1.7 : 1) : 1; }
@@ -270,8 +373,9 @@ function vehDrawFx(c) {
 }
 function vehTick(dt) {
   const V = S.veh; if (!V || !G.drive) return;
-  const P = S.player; V.x = P.x; V.y = P.y;
-  if (G.dg || G.ib || G.up) { G.drive = false; return; }
+  const P = S.player;
+  if (G.dg || G.ib || G.up || G.ride || G.carrierRide || P.x > WORLD) { G.drive = false; return; } // 실내 좌표를 차량 위치로 쓰지 않는다 (들어가기 전 자리에 그대로 있다)
+  V.x = P.x; V.y = P.y;
   // 자원 줍기: 운전 중 폐허 탐색으로 얻은 자원 일부는 화물칸에 (소량 화물)
   G.vehScanT = (G.vehScanT || 0) - dt;
   const mv = P._moving; if (mv) G.vehOdo = (G.vehOdo || 0) + dt * 60;
@@ -300,7 +404,7 @@ function vehTick(dt) {
   if (hf < 0.5 && Math.random() < dt * (hf < 0.25 ? 12 : 5)) addFx('smoke', P.x + rand(-14, 14), P.y - 10, 12, hf < 0.25 ? 'rgba(40,30,25,0.7)' : 'rgba(90,90,90,0.5)');
   if (hf < 0.25 && Math.random() < dt * 6) addFx('spark', P.x + rand(-10, 10), P.y + rand(-10, 10), 4, '#ff9a3a');
 }
-function vehAbsorb(d) { const V = S.veh; if (!G.drive || !V) return d; const a = d * vehK().absorb; V.hp -= a; if (V.hp <= 0) { V.hp = 0; G.drive = false; V.out = false; notify(`${vehK().name} 대파 — 요새에서 수리해야 한다`, 'warn'); logEvent(`${vehK().name} 대파`, 'warn'); } return d - a; }
+function vehAbsorb(d) { const V = S.veh; if (!G.drive || !V) return d; const a = d * vehK().absorb; V.hp -= a; if (V.hp <= 0) { V.hp = 0; G.drive = false; V.out = false; V.hp = vehMaxHp(); vehSetCd(Math.max(vehCdLeft(), vehCdOf(V.kind) * 2)); addFx('boom', S.player.x, S.player.y, 70); notify(`${vehK().name} 대파 — 재정비 후 다시 투하할 수 있다 (${Math.ceil(vehCdLeft())}초)`, 'warn'); logEvent(`${vehK().name} 대파`, 'warn'); } return d - a; }
 // 운전 중 폐허 탐색: 지형 특화 자원 1개를 화물칸에 (최대 6개 — 요새에서 내린다)
 function vehCargoAdd(i) {
   const V = S.veh; if (!G.drive || !V) return;
@@ -315,9 +419,10 @@ function vehScanDock() {
   G.vehDock = found.map(p => ({ ...p, t: 60 }));
   if (found.length) { notify(`요새 정박 가능 지점 ${found.length}곳 표시 (60초)`, 'good'); trackTarget(found[0].x, found[0].y, '정박 가능 지점', false); } else notify('주변에 요새가 설 만한 평지가 없다.', 'info');
 }
-function drawVehicle(c, v) {
-  vehDrawFx(c);
+function drawVehicle(c, v, fall) {
+  if (!fall) vehDrawFx(c);
   const V = S.veh; if (!V || !V.out) return;
+  if (G.vehDrop && !fall) { vehDrawDock(c); return; } // 내려오는 중에는 vehDrawDrop 이 그린다
   const P = S.player, x = G.drive ? P.x : V.x, y = G.drive ? P.y : V.y; if (x < v.x0 - 200 || x > v.x1 + 200 || y < v.y0 - 200 || y > v.y1 + 200) { vehDrawDock(c); return; }
   const a = G.drive ? (P._lastDir ?? 0) : (V.a || 0); if (G.drive) V.a = a;
   const odo = G.vehOdo || 0, hf = V.hp / vehMaxHp(), up = V.up || {};
@@ -398,4 +503,4 @@ function vehDrawScreen(c) {
   for (let k = 0; k < cap; k++) { c.fillStyle = k < n ? '#c8913a' : '#2a261e'; c.fillRect(x0 + 70 + k * (cap > 6 ? 11 : 22), y0 + 52, cap > 6 ? 9 : 18, 12); }
   c.fillStyle = '#8a8270'; const ab = vehK().abil; c.fillText(S.veh.kind === 'scout' ? '[K] 하차 · [L] 정박지 탐색' : ab ? `[K] 하차 · [L] ${VEH_ABIL[ab].name}${G.vehAbCd > 0 ? ' ' + Math.ceil(G.vehAbCd) + '초' : ' 준비'}${ab === 'nitro' && G.vehNitro > 0 ? ' (가속 중)' : ''}${ab === 'mortar' && G.vehStill > 1.5 ? ' · 보급 회복 중' : ''}` : '[K] 하차', x0 + 10, y0 + 81);
 }
-function bastionUpdate(dt) { carrierTick(dt); fortMarchTick(dt); vehTick(dt); vehAbilTick(dt); vehDevTick(dt); if (G.vehDock) { for (const d of G.vehDock) d.t -= dt; G.vehDock = G.vehDock.filter(d => d.t > 0); if (!G.vehDock.length) G.vehDock = null; } }
+function bastionUpdate(dt) { carrierTick(dt); fortMarchTick(dt); vehDropTick(dt); vehTick(dt); vehAbilTick(dt); vehDevTick(dt); if (G.vehDock) { for (const d of G.vehDock) d.t -= dt; G.vehDock = G.vehDock.filter(d => d.t > 0); if (!G.vehDock.length) G.vehDock = null; } }

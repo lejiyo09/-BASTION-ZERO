@@ -37,14 +37,14 @@ const TRAIN_MAX_T = 150;
 function trainCharterSpd(d) { return Math.max(TRAIN_SPD, d / TRAIN_MAX_T); }
 function civRail(L, a, b) {
   const d = Math.abs(L.at[b] - L.at[a]);
-  S.civ.ride = G.ride = { id: 'charter', sea: false, line: L.id, k: 'pax', ev: 0, storm: 0, start: S.time, ch: { a, b, s0: L.at[a], s1: L.at[b], p: 0, d, spd: trainCharterSpd(d) } };
+  vehPark(); S.civ.ride = G.ride = { id: 'charter', sea: false, line: L.id, k: 'pax', ev: 0, storm: 0, start: S.time, ch: { a, b, s0: L.at[a], s1: L.at[b], p: 0, d, spd: trainCharterSpd(d) } };
   const P = S.player; P._iframe = 2; SFX.play('dash');
   for (const r of compActive ? compActive() : []) r._ride = true;
   logEvent(`${L.name} 열차 출발: ${railStName(L.stops[a].id)} → ${railStName(L.stops[b].id)} (약 ${Math.ceil(d / G.ride.ch.spd)}초)`, 'info');
 }
 function civSail(W, a, b) {
   const d = Math.abs(W.at[b] - W.at[a]);
-  S.civ.ride = G.ride = { id: 'charter', sea: true, line: W.id, k: 'pax', ev: 25 + Math.random() * 25, storm: 0, start: S.time, ch: { a, b, s0: W.at[a], s1: W.at[b], p: 0, d, spd: shipCharterSpd(d) } };
+  vehPark(); S.civ.ride = G.ride = { id: 'charter', sea: true, line: W.id, k: 'pax', ev: 25 + Math.random() * 25, storm: 0, start: S.time, ch: { a, b, s0: W.at[a], s1: W.at[b], p: 0, d, spd: shipCharterSpd(d) } };
   const P = S.player; P._iframe = 2; SFX.play('dash');
   for (const r of compActive ? compActive() : []) r._ride = true;
   logEvent(`${W.name} 여객선 출항: ${W.stops[a].name} → ${W.stops[b].name} (약 ${Math.ceil(d / G.ride.ch.spd)}초)`, 'info');
@@ -426,7 +426,7 @@ function civDefenseTick(dt) {
 // ---------- 탑승 ----------
 function civBoard(t) {
   const sea = !!t.line.stops[0] && ATLAS.SEAWAYS.includes(t.line);
-  S.civ.ride = G.ride = { id: t.id, sea, line: t.line.id, k: t.k, ev: 40 + Math.random() * 30, storm: 0, start: S.time };
+  vehPark(); S.civ.ride = G.ride = { id: t.id, sea, line: t.line.id, k: t.k, ev: 40 + Math.random() * 30, storm: 0, start: S.time };
   const P = S.player; P._iframe = 2; SFX.play('dash');
   for (const r of compActive ? compActive() : []) r._ride = true;
   logEvent(`${t.line.name} ${(sea ? SHIP_KIND : TRAIN_KIND)[t.k].name} 탑승`, 'info');

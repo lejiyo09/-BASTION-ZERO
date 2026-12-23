@@ -44,6 +44,7 @@ window.addEventListener('keydown', e => {
     if (G.build) { G.build = null; return; }
     if (G.basePlace) { G.basePlace = false; return; }
     if (G.beaconPlace) { G.beaconPlace = null; return; }
+    if (G.vehAim) { G.vehAim = null; return; }
     if (G.panel) return closePanel();
     return G.pauseOpen ? closePause() : openPause();
   }
@@ -58,6 +59,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyG') { if (!e.repeat) openWheel(); return; }
   if (e.code === 'KeyH') { toggleHelp(!$('help').classList.contains('show')); return; }
   if (anyModal()) return;
+  if (G.vehAim && /^Digit[1-4]$/.test(e.code)) { vehAimPick(vehKinds()[+e.code[5] - 1]); return; }
   if (keyMatch('reload', e.code) && !G.build && !e.repeat) { reloadHand(); return; }
   if (keyMatch('med', e.code) && !e.repeat) { useMed(); return; }
   if (keyMatch('thr', e.code) && !e.repeat) { throwItem(); return; }
@@ -70,7 +72,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'KeyF') { if (G.panel) closePanel(); else if (G.interact && !G.channel) G.interact.act(); }
   if (e.code === 'KeyB') doRecall();
   if (e.code === 'KeyV') skipRadio();
-  if (e.code === 'KeyK') { if (G.dive) diveEmergency(); else vehToggle(); }
+  if (e.code === 'KeyK') { if (G.dive) diveEmergency(); else if (!e.repeat) vehToggle(e.shiftKey); }
   if (e.code === 'KeyL') { if (G.dive) diveSonarPing(); else if (G.drive) vehAbility(); }
   if (e.code === 'KeyX') { G.build = null; closePanel(); }
   if (e.code === 'KeyZ') cycleWall();
@@ -88,6 +90,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 // 휠: 총기 2정이면 손 무기 전환 (Ctrl+휠 또는 전환할 총이 없으면 확대/축소)
 cv.addEventListener('wheel', e => {
   e.preventDefault();
+  if (G.vehAim && !e.ctrlKey) { if ((G._whT || 0) < performance.now()) { G._whT = performance.now() + 250; vehAimCycle(e.deltaY > 0 ? 1 : -1); } return; }
   const I = S && S.inv, two = I && isGun(I.eq.w[0]) && isGun(I.eq.w[1]);
   if (!e.ctrlKey && two && !G.build && !G.title) { if ((G._whT || 0) < performance.now()) { G._whT = performance.now() + 250; cycleHand(e.deltaY > 0 ? 1 : -1); } return; }
   G.zoomMul = clamp((G.zoomMul || 1) * (e.deltaY > 0 ? 0.9 : 1.1), 0.5, 1.5);
@@ -98,10 +101,11 @@ cv.addEventListener('mousedown', e => {
   if (G.wheel) { e.preventDefault(); closeWheel(e.button !== 2); return; }
   if (e.button === 1) { e.preventDefault(); openWheel(); return; }
   const w = screenToWorld(INPUT.mx, INPUT.my);
-  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else if (G.beaconPlace) G.beaconPlace = null; else if (!G.dg && !G.ib && !G.up && (beaconRight(w) || tcmdRight(w))) { } else placeBeacon(w.x, w.y); return; }
+  if (e.button === 2) { if (G.build) G.build = null; else if (G.basePlace) G.basePlace = false; else if (G.beaconPlace) G.beaconPlace = null; else if (G.vehAim) G.vehAim = null; else if (!G.dg && !G.ib && !G.up && (beaconRight(w) || tcmdRight(w))) { } else placeBeacon(w.x, w.y); return; }
   if (e.button !== 0) return;
   if (G.basePlace) { placeBase(w.x, w.y); return; }
   if (G.beaconPlace) { placeBaseBeacon(w.x, w.y); return; }
+  if (G.vehAim) { vehDropAt(w.x, w.y); return; }
   INPUT.down = true;
   if (G.build) {
     if (STRUCTS[G.build.k].grid) { G.build.drag = [cellX(w.x), cellY(w.y)]; return; }
@@ -517,6 +521,8 @@ function render(rdt, cg) {
   drawEquipWorld(c, v);
   // 공중 적
   for (const e of G.enemies) { if (!e.air || e.dead || e.x < v.x0 - 80 || e.x > v.x1 + 80 || e.y < v.y0 - 80 || e.y > v.y1 + 80) continue; drawEnemy(c, e); }
+  if (!CC) vehDrawAim(c);
+  vehDrawDrop(c, v);
   // 효과
   drawFx(c, v);
   if (G.ib) drawInteriorOverlay(c, v);
@@ -762,7 +768,7 @@ function boot() {
   $('menubtn').onclick = () => openPause();
   $('ab_dash').onclick = doDash; $('ab_q').onclick = doNova; $('ab_r').onclick = doUltimate;
   $('ab_e').onclick = () => placeBeacon(S.player.x, S.player.y);
-  $('ab_b').onclick = doRecall;
+  $('ab_b').onclick = doRecall; $('ab_k').onclick = () => { if (S && !G.title && !anyModal()) G.dive ? diveEmergency() : G.vehAim ? (G.vehAim = null) : vehToggle(); };
   $('jclose').onclick = closeJournal; $('cclose').onclick = closeColony;
   $('jbtn').onclick = () => G.journalOpen ? closeJournal() : openJournal();
   $('cbtn').onclick = () => G.colonyOpen ? closeColony() : openColony();

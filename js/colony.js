@@ -204,6 +204,7 @@ function updateEscort(r, dt) {
   const a = (P._face ?? Math.PI / 2) + Math.PI + (k - (esc.length - 1) / 2) * 0.5;
   r.state = 'escort';
   moveTo(r, P.x + Math.cos(a) * 70, P.y + Math.sin(a) * 70, dt, 30, d2(r._x, r._y, P.x, P.y) > 300 * 300 ? 1.6 : 1.25);
+  indoorKeep(r, dt, k);
   if (!r._mv) r._face = Math.atan2(P.y - r._y, P.x - r._x);
   escortFight(r, dt);
   // 출발한 기지에서 충분히 멀어져야 다른 기지 배치 대상이 된다

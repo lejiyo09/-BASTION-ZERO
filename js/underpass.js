@@ -262,7 +262,7 @@ function upEnter(id, from, at) {
   const tpl = UP_TPL[id], m = UP_MAPS[tpl], D = UP_DEF[tpl]; if (!m) return false;
   const ends = upEnds(id); if (!ends.A || !ends.B) return false;
   G.build = null; if (typeof closePanel === 'function') closePanel(); if (G.shopOpen) closeShop();
-  if (G.drive) G.drive = false;
+  vehPark();
   const W = m[0].length, H = m.length, st = upSt(id);
   const U = G.up = { id, tpl, D, W, H, ox: UP_OX, oy: NWY + 2000, st, from, g: m.join('').split(''), rects: [], grp: {}, cell: {}, exits: {}, foes: {}, spawned: {}, t: 0, hzT: 6, seeT: 0, back: { x: P.x, y: P.y }, ends };
   // 칸 분류: 출입구 · 물건 · 묶음(문 · 잔해 · 물 · 비밀 벽)
@@ -289,7 +289,7 @@ function upEnter(id, from, at) {
   if (at) { px = U.ox + at.lx; py = U.oy + at.ly; }
   else { const e = U.exits[from] || U.exits.A; const c = upOpenNear(e.cx, e.cy); px = U.ox + (c[0] + 0.5) * UP_CELL; py = U.oy + (c[1] + 0.5) * UP_CELL; }
   P.x = px; P.y = py; P._iframe = Math.max(P._iframe || 0, 1.2); G.cam.x = px; G.cam.y = py; G.channel = null;
-  for (const r of compActive()) { r._x = px + rand(-40, 40); r._y = py + rand(-30, 30); }
+  indoorGather();
   st.ex[from] = 1;
   upReveal(true); upUpdateBack();
   S.up.cur = { id, from, lx: P.x - U.ox, ly: P.y - U.oy };

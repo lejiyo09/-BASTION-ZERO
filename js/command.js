@@ -31,15 +31,42 @@ function toggleCompanion(r) {
   if (compList().length >= COMP_MAX) { notify(`동료는 최대 ${COMP_MAX}명까지 데려갈 수 있다.`, 'warn'); return; }
   if (r.state === 'expedition') { notify('원정 중인 주민은 데려갈 수 없다.', 'warn'); return; }
   r.comp = true; r.skT = r.skT || 0;
-  const P = S.player; r._x = P.x + rand(-40, 40); r._y = P.y + 50;
+  const P = S.player; r._x = P.x + rand(-40, 40); r._y = P.y + 50; if (G.ib || G.up) indoorPut(r, compList().length - 1);
   notify(`${r.name}(${JOBS[r.job].name})이(가) 동료로 합류했다 — 기술: ${COMP_SKILL[r.job].name}`, 'good');
   if (r.special === 'harin') radio('harin', '좋아요, 같이 가요. 망가진 건 제가 고칠게요.');
   if (r.special === 'taeo') radio('taeo', '길은 내가 안다. 뒤처지지 마.');
 }
 
+// ---------- 실내 (건물 · 지하 통로) 위치 ----------
+// 실내에서는 동료 · 인솔 주민을 벽이나 바깥의 빈 공간이 아니라 지휘관과 이어진 바닥에만 둔다.
+function indoorGrid() {
+  if (G.ib) { const F = G.ib.F; return { ox: F.ox, oy: F.oy, W: F.W, H: F.H, cs: IB_CELL, open: (x, y) => F.g[y * F.W + x] === 0 || (F.g[y * F.W + x] === 2 && x > 0 && y > 0 && x < F.W - 1 && y < F.H - 1), door: (x, y) => F.g[y * F.W + x] === 2 }; }
+  if (G.up) { const U = G.up; return { ox: U.ox, oy: U.oy, W: U.W, H: U.H, cs: UP_CELL, open: (x, y) => upCellOpen(U.g[y * U.W + x], upGk(x, y)), door: () => false }; }
+  return null;
+}
+function indoorOk(x, y) { const g = indoorGrid(); if (!g) return true; const cx = Math.floor((x - g.ox) / g.cs), cy = Math.floor((y - g.oy) / g.cs); return cx >= 0 && cy >= 0 && cx < g.W && cy < g.H && g.open(cx, cy); }
+function indoorSpot(n) { // 지휘관이 선 칸에서 문을 넘지 않고 걸어갈 수 있는 n 번째 빈 칸
+  const g = indoorGrid(), P = S.player; if (!g) return { x: P.x, y: P.y };
+  const c0 = clamp(Math.floor((P.x - g.ox) / g.cs), 0, g.W - 1), r0 = clamp(Math.floor((P.y - g.oy) / g.cs), 0, g.H - 1), q = [r0 * g.W + c0], seen = new Set(q); let k = 0;
+  for (let h = 0; h < q.length && h < 160; h++) {
+    const x = q[h] % g.W, y = (q[h] / g.W) | 0;
+    if (h && !g.door(x, y)) { const o = { x: g.ox + (x + 0.5) * g.cs, y: g.oy + (y + 0.5) * g.cs }; if (!pushOutStatic(o, 9) && k++ >= n) return o; }
+    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) { const nx = x + dx, ny = y + dy, j = ny * g.W + nx; if (nx < 0 || ny < 0 || nx >= g.W || ny >= g.H || seen.has(j) || !g.open(nx, ny) || g.door(nx, ny)) continue; seen.add(j); q.push(j); }
+  }
+  return { x: P.x, y: P.y };
+}
+function indoorPut(r, n) { const c = indoorSpot(n || 0); r._x = c.x; r._y = c.y; r._path = null; r._pt = null; r._stuck = 0; r._side = 0; r._farT = 0; }
+function indoorGather() { let n = 0; for (const r of S.colony.residents) if (r.escort || (r.comp && r.state !== 'injured' && r.state !== 'healing' && r.state !== 'expedition')) indoorPut(r, n++); }
+function indoorKeep(r, dt, n) { // 매 프레임: 벽 속 · 바깥이면 즉시, 막혀서 3초 넘게 떨어져 있으면 지휘관 곁으로
+  if (!G.ib && !G.up) return; const P = S.player;
+  r._farT = d2(r._x, r._y, P.x, P.y) > 330 * 330 ? (r._farT || 0) + dt : 0;
+  if (!indoorOk(r._x, r._y) || r._farT > 3) indoorPut(r, n);
+}
+
 // ---------- 동료 행동 (updateColony 에서 호출) ----------
 function updateCompanion(r, dt, idx) {
-  const P = S.player, cmd = S.cmd, mh = compMaxHp(r);
+  const P = S.player, mh = compMaxHp(r), cmd = S.cmd.mode !== 'follow' && !G.dg && (S.cmd.x > WORLD) !== !!(G.ib || G.up) ? { mode: 'follow' } : S.cmd; // 실내 ↔ 지상: 다른 쪽에 찍은 지점 명령은 그동안 따라오기로 본다
+  if ((G.ib || G.up) && r._x < WORLD) indoorPut(r, idx);
   r.state = 'companion'; r.skT = Math.max(0, (r.skT || 0) - dt);
   if (r.hp < mh) r.hp = Math.min(mh, r.hp + (r._fight > 0 ? 0.5 : 3) * dt);
   r._fight = Math.max(0, (r._fight || 0) - dt);
@@ -79,6 +106,7 @@ function updateCompanion(r, dt, idx) {
   // 공격 명령: 지점 주변 적에게 접근
   if (!busy && cmd.mode === 'attack') { const t = nearestEnemy(cmd.x, cmd.y, 420, x => !x.under && !x.still); if (t && d2(t.x, t.y, r._x, r._y) > (range * 0.7) ** 2) { gx = t.x; gy = t.y; stop = range * 0.6; } }
   if (!busy) moveTo(r, gx, gy, dt, stop, d2(gx, gy, r._x, r._y) > 260 * 260 ? 1.9 : 1.2);
+  indoorKeep(r, dt, idx);
   if (!r._mv && e) r._face = Math.atan2(e.y - r._y, e.x - r._x);
 }
 // 동료가 받는 접촉 피해 → 쓰러지면 기지로 후송(사망 없음)

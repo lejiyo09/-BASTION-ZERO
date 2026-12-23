@@ -286,7 +286,7 @@ function ibPlaceObj(F, rng, kind, fw, fh, any, room) {
 // ---------- 진입 · 퇴장 ----------
 function enterBuilding(b) {
   const P = S.player; if (G.ib || G.dg || P._down) return;
-  G.build = null; if (typeof closePanel === 'function') closePanel(); if (G.shopOpen) closeShop();
+  vehPark(); G.build = null; if (typeof closePanel === 'function') closePanel(); if (G.shopOpen) closeShop();
   const L = ibLayout(b), st = bldState(b.id);
   const first = !st.seen; st.seen = 1;
   G.ib = { b, L, f: 0, back: { x: P.x, y: P.y }, rects: [], objs: [], foes: [], wake: {}, light: 0, t: 0 };
@@ -360,7 +360,7 @@ function ibSetFloor(f, x, y) {
   const ib = G.ib, P = S.player, F = ib.L.floors.find(q => q.f === f);
   ib.f = f; ib.F = F;
   P.x = x; P.y = y; G.cam.x = x; G.cam.y = y; G.channel = null;
-  for (const r of compActive()) { r._x = x + rand(-40, 40); r._y = y + rand(-30, 30); }
+  indoorGather();
   // 이 층에 아직 처치하지 않은 적 배치 (매복 방은 들어설 때)
   const st = bldState(ib.b.id);
   ib.spawned = ib.spawned || {};

@@ -137,7 +137,7 @@ function drawDungeonEntrances(c, v) {
 const roomCx = i => DG_X0 + i * DG_STEP;
 function enterDungeon(id) {
   const d = DG[id], P = S.player; if (G.dg || P._down) return;
-  G.build = null; closePanel && closePanel(); if (G.shopOpen) closeShop();
+  vehPark(); G.build = null; closePanel && closePanel(); if (G.shopOpen) closeShop();
   const st = {
     enemies: G.enemies, projs: G.projs, pickups: G.pickups, fx: G.fx, bolts: G.bolts, texts: G.texts, patches: G.patches, clouds: G.clouds, tele: G.tele, mines: G.mines,
     circles: OBST.circles.slice(), rects: OBST.rects.slice(), haz: G.haz, lava: G.lava, decor: G.decor, landmarks: G.landmarks,
