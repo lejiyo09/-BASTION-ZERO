@@ -519,11 +519,16 @@ const ATLAS = (() => {
     return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, a: Math.atan2(b[1] - a[1], b[0] - a[0]) };
   }
   function nearestOn(line, x, y) { // 경로에서 가장 가까운 점까지 거리와 그 경로 위치
-    const P = line.pts; let best = Infinity, bs = 0, acc = 0;
-    for (let k = 1; k < P.length; k++) {
-      const ax = P[k - 1][0], ay = P[k - 1][1], dx = P[k][0] - ax, dy = P[k][1] - ay, L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
-      const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = Math.hypot(x - ax - dx * t, y - ay - dy * t);
-      if (d < best) { best = d; bs = acc + L * t; } acc += L;
+    const P = line.pts, n = P.length; let best = Infinity, bs = 0, B = line._blk;
+    if (!B || line._blkP !== P || B.n !== n) { B = { n, l: [] }; let acc = 0; for (let k = 1; k < n; k += 16) { const e = Math.min(n - 1, k + 15), q = { k, e, acc, x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; for (let m = k - 1; m <= e; m++) { const a = P[m]; if (a[0] < q.x0) q.x0 = a[0]; if (a[0] > q.x1) q.x1 = a[0]; if (a[1] < q.y0) q.y0 = a[1]; if (a[1] > q.y1) q.y1 = a[1]; if (m >= k) acc += Math.sqrt((a[0] - P[m - 1][0]) ** 2 + (a[1] - P[m - 1][1]) ** 2); } B.l.push(q); } line._blk = B; line._blkP = P; } // 16 마디씩 묶은 상자: 지금까지 찾은 거리보다 먼 묶음은 건너뛴다
+    for (const q of B.l) {
+      const ox = x < q.x0 ? q.x0 - x : x > q.x1 ? x - q.x1 : 0, oy = y < q.y0 ? q.y0 - y : y > q.y1 ? y - q.y1 : 0; if (ox * ox + oy * oy > best * best) continue;
+      let acc = q.acc;
+      for (let k = q.k; k <= q.e; k++) {
+        const ax = P[k - 1][0], ay = P[k - 1][1], dx = P[k][0] - ax, dy = P[k][1] - ay, L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
+        const t = L2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0, d = Math.hypot(x - ax - dx * t, y - ay - dy * t);
+        if (d < best) { best = d; bs = acc + L * t; } acc += L;
+      }
     }
     return { d: best, s: bs };
   }

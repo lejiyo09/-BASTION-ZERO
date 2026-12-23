@@ -99,7 +99,7 @@ function carrierTick(dt) {
   } else if (K.phase === 'unload') {
     K.t -= dt; const d = ATLAS.CITIES.find(c => c.id === K.to), B = carrierSpot(d), E = ATLAS.pointAt(L, L.len), k = 1 - Math.max(0, K.t) / CARRIER_LOAD;
     f.x = lerp(E.x, B.land.x, k); f.y = lerp(E.y, B.land.y, k);
-    if (K.t <= 0) { f.x = B.land.x; f.y = B.land.y; f.carrier = null; G.carrierRide = false; P.x = f.x; P.y = f.y + FORT_HH + 60; P._lx = undefined; G.navDirty = true; navCheckWindow(); OW.t = 0; logEvent(`바스티온 캐리어 하역 완료 — 요새가 ${d.name}에 상륙했다`, 'good'); radio('lumen', `${d.name} 상륙 완료. 요새 모든 시설 정상.`); saveGame(true); return; }
+    if (K.t <= 0) { f.x = B.land.x; f.y = B.land.y; f.carrier = null; if (G.carrierRide) { P.x = f.x; P.y = f.y + FORT_HH + 60; } G.carrierRide = false; /* 항해 중 쓰러져 다른 기지에 있으면 끌고 오지 않는다 */ P._lx = undefined; G.navDirty = true; navCheckWindow(); OW.t = 0; logEvent(`바스티온 캐리어 하역 완료 — 요새가 ${d.name}에 상륙했다`, 'good'); radio('lumen', `${d.name} 상륙 완료. 요새 모든 시설 정상.`); saveGame(true); return; }
   }
   if (G.carrierRide) { P.x = f.x; P.y = f.y + FORT_HH * 0.3; }
 }

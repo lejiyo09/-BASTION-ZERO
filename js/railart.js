@@ -134,7 +134,7 @@ function railCrossCell(gx, gy) {
   const key = gy * 1000 + gx; let l = RAIL_X.get(key); if (l) return l; RAIL_X.set(key, l = []);
   const x0 = gx * RAIL_XC, y0 = gy * RAIL_XC, x1 = x0 + RAIL_XC, y1 = y0 + RAIL_XC, tr = ATLAS.TRACKS.filter(T => Math.max(T.a[0], T.b[0]) >= x0 && Math.min(T.a[0], T.b[0]) <= x1 && Math.max(T.a[1], T.b[1]) >= y0 && Math.min(T.a[1], T.b[1]) <= y1); if (!tr.length) return l;
   const roads = luHwQuery(x0, y0, x1, y1).concat(civRoadSegs(x0, y0, x1, y1));
-  for (let j = Math.max(0, gy - 1); j <= Math.min(GH - 1, gy + 1); j++) for (let i = Math.max(0, gx - 1); i <= Math.min(GW - 1, gx + 1); i++) if (luZone(j * GW + i) !== 'wild') for (const g of luPlan(j * GW + i).roads) roads.push(g);
+  for (let j = Math.max(0, gy - 1); j <= Math.min(GH - 1, gy + 1); j++) for (let i = Math.max(0, gx - 1); i <= Math.min(GW - 1, gx + 1); i++) if (luZone(j * GW + i) !== 'wild') for (const g of luPlan(j * GW + i).roads) roads.push(luRoadEnd(g, j * GW + i));
   for (const T of tr) for (const g of roads) {
     const rx = T.b[0] - T.a[0], ry = T.b[1] - T.a[1], sx = g.x2 - g.x1, sy = g.y2 - g.y1, D = rx * sy - ry * sx; if (Math.abs(D) < 1e-6) continue;
     const t = ((g.x1 - T.a[0]) * sy - (g.y1 - T.a[1]) * sx) / D, u = ((g.x1 - T.a[0]) * ry - (g.y1 - T.a[1]) * rx) / D; if (t < 0 || t > 1 || u < 0 || u > 1) continue;

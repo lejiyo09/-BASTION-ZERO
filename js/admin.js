@@ -118,7 +118,7 @@ function admInit() {
 #adminp .admh{display:flex;align-items:center;gap:8px;margin-bottom:6px}#adminp .admh b{color:#ff7ad9;font-size:15px}#adminp .admh small{color:#a89ab8;flex:1}#adminp h4{margin:10px 0 4px;color:#ffd36a}#adminp h4 small{color:#a89ab8;font-weight:normal}
 #adminp button{margin:2px;padding:4px 8px;background:#2a2238;color:#e8e0f0;border:1px solid #5a4a78;border-radius:4px;cursor:pointer}#adminp button.on{background:#6a3a8a;border-color:#ff7ad9}#adminp button:hover{border-color:#ff7ad9}
 #adminp .admt{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid #3a2a50;padding-bottom:6px}#adminp select{max-width:280px;background:#1a1426;color:#e8e0f0;border:1px solid #5a4a78;padding:3px}#adminp .dsc{color:#a89ab8;margin:4px 0}
-#admbtn{position:fixed;left:50%;transform:translateX(-50%);top:4px;z-index:61;background:#6a3a8a;color:#fff;border:1px solid #ff7ad9;border-radius:4px;padding:2px 10px;font:bold 12px sans-serif;cursor:pointer}`;
+#admbtn{position:fixed;left:12px;bottom:8px;z-index:61;background:#6a3a8a;color:#fff;border:1px solid #ff7ad9;border-radius:4px;padding:2px 10px;font:bold 12px sans-serif;cursor:pointer}`;
   document.head.appendChild(st);
   const p = document.createElement('div'); p.id = 'adminp'; document.body.appendChild(p);
   const b = document.createElement('button'); b.id = 'admbtn'; b.textContent = 'ADMIN [F9]'; b.onclick = () => admToggle(); document.body.appendChild(b);

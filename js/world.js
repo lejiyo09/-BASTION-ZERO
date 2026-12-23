@@ -1097,14 +1097,19 @@ function playerDowned() {
   if (near && nd < 2000 * 2000) { near.lvl = Math.min(5, (near.lvl || 0) + 1); near.hp = ENEMIES.nest.hp * (1 + near.lvl * 0.25); const e = G.enemies.find(x => x.ref === near); if (e) { e.maxhp = near.hp; e.hp = near.hp; } }
   const node = nearestSafeNode(p.x, p.y);
   logEvent(`지휘관 전투 불능 — 고철 ${lost} 손실, ${SECTORS[si].name} ${escOk ? '위협 상승' : '위협 유지(10분 안 재사망)'}${near ? ', 인근 군락 강화' : ''}${dropN ? `, 미반출 전리품 ${dropN}개를 쓰러진 자리에 남김(20분 안에 회수)` : ''}. 장착 장비 내구도 -25. ${node.name}(으)로 후송.`, 'bad');
-  p._down = 3.2; p.hp = 0; p._respawn = node;
+  p._down = RESPAWN_T; p.hp = 0; p._respawn = node;
   G.flash = 1; G.channel = null;
   saveGame(true);
 }
+const RESPAWN_T = 0.6; // 쓰러진 뒤 가장 가까운 기지에서 일어나기까지 (c6 — 전에는 3.2초)
 function respawnPlayer() {
   const p = S.player, n = p._respawn || nearestSafeNode(p.x, p.y);
-  p.x = n.x; p.y = n.y; p.hp = G.ps.maxhp; p._down = 0; p._iframe = 2.5; p._respawn = null;
+  if (G.ride) { G.ride = null; G.cab = null; } G.carrierRide = !!(S.fortress.carrier && n.kind === 'fort'); G.drive = false; // 타고 있던 것에서 내려야 기지로 간다
+  const dry = ATLAS.water(n.x, n.y) && !civOnDeck(n.x, n.y) && n.kind !== 'fort' ? nearestDry(n.x, n.y, 1500) : null;
+  p.x = dry ? dry.x : n.x; p.y = dry ? dry.y : n.y; p.hp = G.ps.maxhp; p._down = 0; p._iframe = 2.5; p._respawn = null;
+  G.cam.x = p.x; G.cam.y = p.y; notify(`${n.name}에서 다시 일어났다.`, 'info');
   for (const e of G.enemies) if (!e.still && e.type !== 'boss' && !e.guard && d2(e.x, e.y, p.x, p.y) < 300 * 300) { const a = Math.atan2(e.y - p.y, e.x - p.x); e.x += Math.cos(a) * 220; e.y += Math.sin(a) * 220; }
+  saveGame(true); // 쓰러진 자리가 아니라 기지에서 이어지게
 }
 function fortressDown() {
   const f = S.fortress;

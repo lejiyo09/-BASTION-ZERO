@@ -368,7 +368,7 @@ function render(rdt, cg) {
   const rideT = G.ride && !G.ride.sea; // 열차 탑승: 카메라가 열차에 붙고 조금 멀어져 열차 전체와 지나가는 풍경이 보인다
   const zt = G.zBase * (G.zoomMul || 1) * (rideT ? 0.62 : 1);
   G.cam.z = lerp(G.cam.z, zt, Math.min(1, rdt * 3));
-  const tx = P._down > 0 ? S.fortress.x : P.x, ty = P._down > 0 ? S.fortress.y : P.y;
+  const tx = P.x, ty = P.y; // 쓰러진 동안은 그 자리, 일어나면 바로 기지 (전에는 늘 이동 요새로 끌려갔다)
   const ck = G.ride ? 1 : Math.min(1, rdt * 7); G.cam.x = lerp(G.cam.x, tx, ck); G.cam.y = lerp(G.cam.y, ty, ck);
   G.shake = Math.max(0, G.shake - rdt * 30);
   }
@@ -570,7 +570,7 @@ function render(rdt, cg) {
   drawGuideArrow(c); navChipUpdate(rdt);
   if (P._hurt > 0 || P.hp < G.ps.maxhp * 0.25) { const a = P._hurt > 0 ? P._hurt * 1.4 : 0.15 + Math.sin(G.t * 5) * 0.08; const hg = c.createRadialGradient(VW / 2, VH / 2, Math.min(VW, VH) * 0.3, VW / 2, VH / 2, Math.max(VW, VH) * 0.7); hg.addColorStop(0, 'rgba(0,0,0,0)'); hg.addColorStop(1, `rgba(200,20,10,${a})`); c.fillStyle = hg; c.fillRect(0, 0, VW, VH); }
   if (G.flash > 0) { G.flash -= rdt; c.fillStyle = `rgba(0,0,0,${Math.min(0.7, G.flash)})`; c.fillRect(0, 0, VW, VH); }
-  if (P._down > 0) { c.fillStyle = 'rgba(20,0,0,0.5)'; c.fillRect(0, 0, VW, VH); c.fillStyle = '#ffb3a0'; c.font = 'bold 34px "Black Han Sans","Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('전투 불능', VW / 2, VH / 2 - 10); c.font = '16px "Noto Sans KR",sans-serif'; c.fillText(`요새로 후송 중… ${Math.ceil(P._down)}`, VW / 2, VH / 2 + 22); }
+  if (P._down > 0) { c.fillStyle = 'rgba(20,0,0,0.5)'; c.fillRect(0, 0, VW, VH); c.fillStyle = '#ffb3a0'; c.font = 'bold 34px "Black Han Sans","Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText('전투 불능', VW / 2, VH / 2 - 10); c.font = '16px "Noto Sans KR",sans-serif'; c.fillText(`${P._respawn ? P._respawn.name : '가까운 기지'}(으)로 후송 중…`, VW / 2, VH / 2 + 22); }
   drawIndicators(c);
   drawWheel(c);
   if (P._down > 0 || G.wheel) setCursor('default');

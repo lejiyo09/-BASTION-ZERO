@@ -164,7 +164,7 @@ function owLoad(i) {
   for (let gx = o.x; gx < o.x + SECT; gx += 210) for (let gy = o.y; gy < o.y + SECT; gy += 210) {
     if (hash2(gx * 7 + S.seed % 1000, gy * 13) > 0.3) continue;
     const x = gx + hash2(gx, gy + 1) * 190, y = gy + hash2(gx + 1, gy) * 190;
-    if (ATLAS.water(x, y) || (keep.length && luKeepHit(keep, x, y, 10)) || railTrackDist(x, y) < RAIL_HALF + 70 || railStationHit(x, y, 60, true) || (m.city && civRoadSegs(x, y, x, y).some(g => luSegNear(g, x, y).d < g.w / 2 + 60)) || (cityNear(x, y, 12000) && ATLAS.CITIES.some(q => q.berth && Math.hypot(q.berth.x - x, q.berth.y - y) < 1100))) continue; // 선로 · 역 · 도시 길 위에는 잔해(폐차 등)를 두지 않는다
+    if (ATLAS.water(x, y) || civInPort(x, y, 40) || (keep.length && luKeepHit(keep, x, y, 10)) || railTrackDist(x, y) < RAIL_HALF + 70 || railStationHit(x, y, 60, true) || (m.city && civRoadSegs(x, y, x, y).some(g => luSegNear(g, x, y).d < g.w / 2 + 60)) || (cityNear(x, y, 12000) && ATLAS.CITIES.some(q => q.berth && Math.hypot(q.berth.x - x, q.berth.y - y) < 1100))) continue; // 선로 · 역 · 도시 길 위에는 잔해(폐차 등)를 두지 않는다
     const d = { x, y, b: biomeAt(x, y), k: Math.floor(hash2(gx + 3, gy + 5) * 4), rot: hash2(gx, gy) * TAU, sec: i };
     G.decor.push(d); G.decorGrid.add(d); rec.decor.push(d);
   }

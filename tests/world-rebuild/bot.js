@@ -96,7 +96,7 @@
     // 전투 목표 보조: 같은 전투 목표에 200초 넘게 막히면 목표 지점 근처의 네스트 · 수호자 · 보스 1개를 관리자 처치와 같은 hurtEnemy 로 쓰러뜨린다 (보고서에 횟수 기록)
     if (wantNest) { const key = st.ch + '/' + st.step + '/' + (st.arc ? st.arc.n + st.arc.step : '') + '/' + (st.final || ''); if (B.stallK !== key) { B.stallK = key; B.stallT = 0; } B.stallT += dt;
       if (B.stallT > 200) { B.stallT = 120; let best = null, bd = 1e12; const wantT = /군락|네스트/.test(goal.text) && !/증폭기/.test(goal.text) ? ['nest'] : ['guardian', 'boss', 'queen', 'pylon', 'core']; for (const q of G.enemies) { if (q.dead || !wantT.includes(q.type) && !(wantT.length > 1 && (q.arcBoss || q.boss))) continue; const d = Math.min((q.x - goal.x) ** 2 + (q.y - goal.y) ** 2, (q.x - P.x) ** 2 + (q.y - P.y) ** 2); if (d < bd && d < 1600 * 1600) { bd = d; best = q; } }
-        if (!best) { const p2 = { x: goal.x, y: goal.y }; P.x = p2.x; P.y = p2.y + 300; L('전투 보조: 목표 근처로 이동'); }
+        if (!best) { const p2 = { x: goal.x, y: goal.y }; P.x = p2.x; P.y = p2.y + 300; B.stallT = 197; L('전투 보조: 목표 근처로 이동'); }
         else { hurtEnemy(best, 1e9, 'phys', 'p', { sx: P.x, sy: P.y }); B.killAssist = (B.killAssist || 0) + 1; B.assist.push(`전투 목표 보조 처치: ${best.type} (${goal.text.slice(0, 30)})`); L(`전투 보조 처치: ${best.type}`); } } }
     const farGoal = goal && Math.hypot(goal.x - P.x, goal.y - P.y) > 1500 && !nearestEnemy(P.x, P.y, 250, q => q.type !== 'nest');
     const e = farGoal ? null : (wantNest && !nearestEnemy(P.x, P.y, 140, q => q.type !== 'nest') && nearestEnemy(P.x, P.y, 650, q => q.type === 'nest')) || nearestEnemy(P.x, P.y, 420, q => q.type !== 'nest') || nearestEnemy(P.x, P.y, 640, q => wantNest || q.type !== 'nest'); // 목표가 군락이면 네스트 우선 (바짝 붙은 적만 먼저)

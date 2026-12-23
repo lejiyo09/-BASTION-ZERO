@@ -74,7 +74,7 @@ function civLayout(c) {
   const rng = mulberry32(0xc17 + c.k * 7919), R = c.r, a0 = 0; rng();
   L = { c, a0, bld: [], fac: [], roads: [], nodes: [], gates: [], walls: [] };
   const st = railStations().find(s => s.id === c.id), vert = st ? Math.abs(Math.sin(st.a)) > 0.7 : false, A = [-4500, -3000, -1500, 1500, 3000, 4500], B = [-3850, -2350, -850, 850, 2350, 3850], us = vert ? B : A, vs = vert ? A : B;
-  if (c.port && c.berth) { const ang = Math.atan2(c.berth.y - c.y, c.berth.x - c.x); L.board = { x: c.shore.x - Math.cos(ang) * 140, y: c.shore.y - Math.sin(ang) * 140, ang }; L.pierEnd = { x: c.berth.x, y: c.berth.y }; }
+  if (c.port && c.berth) { const ang = Math.atan2(c.berth.y - c.y, c.berth.x - c.x); L.board = { x: c.shore.x - Math.cos(ang) * 140, y: c.shore.y - Math.sin(ang) * 140, ang }; L.pierEnd = { x: c.berth.x, y: c.berth.y }; L.pierLen = Math.hypot(L.pierEnd.x - L.board.x, L.pierEnd.y - L.board.y); }
   const tracks = ATLAS.TRACKS.filter(T => Math.abs(T.a[0] - c.x) < R + 14000 && Math.abs(T.a[1] - c.y) < R + 14000);
   const free = (x0, y0, x1, y1, w) => { // 이 직선 길을 놓아도 되는가
     const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(len / 60)), dx = (x1 - x0) / (len || 1), dy = (y1 - y0) / (len || 1);
@@ -89,9 +89,15 @@ function civLayout(c) {
   const link = (p, w) => { const cs = [...N.values()].filter(n => n.e.size).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)); for (const n of cs.slice(0, 14)) if (free(p.x, p.y, n.x, n.y, w)) { n.keep = 1; L.roads.push({ pts: [[p.x, p.y], [n.x, n.y]], w }); return true; } return false; };
   { const ends = new Map(), far = R + 1300; for (const g of luHwQuery(c.x - far, c.y - far, c.x + far, c.y + far)) for (const [x, y] of [[g.x1, g.y1], [g.x2, g.y2]]) { const k = Math.round(x / 4) + ',' + Math.round(y / 4), e = ends.get(k); if (e) e.n++; else ends.set(k, { x, y, n: 1, w: g.w }); }
     L.hwEnds = [...ends.values()].filter(e => e.n === 1 && Math.hypot(e.x - c.x, e.y - c.y) < far); L.unlinked = L.hwEnds.filter(e => !link(e, Math.max(110, Math.min(150, e.w)))).length; }
-  if (L.board) L.portLinked = link(L.board, 120);
   for (let again = true; again;) { again = false; for (const n of N.values()) if (n.e.size === 1 && !n.keep) { const m = [...n.e.keys()][0]; m.e.delete(n); n.e.clear(); again = true; } }
   { const seen = new Set(); for (const n of N.values()) { seen.add(n); for (const [m, w] of n.e) if (!seen.has(m)) L.roads.push({ pts: [[n.x, n.y], [m.x, m.y]], w }); } }
+  if (L.board) { // 항만 도로 (c6): 안벽 뒤를 나란히 달리는 길 — 시내 진입로와 시가지 길이 여기서 만난다. 안벽 안으로는 짧은 진입로 하나만
+    const Q = civPortGeo(c), G0 = Q.at(PORT_RD, 0), onRd = (x, y) => { const [u, v] = Q.uv(x, y); return Math.abs(u - PORT_RD) < 6 && v > -Q.r0 - 6 && v < Q.r1 + 6; };
+    // 도시 격자 길도 항만 도로에서 끊는다. 옆으로 빠지는 쪽은 안벽을 돌아 항만 도로 끝에 잇는다
+    let on = false; const add = []; L.roads = L.roads.flatMap(r => { const [a, b] = r.pts, k = civPortCut(Q, { x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: r.w }); if (!k) return [r]; for (const q of k.cuts) { const [u, v] = Q.uv(q[0], q[1]); if (u < PORT_RD + 6) { on = true; continue; } const e = Q.at(PORT_RD, v < 0 ? -Q.r0 : Q.r1); if (free(q[0], q[1], e[0], e[1], r.w)) { add.push({ pts: [q, e], w: r.w }); on = true; } } return k.parts.map(s => ({ pts: [[s.x1, s.y1], [s.x2, s.y2]], w: r.w })); }); L.roads.push(...add);
+    L.portLinked = on || luHwQuery(G0[0] - 900, G0[1] - 900, G0[0] + 900, G0[1] + 900).some(g => onRd(g.x1, g.y1) || onRd(g.x2, g.y2)) || link({ x: G0[0], y: G0[1] }, 120); // 국도가 항만 도로에 바로 닿으면 따로 진입로를 내지 않는다
+    if (Q.r0 + Q.r1 > 200) L.roads.push({ pts: [Q.at(PORT_RD, -Q.r0), Q.at(PORT_RD, Q.r1)], w: 110 });
+    L.roads.push({ pts: [G0, Q.at(-300, 0)], w: 120 }); }
   // 길 위 이동 지점 (주민 · 경비대)
   for (const r of L.roads) { const [p, q] = r.pts, len = Math.hypot(q[0] - p[0], q[1] - p[1]); for (let t = 0; t <= len; t += 300) { const x = p[0] + (q[0] - p[0]) * t / len, y = p[1] + (q[1] - p[1]) * t / len; if (!ATLAS.water(x, y) && Math.hypot(x - c.x, y - c.y) < R) L.nodes.push({ x, y }); } }
   if (!L.nodes.length) L.nodes.push({ x: c.x, y: c.y });
@@ -135,6 +141,27 @@ function civLayout(c) {
   CIV_LAY.set(c.id, L); return L;
 }
 // 도시 도로 마디 (지면 굽기 · 건널목 · 장식 제외에 쓴다)
+// 항구 좌표 (c6): u = 바다 쪽, v = 해안선 방향. 안벽 u -320~20 · |v| 730, 잔교 폭 140, 접안 머리 u len-120~len+120 · |v| 240
+const PORT_RD = -400;
+const PORT_GEO = new Map();
+function civPortGeo(c) { // 도시 배치(civLayout)보다 먼저 쓸 수 있게 항구 위치만으로 계산한다
+  let Q = PORT_GEO.get(c.id); if (Q) return Q;
+  const ang = Math.atan2(c.berth.y - c.y, c.berth.x - c.x), ca = Math.cos(ang), sa = Math.sin(ang), x = c.shore.x - ca * 140, y = c.shore.y - sa * 140, at = (u, v) => [x + ca * u - sa * v, y + sa * u + ca * v];
+  const tr = ATLAS.TRACKS.filter(T => Math.min(T.a[0], T.b[0]) < x + 1500 && Math.max(T.a[0], T.b[0]) > x - 1500 && Math.min(T.a[1], T.b[1]) < y + 1500 && Math.max(T.a[1], T.b[1]) > y - 1500);
+  const reach = s => { let v = 0; while (v < 840) { const q = at(PORT_RD, s * (v + 60)), e = at(PORT_RD + 90, s * (v + 60)); if (ATLAS.water(q[0], q[1]) || ATLAS.water(e[0], e[1]) || railStationHit(q[0], q[1], 80, true) || tr.some(T => segD2xy(q[0], q[1], T.a[0], T.a[1], T.b[0], T.b[1]) < 200 * 200)) break; v += 60; } return v; };
+  Q = { ang, x, y, at, uv: (px, py) => [(px - x) * ca + (py - y) * sa, -(px - x) * sa + (py - y) * ca], len: Math.hypot(c.berth.x - x, c.berth.y - y), r0: reach(-1), r1: reach(1) }; PORT_GEO.set(c.id, Q); return Q;
+}
+// 길 g 에서 항구 자리(u PORT_RD~len+700, |v|<850)를 잘라낸 나머지. 닿지 않으면 null
+function civPortCut(Q, g) {
+  const [a, b] = Q.uv(g.x1, g.y1), [d, e] = Q.uv(g.x2, g.y2), du = d - a, dv = e - b, U1 = Q.len + 700, V = 850; let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-du, a - PORT_RD], [du, U1 - a], [-dv, b + V], [dv, V - b]]) { if (Math.abs(p) < 1e-9) { if (q < 0) return null; continue; } const r = q / p; if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r); }
+  if (t0 >= t1) return null;
+  const X = t => [g.x1 + (g.x2 - g.x1) * t, g.y1 + (g.y2 - g.y1) * t], L = Math.hypot(du, dv), parts = [], cuts = [];
+  if (t0 > 0) { cuts.push(X(t0)); if (t0 * L > 60) parts.push([X(0), X(t0)]); } if (t1 < 1) { cuts.push(X(t1)); if ((1 - t1) * L > 60) parts.push([X(t1), X(1)]); }
+  return { cuts, parts: parts.map(([s, f]) => ({ ...g, x1: s[0], y1: s[1], x2: f[0], y2: f[1] })) };
+}
+function civPortAt(x, y, far) { for (const c of ATLAS.CITIES) { if (!c.port || !c.berth || Math.abs(x - c.berth.x) > far || Math.abs(y - c.berth.y) > far) continue; const L = civLayout(c); if (!L.board) continue; const dx = x - L.board.x, dy = y - L.board.y, ca = Math.cos(L.board.ang), sa = Math.sin(L.board.ang); return { c, L, u: dx * ca + dy * sa, v: -dx * sa + dy * ca }; } return null; }
+function civInPort(x, y, pad = 0) { const q = civPortAt(x, y, 2200); return !!q && q.u > PORT_RD - pad && q.u < q.L.pierLen + 130 + pad && Math.abs(q.v) < 740 + pad; }
 function civRoadSegs(x0, y0, x1, y1) {
   const out = []; for (const c of ATLAS.CITIES) { const far = c.r + (c.port ? 14000 : 2000); if (c.x + far < x0 || c.x - far > x1 || c.y + far < y0 || c.y - far > y1) continue; const L = civLayout(c);
     if (!L.segs) L.segs = L.roads.map(r => ({ x1: r.pts[0][0], y1: r.pts[0][1], x2: r.pts[1][0], y2: r.pts[1][1], w: r.w, t: r.w >= 150 ? 'hw' : 'street', city: true }));
@@ -482,10 +509,10 @@ function civVoyageEvent(t) {
 function civDrawPort(c, C, L) {
   const ax = L.board.x, ay = L.board.y, bx = L.pierEnd.x, by = L.pierEnd.y, ang = Math.atan2(by - ay, bx - ax), len = Math.hypot(bx - ax, by - ay), r = mulberry32(0x9017 + C.k * 31);
   const ca = Math.cos(ang), sa = Math.sin(ang), wet = (u, v) => ATLAS.water(ax + ca * u - sa * v, ay + sa * u + ca * v); // 지역 좌표 → 실제 물인가
-  if (!L.portWet) { L.portWet = {}; for (const sd of [1, -1]) { let last = -1; for (let x = 140; x < len + 300; x += 34) if (wet(x, sd * 560)) last = x; L.portWet[sd] = last; } }
+  if (!L.portWet) { L.portWet = {}; L.portWetN = {}; for (const sd of [1, -1]) { let last = -1, n = 0; for (let x = 140; x < len + 300; x += 34) if (wet(x, sd * 560)) { last = x; n++; } L.portWet[sd] = last; L.portWetN[sd] = n; } }
   c.save(); c.translate(ax, ay); c.rotate(ang); // 이제 +x = 바다 쪽, y = 해안선 방향
   // 방파제 (테트라포드 줄) + 등대
-  for (const sd of [1, -1]) { const off = sd * 560, end = L.portWet[sd]; if (end < 0) continue; // 물 위에만 (육지 위 방파제 없음)
+  for (const sd of [1, -1]) { const off = sd * 560, end = L.portWet[sd]; if (end < 0 || L.portWetN[sd] < 8) continue; // 물 위에만 (육지 위 방파제 · 등대 없음)
     for (let x = 140; x <= end; x += 34) { if (!wet(x, off)) continue; c.fillStyle = '#6a6a66'; c.fillRect(x - 17, off - 50, 35, 100); c.fillStyle = '#8a8a84'; c.fillRect(x - 17, off - 34, 35, 68); c.fillStyle = '#9a9a92'; for (const q of [-44, 44]) { c.beginPath(); c.arc(x + (q > 0 ? 17 : 0), off + q, 15, 0, TAU); c.fill(); } }
     const lx = end; c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.arc(lx + 10, off + 12, 40, 0, TAU); c.fill(); c.fillStyle = sd > 0 ? '#c83a2a' : '#f0f0ec'; c.beginPath(); c.arc(lx, off, 38, 0, TAU); c.fill(); c.fillStyle = sd > 0 ? '#f0f0ec' : '#c83a2a'; c.beginPath(); c.arc(lx, off, 22, 0, TAU); c.fill(); c.fillStyle = '#ffe680'; c.beginPath(); c.arc(lx, off, 9, 0, TAU); c.fill();
     c.globalAlpha = 0.18 + Math.sin(G.t * 2 + sd) * 0.1; c.fillStyle = '#ffe680'; c.beginPath(); c.arc(lx, off, 90, 0, TAU); c.fill(); c.globalAlpha = 1; }
@@ -513,7 +540,8 @@ function civDrawPort(c, C, L) {
 function civDrawGround(c, v) { // 도로 · 광장 · 부두 · 철로 (지면)
   if (G.dg || G.ib || G.up) return;
   for (const C of ATLAS.CITIES) {
-    if (C.x + C.r + 3000 < v.x0 || C.x - C.r - 3000 > v.x1 || C.y + C.r + 3000 < v.y0 || C.y - C.r - 3000 > v.y1) continue;
+    if (!C.port || !C.berth) continue; // 부두는 도시 중심에서 11 km 까지 떨어져 있다 — 도시가 아니라 부두 자리로 화면 안인지 본다
+    const far = 1700; if (C.berth.x + far < v.x0 || C.berth.x - far > v.x1 || C.berth.y + far < v.y0 || C.berth.y - far > v.y1) continue;
     const L = civLayout(C);
     // 도시 도로는 지면 청크에 굽는다 (landuse.js luBake — 간선 도로와 한 도로로 이어진다)
     if (L.board) civDrawPort(c, C, L);
@@ -538,7 +566,7 @@ function civDraw(c, v) { // 건물 · 방벽 · 시설 표지 · 주민 · 열�
   }
   // 역 · 부두 표지
   for (const C of ATLAS.CITIES) {
-    if (Math.abs(C.x - (v.x0 + v.x1) / 2) > C.r + 4000 || Math.abs(C.y - (v.y0 + v.y1) / 2) > C.r + 4000) continue;
+    if (!C.port || !C.berth || Math.abs(C.berth.x - (v.x0 + v.x1) / 2) > 6000 || Math.abs(C.berth.y - (v.y0 + v.y1) / 2) > 6000) continue;
     const L = civLayout(C);
     if (L.board && L.board.x > v.x0 - 200 && L.board.x < v.x1 + 200 && L.board.y > v.y0 - 200 && L.board.y < v.y1 + 200) { c.fillStyle = 'rgba(0,0,0,0.7)'; c.fillRect(L.board.x - 80, L.board.y - 70, 160, 28); c.fillStyle = '#7fd8ff'; c.font = 'bold 16px "Noto Sans KR",sans-serif'; c.textAlign = 'center'; c.fillText(`${C.name} 부두`, L.board.x, L.board.y - 50); }
   }
@@ -552,10 +580,16 @@ function civDraw(c, v) { // 건물 · 방벽 · 시설 표지 · 주민 · 열�
   _ovp(); // 고속도로 고가는 열차 위에 그린다
   for (const t of civShips()) { const p = ATLAS.pointAt(t.line, t.s); if (p.x < v.x0 - 600 || p.x > v.x1 + 600 || p.y < v.y0 - 600 || p.y > v.y1 + 600) continue; civDrawShip(c, t, p); }
 }
-function civDrawShip(c, t, p) {
-  const K = SHIP_KIND[t.k], a = p.a + (t.dir < 0 ? Math.PI : 0), Lh = K.L;
+// 배 자세 (c6): 항구에 다가가면 접안 머리와 나란히 돌아 옆구리를 댄다. 서 있을 때는 물살이 없다
+function civShipPose(t, p) {
+  let a = p.a + (t.dir < 0 ? Math.PI : 0), x = p.x, y = p.y, k = 0; const at = t.line.at; let bi = 0; for (let i = 1; i < at.length; i++) if (Math.abs(at[i] - t.s) < Math.abs(at[bi] - t.s)) bi = i;
+  const st = t.line.stops[bi], C = st && ATLAS.CT[st.id], d = Math.abs(at[bi] - t.s); if (C && C.berth && C.moor && d < 2200) { k = 1 - d / 2200; k = k * k * (3 - 2 * k); const o = Math.atan2(C.moor.y - C.berth.y, C.moor.x - C.berth.x); let da = Math.atan2(Math.sin(o + Math.PI / 2 - a), Math.cos(o + Math.PI / 2 - a)); if (Math.abs(da) > Math.PI / 2) da -= Math.sign(da) * Math.PI; a += da * k; const sh = Math.hypot(C.moor.x - C.berth.x, C.moor.y - C.berth.y) - 188; x -= Math.cos(o) * sh * k; y -= Math.sin(o) * sh * k; }
+  return { x, y, a, k };
+}
+function civDrawShip(c, t, p0) {
+  const p = civShipPose(t, p0), K = SHIP_KIND[t.k], a = p.a, Lh = K.L;
   c.save(); c.translate(p.x, p.y); c.rotate(a);
-  c.strokeStyle = 'rgba(220,240,255,0.35)'; c.lineWidth = 6; c.beginPath(); c.moveTo(-Lh / 2 - 10, 0); c.lineTo(-Lh / 2 - 160, -40); c.moveTo(-Lh / 2 - 10, 0); c.lineTo(-Lh / 2 - 160, 40); c.stroke();
+  if (!(t.stop >= 0) && p.k < 0.9) { c.strokeStyle = `rgba(220,240,255,${(0.35 * (1 - p.k)).toFixed(3)})`; c.lineWidth = 6; c.beginPath(); c.moveTo(-Lh / 2 - 10, 0); c.lineTo(-Lh / 2 - 160, -40); c.moveTo(-Lh / 2 - 10, 0); c.lineTo(-Lh / 2 - 160, 40); c.stroke(); }
   c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.ellipse(8, 10, Lh / 2, 46, 0, 0, TAU); c.fill();
   c.fillStyle = K.col; c.beginPath(); c.moveTo(Lh / 2, 0); c.quadraticCurveTo(Lh / 4, -48, -Lh / 2, -42); c.lineTo(-Lh / 2, 42); c.quadraticCurveTo(Lh / 4, 48, Lh / 2, 0); c.fill(); c.strokeStyle = '#1a1a1a'; c.lineWidth = 3; c.stroke();
   c.fillStyle = '#4a4440'; c.fillRect(-Lh / 4, -24, Lh / 3, 48); c.fillStyle = 'rgba(255,230,160,0.6)'; for (let w = 0; w < 4; w++) c.fillRect(-Lh / 4 + 8 + w * 18, -16, 8, 6);
@@ -579,7 +613,7 @@ function civOnDeck(x, y) {
   if (typeof railTrackDist === 'function' && railTrackDist(x, y) < RAIL_HALF) return true;
   return false;
 }
-function civOnPier(x, y) { for (const c of ATLAS.CITIES) { if (!c.berth || Math.abs(x - c.x) > 30000 || Math.abs(y - c.y) > 30000) continue; const L = civLayout(c); if (segD2(x, y, L.board, L.pierEnd) < 50 * 50 || d2(x, y, L.pierEnd.x, L.pierEnd.y) < 110 * 110) return true; } return false; }
+function civOnPier(x, y) { const q = civPortAt(x, y, 1700); if (!q) return false; const u = q.u, v = Math.abs(q.v), n = q.L.pierLen; return (u > -320 && u < 16 && v < 728) || (u >= 0 && u <= n && v < 66) || (u > n - 118 && u < n + 114 && v < 236); } // 그려진 안벽 · 잔교 · 접안 머리 그대로 (c6 — 전에는 접안 머리 대부분이 막혀 있었다)
 // 주 루프에서 (main.js update)
 function civUpdate(dt) { if (!S.civ) civNormalize(); civTick(dt); civRideTick(dt); civTripTick(dt); civSkipUi(); if (G.ride) cabProdTick(dt); G.skipFx = Math.max(0, (G.skipFx || 0) - dt); if (!S.civ.trip) G.tripSkip = 0; if (!G.ride) civLocal(dt); civDefenseTick(dt); }
 // ============================================================

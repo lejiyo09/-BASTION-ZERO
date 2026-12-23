@@ -213,6 +213,10 @@ function luHighways() {
   LU_CROSS_SEC = new Map(); for (const v of villages) LU_CROSS_SEC.set(sectorIdx(v.x, v.y), 2);
   for (const n of node.values()) if (n.nb.size >= 3 && !cityNear(n.x, n.y, 6000) && !luLegacy(n.x, n.y, 3000)) { const k = sectorIdx(n.x, n.y); if (!LU_CROSS_SEC.has(k)) LU_CROSS_SEC.set(k, 1); }
   LU_CROSS = villages.concat([...node.values()].filter(n => n.nb.size >= 3 && !cityNear(n.x, n.y, 6000) && !luLegacy(n.x, n.y, 3000)).map(n => ({ x: n.x, y: n.y })));
+  // 항구 (c6): 국도가 안벽 밑을 지나가지 않게 항만 도로에서 끊고, 옆으로 빠지는 쪽은 안벽을 돌아 항만 도로 끝에 잇는다
+  for (const c of ATLAS.CITIES) { if (!c.port || !c.berth) continue; const Q = civPortGeo(c), side = [];
+    for (let k = segs.length - 1; k >= 0; k--) { const g = segs[k]; if (Math.abs(g.x1 - Q.x) > 3000 || Math.abs(g.y1 - Q.y) > 3000) continue; const r = civPortCut(Q, g); if (!r) continue; segs.splice(k, 1, ...r.parts); for (const p of r.cuts) if (Q.uv(p[0], p[1])[0] > PORT_RD + 6) side.push([p, g.w]); }
+    for (const [p, w] of side) { const s = Q.uv(p[0], p[1])[1] < 0 ? -1 : 1, e = Q.at(PORT_RD, s < 0 ? -Q.r0 : Q.r1), L = Math.hypot(e[0] - p[0], e[1] - p[1]), n = Math.ceil(L / 60); let dry = L > 1; for (let k = 0; k <= n && dry; k++) if (ATLAS.water(p[0] + (e[0] - p[0]) * k / n, p[1] + (e[1] - p[1]) * k / n)) dry = false; if (dry) segs.push({ x1: p[0], y1: p[1], x2: e[0], y2: e[1], w, t: 'hw', a: Math.atan2(e[1] - p[1], e[0] - p[0]) }); } }
   segs.forEach((g, idx) => { const a0 = Math.floor((Math.min(g.x1, g.x2) - 300) / CS), a1 = Math.floor((Math.max(g.x1, g.x2) + 300) / CS), b0 = Math.floor((Math.min(g.y1, g.y2) - 300) / CS), b1 = Math.floor((Math.max(g.y1, g.y2) + 300) / CS); for (let gy = b0; gy <= b1; gy++) for (let gx = a0; gx <= a1; gx++) { const kk = gy * 1000 + gx; let l = grid.get(kk); if (!l) grid.set(kk, l = []); l.push(idx); } });
   return (LU_HW = { segs, grid, CS, nodes: node });
 }
@@ -512,16 +516,48 @@ function luPlan(i) {
     }
   }
   luTrimDeadEnds(P, i, o, hwRoads);
+  luPortClear(P, i);
   return P;
+}
+// 항구 자리 비우기 (c6): 시가지 길은 항만 도로까지만 온다. 안벽과 겹치는 건물은 짓지 않는다 (번호 q.k 는 그대로 — 다른 건물의 수색 기록이 밀리지 않는다)
+function luPortClear(P, i) {
+  const c = sectorCenter(i), q0 = civPortAt(c.x, c.y, 5000); if (!q0) return;
+  const Q = civPortGeo(q0.c), cut = []; for (const g of P.roads) { const k = civPortCut(Q, g); if (k) cut.push([g, k.parts]); }
+  for (const [g, parts] of cut) for (const arr of [P.roads, P.dec]) { const k = arr.indexOf(g); if (k >= 0) arr.splice(k, 1, ...parts); }
+  const inP = (x, y, w, h) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, 1], [0, -1], [1, 0], [-1, 0]].some(([a, b]) => civInPort(x + a * w / 2, y + b * h / 2, 40)) || q0.L.roads.some(r => { const g = { x1: r.pts[0][0], y1: r.pts[0][1], x2: r.pts[1][0], y2: r.pts[1][1], w: r.w }; return luSegRect(g, x, y, w, h, 8); }); // 안벽 · 항만 도로 · 시내 진입로
+  for (const q of P.bld) { const T = BTYPES[q.type]; if (inP(q.x, q.y, T.w, T.h + 40)) q.off = true; }
+  P.obs = P.obs.filter(q => !inP(q.x, q.y, q.r * 2, q.r * 2)); for (const r of civRoadSegs(c.x - SECT, c.y - SECT, c.x + SECT, c.y + SECT)) P.keep.push({ seg: r });
+}
+// 교차로를 지나쳐 짧게 삐져나온 도로 끝 정리 (c6): 이웃 영토의 길까지 보고, 너머에 이어지는 길이 없으면 마지막 교차로에서 끝낸다. 바다 앞에서는 더 멀리서도 물러난다
+function luRoadEnd(d, i) {
+  if (d._fx) return d._fx; if (d.t !== 'street') return (d._fx = d);
+  const gx = i % GW, gy = (i / GW) | 0, all = [], pad = 400, bx = [Math.min(d.x1, d.x2) - pad, Math.min(d.y1, d.y2) - pad, Math.max(d.x1, d.x2) + pad, Math.max(d.y1, d.y2) + pad], blds = [];
+  for (let y = Math.max(0, gy - 1); y <= Math.min(GH - 1, gy + 1); y++) for (let x = Math.max(0, gx - 1); x <= Math.min(GW - 1, gx + 1); x++) { const j = y * GW + x; if (luZone(j) === 'wild') continue; const P = luPlan(j); for (const g of P.roads) if (g !== d && Math.max(g.x1, g.x2) > bx[0] && Math.min(g.x1, g.x2) < bx[2] && Math.max(g.y1, g.y2) > bx[1] && Math.min(g.y1, g.y2) < bx[3]) all.push(g); for (const b of P.bld) if (!b.off) blds.push(b); }
+  for (const g of luHwQuery(...bx)) all.push(g); for (const g of civRoadSegs(...bx)) all.push(g);
+  const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1); if (L < 120) return (d._fx = d); const ux = (d.x2 - d.x1) / L, uy = (d.y2 - d.y1) / L, xs = [];
+  for (const e of all) { const ex = e.x2 - e.x1, ey = e.y2 - e.y1, el = Math.hypot(ex, ey) || 1, D = ux * ey - uy * ex; if (Math.abs(D) / el < 0.25) continue; const t = ((e.x1 - d.x1) * ey - (e.y1 - d.y1) * ex) / D, s = ((e.x1 - d.x1) * uy - (e.y1 - d.y1) * ux) / D; if (s * el < -e.w / 2 - 6 || (s - 1) * el > e.w / 2 + 6) continue; xs.push(t); }
+  const end = sg => { // sg 1: 끝점 2, -1: 끝점 1 → 새 끝 위치 t
+    const T = sg > 0 ? L : 0, x = d.x1 + ux * T, y = d.y1 + uy * T, bxp = x + ux * sg * 40, byp = y + uy * sg * 40;
+    if (all.some(e => luSegNear(e, bxp, byp).d < 20) || xs.some(t => Math.abs(t - T) < 6)) return T; // 이어지거나 교차로에서 정확히 끝난다
+    if (cityNear(x, y, 300)) return T;
+    const cs = xs.map(t => sg > 0 ? t : t).filter(t => t > 100 && t < L - 100 || (sg > 0 ? t > 100 && t < L : t > 0 && t < L - 100)); if (!cs.length) return T;
+    const t = sg > 0 ? Math.max(...cs) : Math.min(...cs), over = Math.abs(T - t); let sea = false; for (let k = 0; k <= 400 && !sea; k += 50) sea = ATLAS.water(x + ux * sg * k, y + uy * sg * k);
+    if (over > (sea ? 700 : 320)) return T;
+    if (!sea && blds.some(b => { const W = BTYPES[b.type], s = (b.x - d.x1) * ux + (b.y - d.y1) * uy, o = Math.abs(-(b.x - d.x1) * uy + (b.y - d.y1) * ux); return o < W.h / 2 + d.w / 2 + 140 && (sg > 0 ? s > t + 60 && s < L + 60 : s < t - 60 && s > -60); })) return T; // 길가에 건물이 있으면 둔다
+    return t; };
+  const t0 = end(-1), t1 = end(1); if ((t0 === 0 && t1 === L) || t1 - t0 < 100) return (d._fx = d);
+  return (d._fx = { ...d, x1: d.x1 + ux * t0, y1: d.y1 + uy * t0, x2: d.x1 + ux * t1, y2: d.y1 + uy * t1 });
 }
 // ---------- 영토를 불러올 때 (owLoad 에서 지형보다 먼저) ----------
 function luLoad(i, rec, fits, circ, keep) {
   const o = sectorOrigin(i); for (const g of luHwQuery(o.x - 200, o.y - 200, o.x + SECT + 200, o.y + SECT + 200)) keep.push({ seg: g }); // 간선 위에는 지형 장애물 없음
   // 이웃 영토의 연결로가 이 영토를 지나가면 그 위도 비운다 (바위 · 풀숲이 길을 막지 않게)
   { const gx = i % GW, gy = (i / GW) | 0; for (let y = Math.max(0, gy - 3); y <= Math.min(GH - 1, gy + 3); y++) for (let x = Math.max(0, gx - 3); x <= Math.min(GW - 1, gx + 3); x++) { const j = y * GW + x; if (j === i || luZone(j) === 'wild') continue; for (const g of luPlan(j).roads) if (Math.max(g.x1, g.x2) + g.w > o.x && Math.min(g.x1, g.x2) - g.w < o.x + SECT && Math.max(g.y1, g.y2) + g.w > o.y && Math.min(g.y1, g.y2) - g.w < o.y + SECT) keep.push({ seg: g }); } }
+  { const c = sectorCenter(i), q = civPortAt(c.x, c.y, 4000); if (q) { const Q = civPortGeo(q.c), seg = (a, b, w) => keep.push({ seg: { x1: a[0], y1: a[1], x2: b[0], y2: b[1], w } }); seg(Q.at(-150, -730), Q.at(-150, 730), 420); seg(Q.at(0, 0), Q.at(Q.len, 0), 220); for (const r of civRoadSegs(o.x - 200, o.y - 200, o.x + SECT + 200, o.y + SECT + 200)) keep.push({ seg: r }); } } // 안벽 · 잔교 · 항만 도로 위에는 바위가 없다
   const P = luPlan(i); if (P.zone === 'wild') return;
   const list = [];
   for (const q of P.bld) {
+    if (q.off) continue;
     const T = BTYPES[q.type], id = `ow${i}_${q.k}`;
     const hw = T.w / 2 - 12, hh = T.h / 2 - 12; // 건물 사각형 위 9점으로 검사 (원으로 보면 옆 건물과 너무 떨어져야 한다)
     if (![[0, 0], [-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [0, -hh], [0, hh], [-hw, 0], [hw, 0], [0, T.h / 2 + 18]].every(([dx, dy]) => fits(q.x + dx, q.y + dy, 8, 4))) continue; // 플레이어 시설 · 거점 · 군락 · 상자 자리는 비운다
@@ -547,7 +583,7 @@ function luBake(g, x0, y0) {
   for (let gy = Math.max(0, gy0 - 3); gy <= Math.min(GH - 1, gy1 + 3); gy++) for (let gx = Math.max(0, gx0 - 3); gx <= Math.min(GW - 1, gx1 + 3); gx++) {
     const near = gx >= gx0 && gx <= gx1 && gy >= gy0 && gy <= gy1; // 연결로만 이웃 영토 밖으로 나간다
     const P = luPlan(gy * GW + gx); if (P.zone === 'wild') continue;
-    for (const d of P.dec) { if (!inB(d)) continue; if (d.x1 !== undefined && !d.deco) roads.push(d); else if (near) areas.push(d); }
+    for (const d of P.dec) { if (!inB(d)) continue; if (d.x1 !== undefined && !d.deco) roads.push(luRoadEnd(d, gy * GW + gx)); else if (near) areas.push(d); }
   }
   for (const d of areas) luDraw(g, d, snowAt(d.x, d.y));
   for (const d of luHwQuery(x0 - 200, y0 - 200, x1 + 200, y1 + 200)) if (inB(d)) roads.push(d);
@@ -607,7 +643,7 @@ function luDrawRoads(g, roads, snowAt) {
   g.globalAlpha = 0.6; g.lineWidth = 3; g.beginPath(); mark(big, d => d.w / 2 - 9, 0, 0); mark(big, d => -d.w / 2 + 9, 0, 0); g.stroke(); // 길가장자리 흰 실선
   { // 막다른 끝 (c5): 아무 길에도 닿지 않는 끝은 둥글게 끝내지 않고 방호 울타리 · 볼라드로 막는다
     g.globalAlpha = 1; for (const d of paved) { if (d.t === 'hw' || d.w < 60) continue; const L = Math.hypot(d.x2 - d.x1, d.y2 - d.y1); if (L < 1) continue;
-      for (const s of [1, -1]) { const x = s > 0 ? d.x2 : d.x1, y = s > 0 ? d.y2 : d.y1; if (roads.some(e => e !== d && luSegNear(e, x, y).d < e.w / 2 + d.w / 2 + 14)) continue;
+      for (const s of [1, -1]) { const x = s > 0 ? d.x2 : d.x1, y = s > 0 ? d.y2 : d.y1; const vx = (d.x2 - d.x1) / L * s, vy = (d.y2 - d.y1) / L * s; if (roads.some(e => { if (e === d || luSegNear(e, x, y).d >= e.w / 2 + d.w / 2 + 14) return false; const el = Math.hypot(e.x2 - e.x1, e.y2 - e.y1) || 1; if (Math.abs((e.x2 - e.x1) * vy - (e.y2 - e.y1) * vx) / el > 0.25) return true; return Math.max((e.x1 - x) * vx + (e.y1 - y) * vy, (e.x2 - x) * vx + (e.y2 - y) * vy) > 20; })) continue; /* 같은 줄에 겹친 길은 더 이어질 때만 이어진 것으로 본다 */
         g.save(); g.translate(x, y); g.rotate(Math.atan2(d.y2 - d.y1, d.x2 - d.x1) + (s > 0 ? 0 : Math.PI)); const W = d.w;
         g.fillStyle = '#6a665c'; g.fillRect(0, -W / 2 - 11, W / 2 + 12, W + 22); g.fillStyle = '#3a3a3c'; g.fillRect(-2, -W / 2 + 1, W / 2 - 2, W - 2);
         g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(W / 2 - 6, -W / 2 + 4, 14, W); g.fillStyle = '#e0b020'; g.fillRect(W / 2 - 12, -W / 2, 12, W); g.fillStyle = '#1e1a16'; for (let q = -W / 2 + 6; q < W / 2; q += 24) g.fillRect(W / 2 - 12, q, 12, 12);
@@ -740,7 +776,7 @@ function luKeepHit(keep, x, y, r) { for (const q of keep) { if (q.seg) { if (luS
 // 새로 만드는 영토의 군락 · 상자 · 생존자 · 거점 자리가 계획된 건물 · 광산 위에 생기지 않게 (genOpenSector 에서)
 function luBlocked(i, x, y, pad) {
   const P = luPlan(i); if (P.zone === 'wild') return false;
-  for (const q of P.bld) { const T = BTYPES[q.type]; if (Math.abs(x - q.x) < T.w / 2 + pad && Math.abs(y - q.y) < T.h / 2 + 40 + pad) return true; }
+  for (const q of P.bld) { if (q.off) continue; const T = BTYPES[q.type]; if (Math.abs(x - q.x) < T.w / 2 + pad && Math.abs(y - q.y) < T.h / 2 + 40 + pad) return true; }
   for (const d of P.dec) if (d.t === 'pit' && Math.abs(x - d.x) < d.w / 2 + pad && Math.abs(y - d.y) < d.h / 2 + pad) return true;
   return false;
 }
