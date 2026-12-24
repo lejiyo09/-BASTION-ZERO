@@ -553,7 +553,9 @@ function civDraw(c, v) { // 건물 · 방벽 · 시설 표지 · 주민 · 열�
   if (G.dg || G.ib || G.up) return;
   const obs = OBST.grid.query((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, Math.max(v.x1 - v.x0, v.y1 - v.y0) / 2 + 400, G.tmpCv || (G.tmpCv = []));
   for (const o of obs) {
-    if (o.kind === 'cwall') { const w = o.cw; c.save(); c.translate(w.x, w.y); c.rotate(w.a); c.fillStyle = '#3e3a36'; c.fillRect(-w.w / 2, -w.h / 2, w.w, w.h); c.fillStyle = '#5a5650'; c.fillRect(-w.w / 2, -w.h / 2, w.w, 12); c.restore(); continue; }
+    if (o.kind === 'cwall') { const w = o.cw; c.save(); c.translate(w.x, w.y); c.rotate(w.a); const W = w.w, H = w.h; c.fillStyle = 'rgba(0,0,0,0.4)'; c.fillRect(-W / 2 + 6, -H / 2 + 8, W, H); // 어두운 바닥에서도 성벽이 또렷하게: 그림자 · 테두리 · 흉벽
+      c.fillStyle = '#57514a'; c.fillRect(-W / 2, -H / 2, W, H); c.fillStyle = '#6e675e'; c.fillRect(-W / 2 + 6, -H / 2 + 14, W - 12, H - 28); c.fillStyle = '#8a8276'; for (let k = -W / 2 + 4; k < W / 2 - 14; k += 30) { c.fillRect(k, -H / 2 + 2, 18, 10); c.fillRect(k, H / 2 - 12, 18, 10); }
+      c.strokeStyle = '#1c1916'; c.lineWidth = 3; c.strokeRect(-W / 2, -H / 2, W, H); c.restore(); continue; }
     if (o.kind !== 'cbld') continue;
     const b = o.cb; if (b.x + b.w / 2 < v.x0 || b.x - b.w / 2 > v.x1 || b.y + b.h / 2 < v.y0 - 40 || b.y - b.h / 2 > v.y1) continue;
     const x = b.x - b.w / 2, y = b.y - b.h / 2;

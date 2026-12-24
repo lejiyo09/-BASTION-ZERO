@@ -40,6 +40,7 @@ const PCELL = 250, PCN = Math.ceil(PHYS / PCELL);
 const PGRID = new Map();
 let PG_STAMP = 1;
 function pgCells(o, fn) {
+  const col = colOf(o); if (col) { const seen = new Set(); for (const q of col) for (let cy = clamp(((q.y - q.R) / PCELL) | 0, 0, PCN - 1); cy <= clamp(((q.y + q.R) / PCELL) | 0, 0, PCN - 1); cy++) for (let cx = clamp(((q.x - q.R) / PCELL) | 0, 0, PCN - 1); cx <= clamp(((q.x + q.R) / PCELL) | 0, 0, PCN - 1); cx++) seen.add(cy * PCN + cx); seen.forEach(k => fn(k)); return; }
   const hw = o.c ? o.r : o.w / 2, hh = o.c ? o.r : o.h / 2;
   const x0 = clamp(((o.x - hw) / PCELL) | 0, 0, PCN - 1), x1 = clamp(((o.x + hw) / PCELL) | 0, 0, PCN - 1);
   const y0 = clamp(((o.y - hh) / PCELL) | 0, 0, PCN - 1), y1 = clamp(((o.y + hh) / PCELL) | 0, 0, PCN - 1);
@@ -103,6 +104,16 @@ function segRectT(x0, y0, x1, y1, cx, cy, hw, hh) {
 // pr: 투사체 반지름(캡슐 판정). 원은 반지름에, 사각형은 반폭에 더한다
 function obsSegT(o, x0, y0, x1, y1, cv, pr) {
   pr = pr || 0;
+  const col = colOf(o);
+  if (col) { // 그림 밑동에 맞춘 모양 (nav.js) — 이동 충돌과 같은 모양으로 막는다
+    let best = -1;
+    for (const q of col) {
+      const L = (x, y) => [(x - q.x) * q.c + (y - q.y) * q.s, (y - q.y) * q.c - (x - q.x) * q.s], a = L(x0, y0), b = L(x1, y1), hw = q.hw + pr, hh = q.hh + pr;
+      const t = q.e ? segCircleT(a[0] / hw, a[1] / hh, b[0] / hw, b[1] / hh, 0, 0, 1) : segRectT(a[0], a[1], b[0], b[1], 0, 0, hw, hh);
+      if (t >= 0 && (best < 0 || t < best)) best = t;
+    }
+    return best;
+  }
   return o.c ? segCircleT(x0, y0, x1, y1, o.x, o.y, o.r * (cv.rf || 1) + pr) : segRectT(x0, y0, x1, y1, o.x, o.y, o.w / 2 + pr, o.h / 2 + pr);
 }
 // 단단한 엄폐에 처음 닿는 t. 없으면 2 (=막히지 않음). out.o 에 맞은 장애물

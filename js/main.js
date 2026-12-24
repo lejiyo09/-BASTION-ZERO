@@ -420,6 +420,10 @@ function render(rdt, cg) {
   for (const m of G.mines) { if (m.x < v.x0 || m.x > v.x1 || m.y < v.y0 || m.y > v.y1) continue; if (m.fly && m.fly.t < 1) { const k = m.fly.t, x = lerp(m.fly.sx, m.x, k), y = lerp(m.fly.sy, m.y, k) - Math.sin(k * Math.PI) * 60; spr(c, SPR.mine, x, y, k * 8, 0.8); continue; } spr(c, SPR.mine, m.x, m.y); if (m.shock) { c.fillStyle = 'rgba(143,224,255,0.8)'; c.beginPath(); c.arc(m.x, m.y - 4, 2, 0, TAU); c.fill(); } if (m.arm <= 0 && (G.t * 2 + m.x) % 2 < 0.3) { c.fillStyle = '#ff5a3a'; c.beginPath(); c.arc(m.x, m.y, 2.5, 0, TAU); c.fill(); } }
   // 정적 장애물: 균열·건물 (지면 높이)
   obs = OBST.grid.query((v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, Math.max(v.x1 - v.x0, v.y1 - v.y0) / 2 + 260, G.tmp3 || (G.tmp3 = []));
+  for (const o of obs) if (o.kind === 'pond' && o.x + o.r > v.x0 && o.x - o.r < v.x1 && o.y + o.r > v.y0 && o.y - o.r < v.y1) { // 깊은 물: 여기부터 못 들어간다는 것이 보이게
+    c.fillStyle = 'rgba(3,12,22,0.62)'; c.beginPath(); c.arc(o.x, o.y, o.r, 0, TAU); c.fill(); c.strokeStyle = 'rgba(190,232,240,0.55)'; c.lineWidth = 2.5; c.stroke();
+    c.strokeStyle = 'rgba(150,205,220,0.22)'; c.lineWidth = 2; c.beginPath(); c.arc(o.x, o.y, o.r * (0.62 + Math.sin(G.t * 0.9 + o.x) * 0.06), 0, TAU); c.stroke();
+  }
   for (const o of obs) {
     if (o.c) { if (o.kind !== 'chasm' || o.x + o.r * 1.3 < v.x0 || o.x - o.r * 1.3 > v.x1 || o.y + o.r * 1.3 < v.y0 || o.y - o.r * 1.3 > v.y1) continue; c.fillStyle = 'rgba(4,2,8,0.55)'; c.beginPath(); c.arc(o.x, o.y, o.r, 0, TAU); c.fill(); c.strokeStyle = 'rgba(230,200,160,0.35)'; c.lineWidth = 5; c.setLineDash([18, 12]); c.stroke(); c.setLineDash([]); /* 협곡 가장자리: 지나갈 수 없는 곳이 눈에 보이게 (어두운 지면 위 '투명벽' 방지) */ spr(c, SPR.ob.chasm[o.seed % 3], o.x, o.y, (o.seed % 628) / 100, o.r / 80); if (o.seal) { c.strokeStyle = `rgba(194,122,255,${0.4 + Math.sin(G.t * 3 + o.x) * 0.2})`; c.lineWidth = 3; c.beginPath(); c.arc(o.x, o.y, o.r * 0.7, 0, TAU); c.stroke(); } continue; }
     if (o.kind !== 'bldg') continue; // 진입 가능한 건물 · 실내 벽은 따로 그린다

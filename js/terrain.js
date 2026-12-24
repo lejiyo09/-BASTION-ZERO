@@ -166,6 +166,21 @@ function buildTerrainObstacles() {
     g.fillStyle = 'rgba(70,110,60,0.6)'; for (let k = 0; k < 4; k++) { ell(g, (rng() - 0.5) * 28, -6 - rng() * H, 4 + rng() * 4, 2.5); g.fill(); } }));
   // 랜드마크
   const L = SPR.lm;
+  // 관측소: 눈 덮인 돔 · 열린 관측 틈 · 기운 망원경 (2026-12-24d5 — 전에는 그림 없이 막기만 했다)
+  L.observatory = mk(240, 230, (g) => { const rng = mulberry32(3650); g.translate(120, 115);
+    g.fillStyle = 'rgba(40,60,85,0.35)'; ell(g, 12, 66, 108, 22); g.fill();
+    g.fillStyle = lg(g, -90, 0, 90, 0, [[0, '#a4b0ba'], [0.55, '#76838e'], [1, '#3a454f']]); g.fillRect(-90, 2, 180, 68); g.strokeStyle = '#1c242c'; g.lineWidth = 3; g.strokeRect(-90, 2, 180, 68);
+    g.strokeStyle = 'rgba(20,28,36,0.35)'; g.lineWidth = 1.5; for (let x = -72; x < 90; x += 18) { g.beginPath(); g.moveTo(x, 4); g.lineTo(x, 68); g.stroke(); }
+    for (const x of [-62, -36, 40, 66]) { g.fillStyle = '#10202c'; g.fillRect(x - 7, 22, 14, 20); g.strokeStyle = '#26323c'; g.lineWidth = 2; g.strokeRect(x - 7, 22, 14, 20); }
+    g.fillStyle = 'rgba(127,224,255,0.5)'; g.fillRect(35, 25, 4, 14);
+    g.fillStyle = '#232c34'; g.fillRect(-14, 32, 28, 38); g.strokeStyle = '#8a98a4'; g.strokeRect(-14, 32, 28, 38); g.beginPath(); g.moveTo(0, 32); g.lineTo(0, 70); g.stroke();
+    g.fillStyle = lg(g, -78, -80, 78, 0, [[0, '#eef5fa'], [0.45, '#a9bccb'], [1, '#4c5c6a']]); g.beginPath(); g.arc(0, 4, 78, Math.PI, 0); g.closePath(); g.fill(); g.strokeStyle = '#1c242c'; g.lineWidth = 3; g.stroke();
+    g.strokeStyle = 'rgba(30,42,54,0.35)'; g.lineWidth = 1.5; for (const k of [0.3, 0.62, 0.86]) { g.beginPath(); g.ellipse(0, 4, 78 * k, 78, 0, Math.PI, 0); g.stroke(); }
+    g.fillStyle = '#0c141c'; poly(g, [[8, 0], [30, 0], [40, -66], [24, -73]]); g.fill(); g.strokeStyle = '#1c242c'; g.lineWidth = 2; g.stroke();
+    g.save(); g.translate(24, -34); g.rotate(0.5); g.fillStyle = lg(g, -9, 0, 9, 0, [[0, '#c2ccd4'], [1, '#4a5660']]); g.fillRect(-9, -62, 18, 66); g.strokeRect(-9, -62, 18, 66); g.fillStyle = '#7fe0ff'; ell(g, 0, -62, 8, 3); g.fill(); g.restore();
+    g.fillStyle = '#ffffff'; poly(g, smoothPts([[-70, -26], [-52, -56], [-22, -72], [4, -74], [-2, -58], [-22, -52], [-34, -34], [-54, -30]])); g.fill();
+    for (let k = 0; k < 11; k++) { ell(g, -88 + k * 17.5, 3 + rng() * 3, 11, 4 + rng() * 2); g.fill(); }
+    for (let k = 0; k < 8; k++) { ell(g, -92 + k * 27, 71 + rng() * 3, 15, 5); g.fill(); } });
   L.arch = mk(260, 200, (g) => { const rng = mulberry32(3700); g.translate(130, 150);
     g.fillStyle = 'rgba(0,0,0,0.35)'; ell(g, 14, 10, 120, 30); g.fill();
     const col = (x) => { g.fillStyle = lg(g, x - 26, 0, x + 26, 0, [[0, '#e0b070'], [0.6, '#a86c38'], [1, '#5a3418']]); poly(g, noisy(rng, 10, 1, 0.2).map(([a, b], k) => [x + a * 28, -k * 0 + b * 6]).concat([[x + 26, -120], [x - 24, -124]])); g.fill(); };

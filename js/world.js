@@ -255,7 +255,19 @@ function genTerrain() {
   genBuildings({ free: freeAt, rect, avoid: (x, y, r) => av(x, y, r, false) });
   forSectors((m, i) => { if (m.outer) biomeSector(m, i, mulberry32((S.seed ^ Math.imul(SKEY(i) + 7, 0x85ebca6b)) >>> 0), blocked); });
   // 4) 랜드마크 (거대한 실루엣 + 충돌)
-  for (const p of G.poi) if (p.k === 'landmark') { G.landmarks.push(p); circ(p.x, p.y, 70, 'landmark'); }
+  //    길 위에 선 것(세계마다 10곳쯤)은 길 옆 빈 자리로 옮긴다 — 도로 · 궤도를 막지 않게
+  const lineD = (x, y) => { let m = 1e9; for (const L of G.roads.concat(G.rails.map(r => r.pts))) for (let i = 1; i < L.length; i++) if (Math.abs(L[i].x - x) < 1500 && Math.abs(L[i].y - y) < 1500) m = Math.min(m, segD2(x, y, L[i - 1], L[i])); return Math.sqrt(m); };
+  const lmMove = p => {
+    if (lineD(p.x, p.y) > ROAD_W / 2 + 110) return; const o = sectorOrigin(p.sec);
+    for (const gap of [130, 75]) for (let r = 180; r <= 1300; r += 60) for (let k = 0; k < 20; k++) {
+      const a = k / 20 * TAU, x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r; if (x < o.x + 160 || y < o.y + 160 || x > o.x + SECT - 160 || y > o.y + SECT - 160 || lineD(x, y) < ROAD_W / 2 + 160) continue;
+      if (AV.query(x, y, 720, tq).some(q => (q.x !== p.x || q.y !== p.y) && !(q.r === ROAD_W / 2 + 50 || q.r === RAIL_W / 2 + 40) && d2(x, y, q.x, q.y) < (q.r + gap) ** 2)) continue;
+      if (PG.query(x, y, 440, pq).some(c => c.c || c.k ? d2(x, y, c.x, c.y) < (c.r + gap) ** 2 : Math.abs(x - c.x) < c.w / 2 + gap && Math.abs(y - c.y) < c.h / 2 + gap)) continue;
+      if ((S.bases || []).some(q => d2(x, y, q.x, q.y) < 320 * 320)) continue;
+      p.x = x; p.y = y; return;
+    }
+  };
+  for (const p of G.poi) if (p.k === 'landmark') { lmMove(p); G.landmarks.push(p); circ(p.x, p.y, 70, 'landmark').lm = p.id; }
   // 5) 비충돌 장식 (중앙 영역 원점 기준 210 격자 — 이전 버전과 같은 배치)
   const D0 = -Math.ceil(CORE_OX / 210) * 210;
   for (let gx = D0; gx < LEGW - CORE_OX; gx += 210) for (let gy = D0; gy < LEGW - CORE_OX; gy += 210) {

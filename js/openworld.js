@@ -153,12 +153,12 @@ function owLoad(i) {
     }
   };
   place.at = (x, y, r, pad, fn) => { if (fits(x, y, r, pad)) fn(x, y, r); };
-  const circ = (x, y, r, k) => { const ob = addCircleObs(x, y, r, k); ob.sec = i; ob.seed = (hash2(x | 0, y | 0) * 1e9) | 0; OBST.grid.add(ob); rec.circ.push(ob); return ob; };
+  const circ = (x, y, r, k, lm) => { const ob = addCircleObs(x, y, r, k); ob.sec = i; if (lm) ob.lm = lm; ob.seed = (hash2(x | 0, y | 0) * 1e9) | 0; OBST.grid.add(ob); rec.circ.push(ob); return ob; };
   const hz = k => (x, y, r) => { const hh = { x, y, r, k, ph: rng() * TAU, seed: (rng() * 1e9) | 0, sec: i }; G.haz.push(hh); G.hazGrid.add(hh); rec.haz.push(hh); if (k === 'lava') G.lava.push(hh); };
   if (!m.city && typeof luLoad === 'function') luLoad(i, rec, (x, y, r, pad) => fits(x, y, r, pad), circ, keep); // 토지 이용 (마을 · 농지 · 광산 …) — 지형보다 먼저
   if (!m.city) genTerrSector(m, i, rng, place, hz, circ);
   // 랜드마크 · 지형 탐험 지점
-  if (m.landmark && m.landmark !== 'none') { const c = sectorCenter(i), x = c.x + (rng() - 0.5) * 300, y = c.y - 520; if (fits(x, y, 70, 30)) { const p = { k: 'landmark', id: m.landmark, sec: i, x, y, r: 120 }; G.poi.push(p); G.landmarks.push(p); rec.poi.push(p); circ(x, y, 70, 'landmark'); } }
+  if (m.landmark && m.landmark !== 'none') { const c = sectorCenter(i), x = c.x + (rng() - 0.5) * 300, y = c.y - 520; if (fits(x, y, 70, 30)) { const p = { k: 'landmark', id: m.landmark, sec: i, x, y, r: 120 }; G.poi.push(p); G.landmarks.push(p); rec.poi.push(p); circ(x, y, 70, 'landmark', m.landmark); } }
   const T = terrOf(i);
   if (!m.city && T.tpoi && TPOI[T.tpoi]) { const r2 = mulberry32((S.seed ^ Math.imul(SKEY(i) + 29, 0x2545f491)) >>> 0); if (r2() < 0.55) { const x = o.x + 330 + r2() * (SECT - 660), y = o.y + 330 + r2() * (SECT - 660); if (!ATLAS.water(x, y)) { const p = { k: 'tpoi', id: 'tp' + SKEY(i), kind: T.tpoi, sec: i, x, y, r: 70 }; G.poi.push(p); rec.poi.push(p); } } }
   // 비충돌 장식 (210 격자)

@@ -66,3 +66,4 @@ cd tests/world-rebuild && mkdir -p shots && for t in m1 s6d d1 d23 p1 p5 p6 p8 p
 | region_ob | d3: 지역 현장 · 기록 · 인물 자리가 바위 · 건물에 막히지 않는지 (시드 2개 × 16곳, 결과 `[]` 이면 정상) |
 | mainstory | d4: 본편 장면 20편 · 결말 조합 144가지 · 원문 대조 · 지역 흔적 — `node mainstory.js [port] [shots\|-] [flow0\|flow1\|text\|save\|live]` |
 | nocine | 시험이 아니라 보조 파일: 본편 장면을 바로 넘긴다. d3 이전 시험은 `NODE_OPTIONS="-r $PWD/nocine.js" node goal.js` 처럼 돌린다 |
+| walls | d5: 투명벽 — 막는 곳마다 그림이 있는지(종류별 · 랜드마크 14종), 총알 = 이동 모양, 길 위 랜드마크, 물가 판정, 실제 키로 걷기 |

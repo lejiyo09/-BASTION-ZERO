@@ -23,8 +23,54 @@ const navIdx = (x, y) => cellY(y) * NAVC + cellX(x);
 
 function addCircleObs(x, y, r, kind) { const o = { x, y, r, kind, c: true }; OBST.circles.push(o); return o; }
 function addRectObs(x, y, w, h, kind) { const o = { x, y, w, h, kind, c: false }; OBST.rects.push(o); return o; }
+// ---------- 충돌 모양 ----------
+// o.r 은 배치 간격용 반지름이고, 실제로 막는 모양은 그림의 밑동에 맞춘다 (전에는 원 그대로 막아서 그림 아래 빈 땅이 '투명벽'이 되었다).
+// 값은 [종류, dx, dy, 반폭, 반높이(, 각도)] — 'e' 타원 · 'b' 사각형. OBC 는 o.r 배율, LMC(랜드마크)는 px.
+const OBC = {
+  spire: [['e', 0, 0.2, 0.85, 0.27]], crystalB: [['e', 0, 0.2, 0.78, 0.25]], crystal: [['e', 0, 0.2, 0.85, 0.27]],
+  pillar: [['b', 0, 0.1, 0.86, 0.2]], reed: [], // 갈대는 헤치고 지나간다
+};
+const LMC = {
+  colossus: [['e', 0, 30, 74, 44]], spires: [['e', 0, -12, 46, 16]], deadtree: [['e', 0, 0, 62, 60]], monolith: [['e', 2, 12, 42, 18]],
+  tower: [['b', -20, 34, 48, 10]], skull: [['e', 0, -14, 84, 60], ['e', 0, 58, 92, 20]], forge: [['e', 0, 0, 86, 86]], wreck: [['e', -2, 0, 122, 32]],
+  geode: [['e', 0, 18, 92, 60]], observatory: [['b', 0, 40, 88, 30]], stacks: [['b', 0, 76, 78, 26]], dam: [['b', 0, 12, 136, 28]],
+  gate: [['b', 0, 70, 98, 10]], arch: [['b', -86, 38, 25, 13], ['b', 86, 38, 26, 13]],
+};
+function colOf(o) {
+  if (o.col !== undefined) return o.col;
+  const w = o.cw, T = o.lm ? LMC[o.lm] : OBC[o.kind], k = o.lm ? 1 : o.r;
+  const mkS = (t, dx, dy, hw, hh, a) => ({ e: t === 'e', x: o.x + dx, y: o.y + dy, hw, hh, c: Math.cos(a || 0), s: Math.sin(a || 0), R: t === 'e' ? Math.max(hw, hh) : Math.hypot(hw, hh) });
+  return (o.col = !o.c ? null : w ? [mkS('b', 0, 0, w.w / 2, w.h / 2, w.a)] : T ? T.map(q => mkS(q[0], q[1] * k, q[2] * k, q[3] * k, q[4] * k)) : null);
+}
+// 모양 하나에서 o 를 반지름 r 만큼 밀어낸다
+function colPush(q, o, r) {
+  const dx = o.x - q.x, dy = o.y - q.y; if (dx * dx + dy * dy > (q.R + r) * (q.R + r)) return false;
+  let u = dx * q.c + dy * q.s, v = dy * q.c - dx * q.s;
+  if (q.e) {
+    const a = q.hw + r, b = q.hh + r, l = Math.hypot(u / a, v / b); if (l >= 1) return false;
+    if (l < 1e-4) { u = 0; v = b; } else { // 가장자리의 법선 방향으로 밀어 낸다 (납작한 타원에서도 미끄러지듯)
+      const nx = u / (a * a), ny = v / (b * b), n = Math.hypot(nx, ny), ex = nx / n, ey = ny / n, A = ex * ex / (a * a) + ey * ey / (b * b), B = u * ex / (a * a) + v * ey / (b * b), t = (-B + Math.sqrt(Math.max(0, B * B - A * (l * l - 1)))) / A; u += ex * t; v += ey * t; }
+  } else {
+    const nx = clamp(u, -q.hw, q.hw), ny = clamp(v, -q.hh, q.hh), ex = u - nx, ey = v - ny, dd = ex * ex + ey * ey; if (dd >= r * r) return false;
+    if (dd > 0.01) { const l = Math.sqrt(dd); u = nx + ex / l * r; v = ny + ey / l * r; }
+    else { const ox = q.hw + r - Math.abs(u), oy = q.hh + r - Math.abs(v); if (ox < oy) u += Math.sign(u || 1) * ox; else v += Math.sign(v || 1) * oy; }
+  }
+  o.x = q.x + u * q.c - v * q.s; o.y = q.y + u * q.s + v * q.c; return true;
+}
 function stampObs(o) {
   if (o.off) return;
+  const col = colOf(o);
+  if (col) {
+    for (const q of col) {
+      if (q.x + q.R < NWX || q.x - q.R > NWX + NAVWIN && q.x < WORLD || q.y + q.R < NWY || q.y - q.R > NWY + NAVWIN) continue;
+      const m = q.e ? 4 : 12; // 얇은 모양도 칸 중심을 놓치지 않게
+      for (let cy = cellY(q.y - q.R - m); cy <= cellY(q.y + q.R + m); cy++) for (let cx = cellX(q.x - q.R - m); cx <= cellX(q.x + q.R + m); cx++) {
+        const dx = cellCX(cx) - q.x, dy = cellCY(cy) - q.y, u = dx * q.c + dy * q.s, v = dy * q.c - dx * q.s;
+        if (q.e ? (u / (q.hw + m)) ** 2 + (v / (q.hh + m)) ** 2 < 1 : Math.abs(u) < q.hw + m && Math.abs(v) < q.hh + m) NAVS[cy * NAVC + cx] = 1;
+      }
+    }
+    return;
+  }
   if (o.c) {
     const r = o.r - 6; if (o.x + r < NWX || o.x - r > NWX + NAVWIN && o.x < WORLD || o.y + r < NWY || o.y - r > NWY + NAVWIN) return;
     for (let cy = cellY(o.y - r); cy <= cellY(o.y + r); cy++) for (let cx = cellX(o.x - r); cx <= cellX(o.x + r); cx++)
@@ -111,6 +157,14 @@ const wallAt = (x, y) => inNavWin(x, y) ? WALLMAP.get(navIdx(x, y)) : undefined;
 // 물인가 (창 안은 구운 격자, 밖은 아틀라스). 던전·실내에는 물이 없다
 const waterAt = (x, y) => { if (G.dg || x >= WORLD) return false; return inNavWin(x, y) ? NAVW[navIdx(x, y)] === 1 : ATLAS.water(x, y); };
 
+// 걸을 때의 물 판정: 50px 칸은 계단 모양이라 그려진 물가와 35px 까지 어긋난다 → 물가 칸에서는 그려진 해안선(ATLAS)을 그대로 본다
+function wetAt(x, y) {
+  if (G.dg || x >= WORLD) return false; if (!inNavWin(x, y)) return ATLAS.water(x, y);
+  const cx = cellX(x), cy = cellY(y), i = cy * NAVC + cx, w = NAVW[i];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = cx + dx, Y = cy + dy; if (X < 0 || Y < 0 || X >= NAVN || Y >= NAVN) continue; if (NAVW[Y * NAVC + X] !== w) return ATLAS.water(x, y); }
+  return w === 1;
+}
+
 // 직선 경로가 막혔는지 (목표 주변 ignore 반경 무시)
 function lineBlocked(x0, y0, x1, y1, ignoreR, wallsOk, gateOk) {
   const L = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(L / 25);
@@ -177,6 +231,7 @@ function pushOutStatic(o, r) {
   let hit = false;
   for (const ob of c) {
     if (ob.off) continue;
+    const col = colOf(ob); if (col) { for (const q of col) if (colPush(q, o, r)) hit = true; continue; }
     if (ob.c) {
       const rr = ob.r + r, dx = o.x - ob.x, dy = o.y - ob.y, dd = dx * dx + dy * dy;
       if (dd < rr * rr) { const l = Math.sqrt(dd) || 1; o.x = ob.x + dx / l * rr; o.y = ob.y + dy / l * rr; hit = true; }
