@@ -29,9 +29,7 @@ function proNear(s, o, r) { return d2(s.x, s.y, o.x, o.y) < (r || PRO_AREA) ** 2
 function proStart() {
   const st = S.story;
   st.flags.harin = true; meet('harin'); st.baseSec = START_SECTOR;
-  radio('harin', '…고마워요. 난 해린, 기술자예요. 이 요새… 우리 아버지가 설계에 참여했던 거예요.');
-  radio('harin', '요새 하나로는 오래 못 버텨요. 착륙 지점 남서쪽에 개척단 전초기지가 있었어요. 거기부터 확인해요.');
-  jMain('해린 구조', '그을린 폐허에서 기술자 해린을 구조했다. 해린은 근처의 버려진 전초기지를 기지로 다시 세우자고 제안했다.');
+  jMain('해린 구조', '그을린 폐허에서 기술자 해린을 구조했다. 해린은 근처의 버려진 전초기지를 기지로 다시 세우자고 제안했다.'); mainPlay('harin');
   const s = S.sectors[st.baseSec];
   if (!s.outpost) s.outpost = { x: s.site.x, y: s.site.y, hp: 0, state: 'ruined' };
   proStep('outpost');

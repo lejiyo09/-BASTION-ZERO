@@ -30,7 +30,8 @@ function cinePlay(scene, opt) {
   $('cinecap').classList.remove('show'); $('cine').classList.add('show'); cineShot(0);
 }
 function cineShot(i) { const C = G.cine; if (i >= C.sc.shots.length) return cineEnd(false); C.i = i; C.t = 0; C.sh = C.sc.shots[i]; C.len = cineShotLen(C.sh); C.sfx = 0; C.cap = null; $('cinecap').classList.remove('show'); }
-function cineNext() { const C = G.cine; if (!C || C.tt < 0.4) return; cineShot(C.i + 1); }
+// 클릭: 본편 장면은 다음 문장으로, 남은 문장이 없으면 다음 화면으로. 지역 장면은 바로 다음 화면
+function cineNext() { const C = G.cine; if (!C || C.tt < 0.4) return; const q = C.sc.step && (C.sh.say || []).find(q => q[0] > C.t + 0.05); if (q) C.t = q[0]; else cineShot(C.i + 1); }
 function cineEnd(skipped) {
   const C = G.cine; if (!C) return; G.cine = null; $('cine').classList.remove('show'); G.flash = 0;
   if (S && S.story && C.sc.id) { S.story.cine = S.story.cine || {}; S.story.cine[C.sc.id] = 1; }

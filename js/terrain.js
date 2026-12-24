@@ -328,7 +328,7 @@ function tpoiDone(p) {
   if (D.loot && typeof rollLoot === 'function') { const it = rollLoot(D.loot, { luck: 1 }); if (it) { spill([it], p.x, p.y + 30); got.push('물건 1점'); } }
   if (D.amb) { const th = Math.max(20, S.sectors[p.sec].threat); for (let k = 0; k < 6; k++) { const a = rand(0, TAU); spawnEnemy(pick(D.amb), p.x + Math.cos(a) * 320, p.y + Math.sin(a) * 320, th, k === 0); } notify('매복이다!', 'warn'); }
   jDoc(D.name + ' · ' + SECTORS[p.sec].name, D.lore, terrOf(p.sec).name);
-  addFx('ring', p.x, p.y, 60, '#ffd36a'); SFX.play('level');
+  addFx('ring', p.x, p.y, 60, '#ffd36a'); SFX.play('level'); traceTake(p.x, p.y);
   logEvent(`${D.name}: ${got.join(', ')}`, 'good');
   saveGame(true);
 }

@@ -65,6 +65,7 @@ function arcStart(n, silent) {
     logEvent('2장 · 철혈 회랑 시작 — 바르카의 사하르로 향하라 (바스티온 캐리어 · 여객선).', 'good');
     if (!silent) logEvent('세력 임무 개방: 봉인단(군락 네스트 12곳 제거) · 잔불 연합(도시 물자 요청 3건 해결).', 'info');
   } else if (n === 3) {
+    if (!silent) mainQueue('ivel_why');
     radio('lumen', '남동부 침수권에서 군락 신호가 비정상적으로 증폭되고 있습니다. 바스티온은 침수된 저지대를 직접 지나갈 수 없습니다.');
     if (vehTaeo()) radio('taeo', '정찰 차량으로 펌프 세 곳을 먼저 볼게. 수문시에서 만나.');
     jMain(ARC_CH_NAME[3], '침수된 저지대. 수문시를 거점으로 배수 펌프 세 곳을 복구하고, 군락의 심장에서 신호를 안정화하라.');
@@ -99,6 +100,7 @@ function arcSpawnGuards(id) {
 function arcBossRec(k) { const A = S.story.arc; return A.boss[k] || (A.boss[k] = { ghp: 0, gparts: null, st: 'weak' }); }
 function arcSpawnBoss(k) {
   if (G.guardian && !G.guardian.dead) return;
+  if (k === 'orpheus' && !mainSeen('orph_talk')) { if (!G.cine && !G.talk) mainSoon('orph_talk', 1.6); return; } // 본체와 싸우기 직전의 대화 → 끝나면 나타난다
   const B = ARC_BOSS[k], s = arcSite(B.site), r = arcBossRec(k);
   const e = spawnEnemy('guardian', s.x + 260, s.y - 160, 70, false); if (!e) return;
   e.arc = k; e.arcG = B.g; e.arcAt = { x: s.x, y: s.y };
@@ -117,9 +119,9 @@ function arcBossKilled(e) {
   G.shake = 18; SFX.play('roar'); bossKillBonus(e);
   logEvent(`${ARC_BOSS[k].name} 격파!`, 'good');
   if (k === 'overseer') arcFinishCh2();
-  if (k === 'amp') { A.step = 'heartChoice'; setTimeout(() => arcHeartChoice(), 1200); }
+  if (k === 'amp') { A.step = 'heartChoice'; mainSoon('heart', 1.4); }
   if (k === 'net') { A.step = 'orpheus'; radio('lumen', '중앙 방어망 정지! ORPHEUS 본체가 노출되었습니다.'); setTimeout(() => arcSpawnBoss('orpheus'), 2500); }
-  if (k === 'orpheus') { A.step = 'consoles'; radio('lumen', '본체 정지… 하지만 통제권이 붕괴하고 있습니다. ZERO 프로토콜의 세 권한 단말을 안정화하십시오!'); jMain('최종전 · 2단계', 'ORPHEUS 본체를 쓰러뜨렸다. 통제권이 붕괴하기 시작했다.'); }
+  if (k === 'orpheus') { A.step = 'consoles'; mainSoon('orph_end', 1.2); radio('lumen', '본체 정지… 하지만 통제권이 붕괴하고 있습니다. ZERO 프로토콜의 세 권한 단말을 안정화하십시오!'); jMain('최종전 · 2단계', 'ORPHEUS 본체를 쓰러뜨렸다. 통제권이 붕괴하기 시작했다.'); }
   saveGame(true);
 }
 function arcFinishCh2() {
@@ -144,11 +146,9 @@ function arcHeartResolve(stable) {
   forSecIn({ x0: s.x - R * SECT, y0: s.y - R * SECT, s: 2 * R * SECT }, (q, i) => { if (q.owner === 'sea') return; q.threat = Math.max(4, q.threat - (stable ? 18 : 10)); if (!stable) for (const n of q.nests) n.alive = false; });
   if (!stable) { S.scrap += 400; S.res.bio = (S.res.bio || 0) + 8; }
   S.story.journal.choices.push({ t: Math.floor(S.time), key: 'heart:' + (stable ? 'stable' : 'destroy'), text: stable ? '군락의 심장을 안정화했다' : '군락의 심장을 파괴했다' });
-  radio(vehTaeo() ? 'taeo' : 'lumen', stable ? '…동료들이 지키려던 게 이거였나 봐. 고마워.' : '끝났습니다. 침수권의 군락 반응이 사라졌습니다.');
   arcRecord('lumen');
-  radio('lumen', '지휘관… 기억이 돌아왔습니다. ZERO 프로토콜을 준비한 사람은 과거의 지휘관 — 당신이었습니다. 저는 명령을 받아 기억과 권한을 봉인했습니다.');
   jMain('3장 완료', (stable ? '군락의 심장을 안정화했다. ' : '군락의 심장을 파괴했다. ') + 'LUMEN 의 봉인된 기억이 돌아왔다.');
-  arcStart(4);
+  mainPlay('truth'); arcStart(4);
 }
 function arcPumpsDone() {
   const L = ATLAS.RAILS.find(R => R.id === 'vaS'); if (L) { const q = S.civ.rail[L.id]; if (q.st !== 'ok') civRepairLine(L, false); }
@@ -182,7 +182,7 @@ function arcUpdate(dt) {
     if (A.n === 4 && A.step === 'net' && near('finallab', 1100)) arcSpawnBoss('net');
     if (A.n === 4 && A.step === 'orpheus' && near('finallab', 1400)) arcSpawnBoss('orpheus');
   }
-  if (A.n === 4 && A.step === 'march') { const s = arcSite('finallab'); if (d2(P.x, P.y, s.x, s.y) < 1600 * 1600) { A.step = 'net'; radio('harin', '여기예요… 아버지의 연구소. 지휘관, 당신의 기록도 여기 있을 거예요.'); jMain('최종 연구소', '영점 관측권의 최종 연구소에 도착했다. ORPHEUS 의 중앙 방어망이 가동 중이다.'); saveGame(true); } }
+  if (A.n === 4 && A.step === 'march') { const s = arcSite('finallab'); if (d2(P.x, P.y, s.x, s.y) < 1600 * 1600) { A.step = 'net'; mainPlay('lab'); jMain('최종 연구소', '영점 관측권의 최종 연구소에 도착했다. ORPHEUS 의 중앙 방어망이 가동 중이다.'); saveGame(true); } }
   // 통제권 붕괴: 단말 안정화 중 증원
   if (A.n === 4 && A.step === 'consoles') {
     const s = arcSite('finallab');
@@ -206,7 +206,7 @@ function arcInteracts(cand) {
       if (!(G.arcSp && G.arcSp[id])) continue;
       cand(s.x, s.y, 170, `[F] ${s.name} 복구 (유지 · 고철 ${D.cost})`, () => { if (S.scrap < D.cost) return notify(`고철 ${D.cost}이 필요하다.`, 'warn'); startChannel(4, `${s.name} 복구 중…`, () => { S.scrap -= D.cost; arcRestored(id); }); }, true);
     }
-    if (D.kind === 'p0' && A.n === 2 && A.step === 'p0') cand(s.x, s.y, 170, '[F] 플랫폼 0 — 삭제된 운행 기록 복구 (유지)', () => startChannel(5, '삭제 기록 복원 중…', () => { arcRecord('p0'); A.step = 'boss'; radio('lumen', '…권한 오류. 아니, 열렸습니다. 운행 일지: 외부 신호를 상위 채널로 중계 — 경고. 고가 철도에서 대형 기계 반응!'); saveGame(true); }), true);
+    if (D.kind === 'p0' && A.n === 2 && A.step === 'p0') cand(s.x, s.y, 170, '[F] 플랫폼 0 — 삭제된 운행 기록 복구 (유지)', () => startChannel(5, '삭제 기록 복원 중…', () => { arcRecord('p0'); A.step = 'boss'; mainPlay('p0'); saveGame(true); }), true);
     if (D.kind === 'final') {
       const lab = [['order', 380, 200, '과거 지휘관의 기록 단말'], ['father', -380, 200, '해린 아버지의 연구 자료']];
       for (const [k, dx, dy, nm] of lab) if (!A.rec[k]) cand(s.x + dx, s.y + dy, 140, `[F] ${nm} (유지)`, () => startChannel(3, `${nm} 해독 중…`, () => { arcRecord(k); if (k === 'order') radio('lumen', '…기억났습니다. 지휘관은 실험을 멈추고 책임을 지려 했던 사람입니다.'); if (k === 'father') radio('harin', '아버지… 이걸 다리라고 부르셨구나.'); saveGame(true); }), true);
@@ -220,14 +220,14 @@ function arcRestored(id) {
   logEvent(`${s.name} 복구 완료`, 'good'); SFX.play('level'); addFx('nova', s.x, s.y, 300, '#ffd36a');
   if (D.rec) arcRecord(D.rec);
   if (id === 'control') radio('lumen', '관제소 기록… 권한 오류. 화물 수령처가 BASTION 연구동입니다. 이 기록은 지휘관 권한으로 봉인되어 있습니다.');
-  if (id === 'factory') { A.shieldP = (A.shieldP || 0) + 1; radio('harin', '공장의 차폐 설비를 살렸어요! 요새 관리 화면에서 「차폐 프로토콜」을 쓰면 30분 동안 대규모 습격을 막을 수 있어요.'); }
+  if (id === 'factory') { A.shieldP = (A.shieldP || 0) + 1; radio('harin', '공장의 차폐 설비를 살렸어요! 요새 관리 화면에서 「차폐 프로토콜」을 쓰면 30분 동안 대규모 습격을 막을 수 있어요.'); mainSoon('father2', 1.6); }
   if (A.n === 2) {
     const need = ['freight1', 'freight2', 'freight3', 'control', 'factory'], n = need.filter(k => A.done[k]).length;
     if (n >= 4 && A.step === 'sites') { A.step = 'p0'; radio('lumen', '화물망 복구율 충분. 플랫폼 0 의 위치를 특정했습니다 — 붉은 협곡 고가 철도 아래.'); jMain('플랫폼 0', '화물역과 관제소를 복구해 공식 노선도에서 삭제된 플랫폼 0 의 위치를 찾았다.'); }
   }
   if (A.n === 3) {
     const n = ['pump1', 'pump2', 'pump3'].filter(k => A.done[k]).length;
-    if (id === 'pump3' || A.done.pump3 && n === 3) radio(vehTaeo() ? 'taeo' : 'lumen', vehTaeo() ? '…이건 우리 탐사대 신호기야. 다들… 날 살리려고 흩어졌던 거였어.' : '탐사대의 신호기가 펌프 아래에 묶여 있습니다.');
+    if (id === 'pump3') mainSoon('exped', 1.6);
     if (n === 3) { A.step = 'heart'; arcPumpsDone(); }
   }
   for (const c of ATLAS.CITIES) civUpdateState(c);
@@ -262,7 +262,7 @@ function arcApplyFinal(k) {
   if (k === 'D') { for (const L of ATLAS.RAILS) { const q = S.civ.rail[L.id]; if (q.st !== 'ok') civRepairLine(L, false); } radio('lumen', '최상위 권한이 사라졌습니다. 저도, ORPHEUS 도, 지휘관도 — 누구도 전체를 대신 결정하지 않습니다. 저는 이제 명령이 아니라 동반자로 남겠습니다.'); radio('harin', '완벽하진 않겠죠. 그래도… 우리가 고른 거예요.'); radio('ivel', '봉인단도 잔불 연합도 같은 탁자에 앉았다. 처음이다.'); }
   logEvent(`최종 결말 「${FINALS[k].name}」 — 세계에 영구적인 변화가 적용되었다. 자유 플레이 계속.`, 'good');
   for (const c of ATLAS.CITIES) civUpdateState(c);
-  SFX.play('level'); saveGame(true);
+  SFX.play('level'); mainPlay('end'); saveGame(true);
 }
 // 차폐 프로토콜 (2장 폐쇄 공장 보상): 30분간 새 습격 없음
 function arcFortHtml() {

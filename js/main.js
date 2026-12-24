@@ -143,7 +143,7 @@ function doRecall() {
 // ---------- 시작 ----------
 function startGame(fromSave, weapon) {
   if (!fromSave) newWorld(weapon);
-  G.enemies = []; G.projs = []; G.pickups = []; G.fx = []; G.bolts = []; G.texts = []; G.patches = []; G.clouds = []; G.tele = []; G.mines = []; G.events = []; G.radio = []; G.radioCur = null;
+  G.scnW = []; G.ecT = 0; G.enemies = []; G.projs = []; G.pickups = []; G.fx = []; G.bolts = []; G.texts = []; G.patches = []; G.clouds = []; G.tele = []; G.mines = []; G.events = []; G.radio = []; G.radioCur = null;
   G.zones = []; G.thrown = []; G.lures = []; G.tethers = []; G.wrt = {}; G.invOpen = false; G.craftOpen = false;
   if (S.ground) { for (const q of S.ground) G.pickups.push({ k: 'item', item: q.item, x: q.x, y: q.y, v: 0, t: 0, vx: 0, vy: 0, own: q.own ? 1 : 0 }); S.ground = []; }
   G.dg = null; G.dgStash = null; G.dgBoss = null; G.dgExitReq = null; G.shopOpen = false; G.ib = null; G.ibBoss = null; G.ibExitReq = null; G.up = null; G.upExitReq = null;
@@ -168,7 +168,7 @@ function startGame(fromSave, weapon) {
   $('title').classList.remove('show'); $('hud').classList.add('show');
   if (S.help) { toggleHelp(true); S.help = false; }
   if (fromSave) notify('저장된 세계를 불러왔다. 세계의 상태가 그대로 유지된다.', 'good');
-  $('radio').classList.remove('show');
+  $('radio').classList.remove('show'); if (fromSave) mainCatchUp(); else mainSt().v = 1;
   saveGame(true);
 }
 function showTitle() {
@@ -185,7 +185,7 @@ function newGameStart() {
   // 저장된 세계가 있으면 두 번 눌러야 새로 시작 (실수로 기존 세계를 지우지 않게)
   if (hasSave() && !(G._newArm && performance.now() - G._newArm < 4000)) { G._newArm = performance.now(); $('newbtn').textContent = '정말 새로 시작? (기존 세계 삭제) — 한 번 더'; setTimeout(() => { if ($('newbtn')) $('newbtn').textContent = '새 개척 시작'; }, 4000); return; }
   G._newArm = 0; $('newbtn').textContent = '새 개척 시작';
-  if (hasSave()) deleteSave(); startGame(false, 'scatter');
+  if (hasSave()) deleteSave(); startGame(false, 'scatter'); mainPlay('open');
 }
 
 // ---------- 업데이트 ----------

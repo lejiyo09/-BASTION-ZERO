@@ -10,6 +10,7 @@ const CHARACTERS = {
   taeo:    { name: '태오',    col: '#9be15d', role: '탐험가. 사라진 탐사대의 생존자. 숨겨진 지하 통로를 알고 있다.' },
   orpheus: { name: 'ORPHEUS', col: '#ff5a7a', role: '중앙 공명망 관리 AI. 인간을 "변수"로 계산한다.' },
   ivel:    { name: '이벨',    col: '#e8e0c8', role: '봉인단 지도자. 중계 장치 복구에 반대한다 — 이유가 있다.' },
+  seojin:  { name: '서진',    col: '#ffa95a', role: '문서진. 보급 책임자. 여러 생존자 거점의 식량과 물자 배분을 담당하며, 잔불 연합의 입장을 대표해 무전한다.' },
   ember:   { name: '잔불 연합', col: '#ff8a3d', role: '흩어진 생존자 거점들의 연합. 다시 세계를 잇고 싶어 한다.' },
 };
 // 지역 이야기: 기록 장치 3개를 모으면 완결된다 (순서 무관)
@@ -180,9 +181,7 @@ function advancePrologue(step) {
   const st = S.story; st.step = step;
   const f = S.fortress;
   if (step === 'arm') {
-    radio('lumen', '…전력 흐름 안정. 저는 LUMEN, 바스티온 제로의 보조 지능입니다. 지휘관, 다시 뵙게 되어 다행입니다.');
-    radio('lumen', '요새 무장이 잠겨 있습니다. 요새 관리 화면에서 무장 시스템을 가동해 주십시오.');
-    jMain('동력 복구', '동력실을 복구하자 LUMEN 이 깨어났다.');
+    jMain('동력 복구', '동력실을 복구하자 LUMEN 이 깨어났다.'); mainPlay('wake'); // 장면 → (건너뛰면 무전)
   } else if (step === 'clear') {
     radio('lumen', '경고. 북동쪽에서 군락 개체 접근. 요새 무장과 함께 처리하십시오.');
     spawnTutorialWave();
@@ -233,12 +232,13 @@ function updateStory(dt) {
     }
     if (RELAY_ORDER.every(k => st.relays[k].st === 'done') && !st.coreOpen) startFinal();
   }
-  if (st.ch === 2) {
+  if (st.ch === 2 && st.coreHp === 0) { G.ecT = (G.ecT || 0) + dt; if (G.ecT > 4 && !G.choiceOpen) { G.ecT = 0; endingChoice(); } } // 핵을 부순 뒤 선택 전에 껐어도 이어진다
+  else if (st.ch === 2) {
     if (!G.coreSpawned && !P._down && d2(P.x, P.y, CORE_C.x, CORE_C.y) < 1400 * 1400) spawnCore();
     if (G.coreSpawned && d2(P.x, P.y, CORE_C.x, CORE_C.y) > 2600 * 2600) despawnCore();
   }
   if (st.ch >= 3) arcUpdate(dt);
-  regTick(dt);
+  regTick(dt); mainUpdate(dt);
   st.leapT = Math.max(0, (st.leapT || 0) - dt);
   updateRadio(dt);
 }
@@ -319,6 +319,7 @@ function relayDone(k) {
   if (done === 1) {
     st.flags.sealContact = true; meet('ivel');
     radio('ivel', '바스티온의 지휘관. 나는 봉인단의 이벨이다. 중계 장치를 그만 켜라. 우리가 왜 그것들을 꺼 두었는지 곧 알게 될 거다.');
+    mainQueue('father1');
   }
   if (done === 2 && !st.faction) setTimeout(() => factionChoice(), 1500);
   addFx('nova', S.player.x, S.player.y, 400, '#7fe0ff'); SFX.play('level');
@@ -333,10 +334,10 @@ function factionChoice() {
       const cand = S.sectors.map((q, i) => i).filter(i => { const q = S.sectors[i]; return q.owner === 'enemy' && q.threat >= 50 && !q.seen && Math.max(Math.abs(i % GW - fx), Math.abs((i / GW | 0) - fy)) <= 6; }).sort((a, b) => S.sectors[b].threat - S.sectors[a].threat).slice(0, 6);
       for (const i of cand) revealSector(i); const n = cand.length;
       if (n) logEvent(`봉인단 정보: 위협이 높은 지역 ${n}곳이 지도에 표시되었다.`, 'info');
-      S.story.journal.choices.push({ t: Math.floor(S.time), key: 'faction:seal', text: '봉인단을 지원했다 — 군락 성장 -25%' }); } },
+      S.story.journal.choices.push({ t: Math.floor(S.time), key: 'faction:seal', text: '봉인단을 지원했다 — 군락 성장 -25%' }); mainPlay('side'); } },
     { label: '잔불 연합 지원', desc: '거점 고철 생산 +25%, 연합 생존자 1명이 즉시 합류, 떠돌이 상단 가격 -10%.', fn: () => {
       S.story.faction = 'ember'; addResident(null, null, '잔불 대원'); radio('ember', '잔불 연합이 당신과 함께한다. 거점 사이 보급로를 열겠다.');
-      S.story.journal.choices.push({ t: Math.floor(S.time), key: 'faction:ember', text: '잔불 연합을 지원했다 — 거점 생산 +25%, 대원 합류' }); } },
+      S.story.journal.choices.push({ t: Math.floor(S.time), key: 'faction:ember', text: '잔불 연합을 지원했다 — 거점 생산 +25%, 대원 합류' }); mainPlay('side'); } },
   ]);
 }
 // ---------- 반전 · 최종장 ----------
@@ -345,10 +346,7 @@ function startFinal() {
   st.coreOpen = true; st.ch = 2; st.offensive = true;
   if (typeof vehCh1Reward === 'function') vehCh1Reward(); // 1장 완료: 이동수단 설계도 1개
   openChasm();
-  radio('orpheus', '세 개의 중계 장치 복구 확인. 공명핵 재가동 조건 충족. 인간 변수의 역할은 종료되었다.');
-  radio('lumen', '지휘관… 그 명령을 보낸 건 ORPHEUS 였습니다. 우리는 그의 손으로 망을 다시 연결한 겁니다. 저는… 몰랐습니다.');
-  radio('harin', '균열 봉인이 풀렸어요! 핵으로 가는 길이 세 방향으로 열렸어요. 지금 막지 않으면 끝이에요.');
-  radio('lumen', 'ORPHEUS 가 모든 거점을 향해 공세를 시작했습니다. 핵을 지키는 방어기를 파괴해야 합니다.');
+  mainQueue('turn1'); // 마지막 중계 장치 무전이 끝난 뒤: 반전 장면 → 해린 · LUMEN 무전
   jMain('1장 · 반전', '명령의 발신자는 ORPHEUS 였다. 세 중계 장치가 공명핵을 다시 깨웠고, 균열의 봉인이 열렸다. ORPHEUS 가 모든 거점에 공세를 시작했다.');
   meet('orpheus');
   S.raidT = Math.min(S.raidT, RAID_WARN + 10);
@@ -511,8 +509,9 @@ function renderJournal() {
   let h = '';
   if (G.jTab === 'main') {
     const g = mainGoal();
-    h += `<div class="jcur"><b>[MAIN STORY]</b> ${g ? esc(g.text) : st.ending ? `엔딩 「${ENDINGS[st.ending].name}」 이후 — 자유 플레이` : '—'}</div>`;
+    h += `<div class="jcur"><b>[MAIN STORY]</b> ${g ? esc(g.text) : st.final ? `결말 ${st.final} 「${FINALS[st.final].name}」 이후 — 자유 플레이` : st.ending ? `엔딩 「${ENDINGS[st.ending].name}」 이후 — 자유 플레이` : '—'}</div>`;
     h += `<div class="jrel">${RELAY_ORDER.map(k => { const r = st.relays[k]; return `<span class="${r.st}">${RELAYS[k].name} · ${{ unknown: '미발견', found: '발견', weak: '군락 약화', guardian: '수호자 교전', ready: '가동 대기', done: '복구 완료' }[r.st]}</span>`; }).join('')}</div>`;
+    h += mainJournalHtml();
     h += J.main.slice().reverse().map(e => `<div class="jent"><time>${tm(e.t)}</time><b>${esc(e.title)}</b><p>${esc(e.text)}</p></div>`).join('');
   } else if (G.jTab === 'local') {
     h += regJournalHtml() + LOCAL_STORIES.map(ls => { const n = ls.recs.filter((_, j) => st.got[ls.id + ':' + j]).length;
@@ -527,5 +526,5 @@ function renderJournal() {
   } else if (G.jTab === 'events') {
     h += S.log.slice(0, 80).map(l => `<div class="jent ${l.kind}"><time>${tm(l.t)}</time><p>${esc(l.text)}</p></div>`).join('');
   }
-  $('jbody').innerHTML = h; regBind($('jbody'));
+  $('jbody').innerHTML = h; regBind($('jbody')); mainBind($('jbody'));
 }
